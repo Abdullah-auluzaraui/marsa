@@ -1,0 +1,190 @@
+# How Smooth works
+
+This is the map: what the parts are, which rules hold them together, and the reasons that cannot be read from the code.
+
+## Rules
+
+1. **The taskbar can always be brought back.** Everything that touches it is written so that the program may die on the next line.
+2. **Nothing runs when nothing happens.** The program sleeps in `GetMessageW`. There are no frames, no polling for things that can
+   announce themselves, and what must be polled (processor load, for example) is polled only while it is on screen.
+3. **What moves is moved by the compositor.** The program says where things should end up; Windows' own compositor gets them
+   there, on its own thread and at the refresh rate of each screen. A busy program does not make a movement stutter.
+4. **What can be decided without Windows is decided in `core`** and has tests.
+5. **No guest code in other programs.** No injection, no hooks inside other processes, no changed system files.
+
+## Crates
+
+```
+motion   springs; no dependencies            ┐
+shapes   colours, palettes, rectangles       ├ MIT or Apache-2.0, usable on their own
+compose  glass, text, small moving parts     ┘
+core     settings, dates, search, parsers, which button belongs to which window
+platform windows, keys, sound, media, network, notifications, taskbar, tray
+shell    state, views, input, and the loop that ties them together
+```
+
+`compose` knows nothing about the shell, `platform` draws nothing, and `core` has no Windows in it.
+
+## One screen
+
+Each monitor has a pair of windows covering all of it:
+
+- the **showing** window has no redirection bitmap, holds the tree of visuals and lets every click through;
+- the **input** window is invisible and has a region cut to the islands and panels, so clicks elsewhere reach whatever is below.
+
+One pair per screen, however many islands there are, is what makes a pill able to grow into a panel without any window being
+resized. Neither window ever takes part in Alt+Tab, Win+Tab or “show desktop”.
+
+Above the painted content come live window pictures from the window manager (`compose/thumbs.rs`).
+
+## Glass
+
+A `Glass` is a backdrop, a tint, a rim, a shadow and content. All of them are tied by expressions to **five numbers in one property
+set**: x, y, width, height, corner radius. The springs run on those numbers. The parts cannot drift apart while the shape
+changes, because none of them has a size of its own.
+
+Three backdrops: *live* (blurred windows behind, from the host backdrop brush), *wallpaper* (a blurred picture painted once, the
+cheapest that still looks like glass) and *solid* (also used when Windows is told to show no transparency).
+
+## Movement
+
+`motion` describes springs by angular frequency and damping, and keeps an exact model of each one that runs. When a movement is
+interrupted, the model supplies the position and the velocity at that moment and the next spring starts from there. This avoids asking
+the compositor, whose answer would be a frame old.
+
+Measured, because the documentation says otherwise: what the Windows spring animation calls `Period` is `1/ω`, not the time of one
+oscillation.
+
+Three things move on layers of their own, so that they never have to know about each other:
+
+- An island sits in a *carrier* (`compose/play.rs`) that takes it over the edge of the screen and back. All islands set out from the pointer: the delay grows
+  with the distance to it, and what is close starts smaller and is damped less, so it swings further. That is why the bar looks fullest where the
+  pointer is. A carrier that is called back halfway turns around where it is.
+- An app icon is two visuals. The outer one glides along the bar and grows under the pointer, by an expression; the inner one is squashed by a click
+  and hops.
+- The highlight of a button is squeezed, and a round light clipped to the button spreads from the click. It is thrown away afterwards.
+
+To put a moving value somewhere *at once*, start an animation of a millisecond (`glass::put`). Stopping the old one and setting the value looks right
+and is wrong now and then: the compositor skips a value it believes to be there already, and does not know where an animation has left it.
+For the same reason a spring from a value to the same value is not started at all.
+
+If Windows is set to show no animations, values jump and only short fades remain.
+
+## Painting
+
+A view is a function `fn(&mut Ui)`. It draws itself and, in the same pass, records what it is made of: clickable spots with their action and
+accessible name, and things that must move (progress, wave, caret, running text). The record is then used for hit
+testing, keyboard focus, hover frames and screen readers. There is no tree of widgets that could disagree with the picture.
+
+Everything that changes has a topic (a bit). A message sets bits, and a surface repaints if it cares about one of them. Long lists are
+painted in strips, only near what is visible.
+
+Direct2D draws into composition surfaces. The device is WARP, Windows' software rasteriser: the pictures are small and
+rarely change, and on the computer this was written on the driver of a hardware device alone took the program from 31 to 110 MB. The blur, the springs and the blending are done by
+the compositor on the graphics card either way. The device can be lost at any time, so everything on it can be rebuilt.
+
+Icons are taken straight from the files they are in. The usual way, `IShellItemImageFactory`, leaves every icon it has touched in a list of the shell's, at
+256×256 and for as long as the process lives, which made 48 MB for some 230 apps.
+
+## The loop
+
+```
+wait → window procedures write events into a queue → events and messages from
+threads change the state and set topics → repaint what cares → publish names
+for screen readers → wait
+```
+
+A window procedure only writes down what happened. Nothing re-enters the program halfway through a change, which is what makes one
+mutable `App` possible without locks.
+
+Four things learned the hard way:
+
+- wait in `GetMessageW` with a timer, not in `MsgWaitForMultipleObjects`: the compositor sends out changes from inside `GetMessageW`;
+- `GetMessageW` handles *sent* messages without returning, so an event written down there is followed by a posted one;
+- the dispatcher queue controller must live as long as its thread;
+- do not touch the compositor in a tick that changes nothing, because every touch makes it draw a frame.
+
+Slow work (files, network, icons, sound, media) lives on other threads and answers with messages.
+
+## Keys
+
+The low-level keyboard hook has a thread to itself and only runs a small state machine (`platform/keys.rs`, tested key by key). If the hook did
+not return within the time Windows allows, it would be removed without notice, so nothing else may happen there. The machine also compares
+its idea of the held keys with the real one, since key releases disappear behind the lock screen and administrator prompts. And a release always
+goes where its press went: if Windows saw Ctrl go down and not come up, it would stay down for every program.
+
+## Taskbar
+
+1. `hide` writes the current state of the taskbar to `taskbar.txt`, then sets it to hide itself and hides its windows. While the file
+   exists there is something to put back.
+2. The guard process waits for the main one to end, for whatever reason, and puts it back. It is started by an intermediate process that ends at once,
+   so it does not belong to the process tree of the main one and “End process tree” does not reach it.
+   If Explorer is down at that moment, the guard keeps trying for ten minutes.
+3. If both die, the next start (or `smooth --restore`) finds the file.
+4. If Explorer restarts, it broadcasts `TaskbarCreated`. The new taskbar is hidden again.
+
+The bar reserves its strip as an ordinary app bar, so maximised windows end above it. A bar that hides by itself reserves nothing.
+
+## Hiding
+
+What a screen shows of the bar is one of four things (`Side` in `shell/overlay.rs`): all of it, only the pill, only a panel in the middle
+of the screen, or nothing. A pure function decides, from whether the bar is unwanted there (a full-screen window, the setting, a window that
+reaches it), whether the pointer called it back, whether something of it is open, and whether the pill has something to say.
+
+- The islands are one row in the middle of the screen. A pill that comes out alone takes the middle itself, and slides to its place in the row
+  if the rest of the bar follows.
+- With nothing to show, the window is hidden too, so the system can hand the screen to a video or a game directly.
+- The input window keeps a thread of two pixels along the edge. Touching it lights up the place at once, and 30 ms later the bar comes out
+  from there (150 ms over a video, which has buttons of its own down there). It leaves once the pointer is 80 units away. Games do not get even the
+  thread.
+- The space between an island and the edge belongs to the island. The pointer that called the bar is right there, so it already points at something,
+  and the edge is easy to hit.
+- To notice windows that come close, Smooth listens to the end of every move, and to changes of place only from the thread of the window in
+  front: listened to globally, they are reported for everything that moves, the pointer included. A look every two seconds catches the rest.
+
+## Notification-area icons
+
+Programs send their icons to the window of class `Shell_TrayWnd`. Smooth has one of the same name in front of Explorer's, reads each request, and
+passes it on unchanged, so Explorer stays up to date and takes over without a gap when Smooth ends. The layout of those requests is
+not documented by Microsoft; the notes of the [ManagedShell](https://github.com/cairoshell/ManagedShell) project (Apache-2.0) were the source.
+The parser accepts any bytes without panicking.
+
+## Limits and faces
+
+Plan limits are read, never asked for. `core/usage.rs` turns each source into the same accounts: the files T3 Code refreshes in
+`~/.t3/caches` (only the limits; the rest of those files is left alone), the sessions Codex writes down, what Claude Code hands to its status
+line, and files or addresses in a format of our own. The same account from two sources is one account, with the newer numbers. An
+account T3 Code has not refreshed for a day longer than the others is a leftover and is not shown. Numbers, bars and rings say what is left, unless the settings ask for what is used.
+
+Windows gives other programs the words of a notification but not its picture. That is in the original text, which Windows keeps in
+`wpndatabase.db`; it is opened read-only, with the SQLite that comes with Windows, and only when there is a new notification. If that ever stops working, the icon of the app
+is shown instead.
+
+## Files
+
+In `%LOCALAPPDATA%\Smooth` (or the folder in `SMOOTH_HOME`):
+
+| | |
+|---|---|
+| `config.toml` | settings; a wrong value falls back alone, an unreadable file is kept as `config.broken.toml` |
+| `todos.json`, `events.json`, `stash.json`, `screen.json` | your data |
+| `taskbar.txt` | there only while the taskbar is hidden |
+| `claude.json` | the last plan limits Claude Code reported |
+| `crash.txt` | the last panic, if there was one; it is not sent anywhere |
+
+Every file is written next to the old one and then swapped in, so a power cut leaves either the old or the new version.
+
+## Trying things
+
+- `smooth --try` starts beside the taskbar and takes no keys.
+- `smooth --render <view> out.png [light] [pl] [scale=1.5] [wall=picture.jpg]` paints one view with made-up data and no window: `bar`, `home`,
+  `month`, `notes`, `start`, `search`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `pill-timer`…
+- `SMOOTH_HOME` is the data folder. Two copies with different folders can run at once.
+- `SMOOTH_SCREEN=1` uses one monitor only. `SMOOTH_TEST=1` is for automatic checks: the program takes neither the focus nor the clipboard.
+- `cargo run -p smooth-platform --example probe -- <part>` prints what the platform layer sees.
+
+## Left out on purpose
+
+- An assistant to chat with: not before 1.0. It needs keys, a renderer for answers, and a good reason to be in a shell.
+- An update check: until there is somewhere to download from.
+- Replacing Win+Tab and virtual desktops: Windows has no public interface for them.

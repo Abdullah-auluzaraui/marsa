@@ -1,0 +1,212 @@
+//! Things the user keeps: to-dos, own events, the stash, screen time. Plain JSON files, written atomically.
+use crate::date::Date;
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::io::Write;
+use std::path::Path;
+
+/// The text of a file, or `None` if there is no such file. What the program cannot read it would
+/// replace with the next save, so a file that is busy is tried again, and one that is not proper
+/// text is copied to `.bad` first.
+pub fn read(path: &Path) -> Option<String> {
+    for wait in [0, 50, 150, 400, 900] {
+        std::thread::sleep(std::time::Duration::from_millis(wait));
+        match std::fs::read(path) {
+            Ok(b) => {
+                if let Some(b) = b.strip_prefix(&[0xff, 0xfe]) {
+                    // What Notepad calls Unicode.
+                    return Some(String::from_utf16_lossy(&b.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect::<Vec<_>>()));
+                }
+                let b = b.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&b);
+                if std::str::from_utf8(b).is_err() {
+                    let _ = std::fs::copy(path, path.with_extension("bad"));
+                }
+                return Some(String::from_utf8_lossy(b).into_owned());
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
+            Err(_) => {}
+        }
+    }
+    let _ = std::fs::rename(path, path.with_extension("bad"));
+    None
+}
+
+/// Reads a file, or gives the default. A file that makes no sense is kept as `.bad`.
+pub fn load<T: DeserializeOwned + Default>(path: &Path) -> T {
+    let Some(text) = read(path) else { return T::default() };
+    serde_json::from_str(&text).unwrap_or_else(|_| {
+        let _ = std::fs::rename(path, path.with_extension("bad"));
+        T::default()
+    })
+}
+
+pub fn save<T: Serialize>(path: &Path, value: &T) -> std::io::Result<()> {
+    write_atomic(path, serde_json::to_string_pretty(value)?.as_bytes())
+}
+
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let tmp = path.with_extension("tmp");
+    let mut f = std::fs::File::create(&tmp)?;
+    f.write_all(bytes)?;
+    // Or a power cut could leave the new name with nothing behind it.
+    f.sync_all()?;
+    drop(f);
+    std::fs::rename(&tmp, path)
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Todo {
+    pub text: String,
+    pub done: bool,
+    pub day: Date,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct OwnEvent {
+    pub title: String,
+    pub start: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum StashKind {
+    Text(String),
+    Files(Vec<String>),
+    /// A PNG in the stash folder.
+    Image(String),
+    Code {
+        code: String,
+        from: String,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct StashItem {
+    pub id: u64,
+    pub at: i64,
+    pub pinned: bool,
+    pub kind: StashKind,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Stash {
+    pub items: Vec<StashItem>,
+    next: u64,
+}
+
+impl Stash {
+    pub const KEEP: usize = 40;
+    /// Newest first; the same thing copied again moves up. Returns image files that fell out.
+    pub fn push(&mut self, kind: StashKind, at: i64) -> Vec<String> {
+        let mut pinned = false;
+        if let Some(i) = self.items.iter().position(|x| x.kind == kind) {
+            pinned = self.items.remove(i).pinned;
+        }
+        self.next += 1;
+        self.items.insert(0, StashItem { id: self.next, at, pinned, kind });
+        let mut gone = Vec::new();
+        while self.items.iter().filter(|i| !i.pinned).count() > Self::KEEP {
+            let i = self.items.iter().rposition(|i| !i.pinned).unwrap();
+            gone.push(self.items.remove(i));
+        }
+        images(&gone)
+    }
+    pub fn remove(&mut self, id: u64) -> Vec<String> {
+        let (gone, keep) = std::mem::take(&mut self.items).into_iter().partition(|i| i.id == id);
+        self.items = keep;
+        images(&gone)
+    }
+    /// Pinned things survive.
+    pub fn clear(&mut self) -> Vec<String> {
+        let (keep, gone) = std::mem::take(&mut self.items).into_iter().partition(|i| i.pinned);
+        self.items = keep;
+        images(&gone)
+    }
+}
+
+fn images(v: &[StashItem]) -> Vec<String> {
+    v.iter()
+        .filter_map(|i| match &i.kind {
+            StashKind::Image(f) => Some(f.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct ScreenTime {
+    /// Day → app → seconds.
+    pub days: BTreeMap<String, BTreeMap<String, i64>>,
+}
+
+impl ScreenTime {
+    pub fn add(&mut self, day: Date, app: &str, secs: i64) {
+        *self.days.entry(day.key()).or_default().entry(app.to_string()).or_default() += secs;
+        let oldest = day.add(-60).key();
+        self.days.retain(|k, _| *k >= oldest);
+    }
+    pub fn total(&self, day: Date) -> i64 {
+        self.days.get(&day.key()).map_or(0, |d| d.values().sum())
+    }
+    pub fn top(&self, day: Date, n: usize) -> Vec<(String, i64)> {
+        let mut v: Vec<_> = self.days.get(&day.key()).into_iter().flatten().map(|(a, s)| (a.clone(), *s)).collect();
+        v.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+        v.truncate(n);
+        v
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn stash_moves_up_and_forgets() {
+        let mut s = Stash::default();
+        s.push(StashKind::Image("a.png".into()), 1);
+        for i in 0..Stash::KEEP {
+            let gone = s.push(StashKind::Text(format!("{i}")), 2);
+            assert_eq!(gone, if i == Stash::KEEP - 1 { vec!["a.png".to_string()] } else { vec![] });
+        }
+        s.push(StashKind::Text("5".into()), 3);
+        assert_eq!((s.items.len(), &s.items[0].kind), (Stash::KEEP, &StashKind::Text("5".into())));
+        s.items[0].pinned = true;
+        s.clear();
+        assert_eq!(s.items.len(), 1);
+    }
+    #[test]
+    fn broken_file_is_kept() {
+        let p = std::env::temp_dir().join(format!("smooth-test-{}.json", std::process::id()));
+        std::fs::write(&p, "{oops").unwrap();
+        let v: Vec<Todo> = load(&p);
+        assert!(v.is_empty() && p.with_extension("bad").exists());
+        save(&p, &vec![Todo { text: "x".into(), done: true, day: Date::new(2026, 1, 2) }]).unwrap();
+        assert_eq!(load::<Vec<Todo>>(&p).len(), 1);
+        let _ = std::fs::remove_file(&p);
+        let _ = std::fs::remove_file(p.with_extension("bad"));
+    }
+    #[test]
+    fn reads_what_editors_write() {
+        let p = std::env::temp_dir().join(format!("smooth-read-{}.txt", std::process::id()));
+        let bad = p.with_extension("bad");
+        assert_eq!(read(&p), None);
+        for (bytes, text, kept) in [(&b"\xef\xbb\xbf\xc5\xbb"[..], "Ż", false), (b"\xff\xfe\x7b\x01a\0", "Ża", false), (b"a = \xaf", "a = \u{fffd}", true)] {
+            std::fs::write(&p, bytes).unwrap();
+            assert_eq!((read(&p).as_deref(), bad.exists()), (Some(text), kept));
+        }
+        let _ = std::fs::remove_file(&p);
+        let _ = std::fs::remove_file(&bad);
+    }
+    #[test]
+    fn screen_time() {
+        let mut s = ScreenTime::default();
+        let d = Date::new(2026, 12, 24);
+        s.add(d.add(-100), "Old", 5);
+        s.add(d, "Edge", 60);
+        s.add(d, "Notepad", 90);
+        s.add(d, "Edge", 60);
+        assert_eq!((s.total(d), s.top(d, 1)), (210, vec![("Edge".into(), 120)]));
+        assert_eq!(s.days.len(), 1);
+    }
+}

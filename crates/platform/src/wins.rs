@@ -1,0 +1,379 @@
+//! Open windows: which there are, whose they are, and what can be done with them.
+use crate::util::{file_stem, hwnd, id, process_path, text};
+use crate::Post;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::time::{Duration, Instant};
+use windows::core::*;
+use windows::Win32::Foundation::*;
+use windows::Win32::Graphics::Dwm::*;
+use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::Storage::EnhancedStorage::*;
+use windows::Win32::Storage::Packaging::Appx::GetApplicationUserModelId;
+use windows::Win32::System::Threading::*;
+use windows::Win32::UI::Accessibility::*;
+use windows::Win32::UI::Shell::PropertiesSystem::*;
+use windows::Win32::UI::Shell::*;
+use windows::Win32::UI::WindowsAndMessaging::*;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Win {
+    pub hwnd: isize,
+    pub title: String,
+    /// The app's own id if it has one.
+    pub aumid: String,
+    pub exe: String,
+    pub pid: u32,
+    pub minimized: bool,
+    pub monitor: isize,
+}
+
+#[derive(Clone)]
+struct Owner {
+    aumid: String,
+    exe: String,
+    pid: u32,
+}
+
+/// Remembers who owns which window, so listing them is cheap.
+#[derive(Default)]
+pub struct Lister {
+    owners: RefCell<HashMap<isize, Owner>>,
+}
+
+fn class(h: HWND) -> String {
+    let mut b = [0u16; 128];
+    let n = unsafe { GetClassNameW(h, &mut b) };
+    String::from_utf16_lossy(&b[..n.max(0) as usize])
+}
+fn cloaked(h: HWND) -> bool {
+    let mut v = 0u32;
+    unsafe {
+        let _ = DwmGetWindowAttribute(h, DWMWA_CLOAKED, &mut v as *mut _ as _, 4);
+    }
+    v != 0
+}
+pub fn title(h: isize) -> String {
+    let mut b = [0u16; 512];
+    let n = unsafe { GetWindowTextW(hwnd(h), &mut b) };
+    String::from_utf16_lossy(&b[..n.max(0) as usize])
+}
+
+/// Would the taskbar show it?
+fn on_taskbar(h: HWND) -> bool {
+    unsafe {
+        if !IsWindowVisible(h).as_bool() {
+            return false;
+        }
+        let ex = WINDOW_EX_STYLE(GetWindowLongW(h, GWL_EXSTYLE) as u32);
+        let forced = ex.contains(WS_EX_APPWINDOW);
+        if !forced && (ex.contains(WS_EX_TOOLWINDOW) || ex.contains(WS_EX_NOACTIVATE) || GetWindow(h, GW_OWNER).is_ok_and(|o| !o.is_invalid())) {
+            return false;
+        }
+        // Apps may ask the taskbar to leave a window out.
+        if !GetPropW(h, w!("ITaskList_Deleted")).is_invalid() || cloaked(h) {
+            return false;
+        }
+        !matches!(class(h).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd")
+    }
+}
+
+fn window_aumid(h: HWND) -> Option<String> {
+    unsafe {
+        let s: IPropertyStore = SHGetPropertyStoreForWindow(h).ok()?;
+        let v = s.GetValue(&PKEY_AppUserModel_ID).ok()?;
+        let t = v.to_string();
+        (!t.is_empty()).then_some(t)
+    }
+}
+fn process_aumid(pid: u32) -> Option<String> {
+    unsafe {
+        let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let (mut b, mut n) = ([0u16; 256], 256u32);
+        let r = GetApplicationUserModelId(p, &mut n, Some(PWSTR(b.as_mut_ptr())));
+        let _ = CloseHandle(p);
+        r.is_ok().then(|| text(&b))
+    }
+}
+fn owner_of(h: HWND) -> Owner {
+    unsafe {
+        let mut pid = 0;
+        GetWindowThreadProcessId(h, Some(&mut pid));
+        // Store apps live inside a frame that belongs to someone else.
+        if class(h) == "ApplicationFrameWindow" {
+            if let Ok(c) = FindWindowExW(Some(h), None, w!("Windows.UI.Core.CoreWindow"), None) {
+                GetWindowThreadProcessId(c, Some(&mut pid));
+            }
+        }
+        Owner { aumid: window_aumid(h).or_else(|| process_aumid(pid)).unwrap_or_default(), exe: process_path(pid).unwrap_or_default(), pid }
+    }
+}
+
+impl Lister {
+    /// Front to back.
+    pub fn list(&self) -> Vec<Win> {
+        unsafe extern "system" fn add(h: HWND, l: LPARAM) -> BOOL {
+            unsafe { (*(l.0 as *mut Vec<HWND>)).push(h) };
+            true.into()
+        }
+        let mut all: Vec<HWND> = Vec::with_capacity(256);
+        unsafe {
+            let _ = EnumWindows(Some(add), LPARAM(&mut all as *mut _ as isize));
+        }
+        let mut owners = self.owners.borrow_mut();
+        let out: Vec<Win> = all
+            .into_iter()
+            .filter(|h| on_taskbar(*h))
+            .filter_map(|h| {
+                let t = title(id(h));
+                if t.is_empty() {
+                    return None;
+                }
+                let o = owners.entry(id(h)).or_insert_with(|| owner_of(h)).clone();
+                let monitor = unsafe { MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST).0 as isize };
+                Some(Win { hwnd: id(h), title: t, aumid: o.aumid, exe: o.exe, pid: o.pid, minimized: unsafe { IsIconic(h).as_bool() }, monitor })
+            })
+            .collect();
+        let live: std::collections::HashSet<isize> = out.iter().map(|w| w.hwnd).collect();
+        owners.retain(|h, _| live.contains(h));
+        out
+    }
+}
+
+pub fn foreground() -> isize {
+    unsafe { id(GetForegroundWindow()) }
+}
+/// The window itself, or the main one if it is a dialog of it.
+pub fn root_owner(h: isize) -> isize {
+    unsafe { id(GetAncestor(hwnd(h), GA_ROOTOWNER)) }
+}
+pub fn pid(h: HWND) -> u32 {
+    let mut p = 0;
+    unsafe { GetWindowThreadProcessId(h, Some(&mut p)) };
+    p
+}
+pub fn exists(h: isize) -> bool {
+    unsafe { IsWindow(Some(hwnd(h))).as_bool() }
+}
+pub fn activate(h: isize) {
+    unsafe {
+        let w = hwnd(h);
+        if IsIconic(w).as_bool() {
+            let _ = ShowWindowAsync(w, SW_RESTORE);
+        }
+        crate::util::earn_foreground();
+        // Bring its open dialog, if there is one.
+        let _ = SetForegroundWindow(GetLastActivePopup(w));
+    }
+}
+pub fn minimize(h: isize) {
+    unsafe {
+        let _ = ShowWindowAsync(hwnd(h), SW_MINIMIZE);
+    }
+}
+pub fn close(h: isize) {
+    unsafe {
+        let _ = PostMessageW(Some(hwnd(h)), WM_SYSCOMMAND, WPARAM(SC_CLOSE as usize), LPARAM(0));
+    }
+}
+pub fn hung(h: isize) -> bool {
+    unsafe { IsHungAppWindow(hwnd(h)).as_bool() }
+}
+/// The process that draws the desktop.
+pub fn is_shell(pid: u32) -> bool {
+    let mut p = 0;
+    unsafe { GetWindowThreadProcessId(GetShellWindow(), Some(&mut p)) };
+    pid == 0 || pid == p
+}
+/// End a program, but never the desktop.
+pub fn end_task(pid: u32) -> bool {
+    !is_shell(pid) && end(pid)
+}
+pub fn end(pid: u32) -> bool {
+    unsafe {
+        let Ok(p) = OpenProcess(PROCESS_TERMINATE, false, pid) else { return false };
+        let r = TerminateProcess(p, 1).is_ok();
+        let _ = CloseHandle(p);
+        r
+    }
+}
+pub fn elevated(pid: u32) -> bool {
+    use windows::Win32::Security::*;
+    unsafe {
+        let Ok(p) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { return true };
+        let mut t = HANDLE::default();
+        let mut e = TOKEN_ELEVATION::default();
+        let mut n = 0;
+        let ok = OpenProcessToken(p, TOKEN_QUERY, &mut t).is_ok() && GetTokenInformation(t, TokenElevation, Some(&mut e as *mut _ as _), size_of::<TOKEN_ELEVATION>() as u32, &mut n).is_ok();
+        let _ = CloseHandle(t);
+        let _ = CloseHandle(p);
+        !ok || e.TokenIsElevated != 0
+    }
+}
+
+/// The monitor a window covers completely, taskbar area included.
+pub fn fullscreen(h: isize) -> Option<isize> {
+    unsafe {
+        let w = hwnd(h);
+        if h == 0
+            || !IsWindowVisible(w).as_bool()
+            || cloaked(w)
+            || matches!(class(w).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "XamlExplorerHostIslandWindow" | "ForegroundStaging" | "MultitaskingViewFrame")
+        {
+            return None;
+        }
+        let mut pid = 0;
+        GetWindowThreadProcessId(w, Some(&mut pid));
+        if pid == GetCurrentProcessId() {
+            return None;
+        }
+        let mut r = RECT::default();
+        GetWindowRect(w, &mut r).ok()?;
+        let m = MonitorFromWindow(w, MONITOR_DEFAULTTONULL);
+        let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if !GetMonitorInfoW(m, &mut i).as_bool() {
+            return None;
+        }
+        // A maximised window with a caption is not full screen even when it overlaps the edges.
+        let style = WINDOW_STYLE(GetWindowLongW(w, GWL_STYLE) as u32);
+        if style.contains(WS_CAPTION) && style.contains(WS_MAXIMIZE) {
+            return None;
+        }
+        let q = i.rcMonitor;
+        (r.left <= q.left && r.top <= q.top && r.right >= q.right && r.bottom >= q.bottom).then_some(m.0 as isize)
+    }
+}
+/// Does what is visible of a window reach into this part of a monitor (`left, top, right, bottom`)?
+pub fn reaches(h: isize, monitor: isize, (l, t, r, b): (i32, i32, i32, i32)) -> bool {
+    unsafe {
+        let w = hwnd(h);
+        // A maximised window hangs a little over the edges, into the next monitor.
+        if IsZoomed(w).as_bool() && MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST).0 as isize != monitor {
+            return false;
+        }
+        let mut q = RECT::default();
+        // Without the invisible edges that are there to be grabbed.
+        if DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &mut q as *mut _ as _, size_of::<RECT>() as u32).is_err() && GetWindowRect(w, &mut q).is_err() {
+            return false;
+        }
+        q.left < r && q.right > l && q.top < b && q.bottom > t
+    }
+}
+/// Windows itself says a full-screen game is running.
+pub fn game_running() -> bool {
+    unsafe { SHQueryUserNotificationState().is_ok_and(|s| s == QUNS_RUNNING_D3D_FULL_SCREEN) }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Change {
+    /// Something appeared, disappeared, moved between desktops or was minimised.
+    List,
+    /// The window in front moved or changed size; only with `FOLLOW`.
+    Moved,
+    /// A taskbar window of Explorer was shown.
+    Taskbar,
+}
+
+/// Report `Change::Moved` as well.
+pub static FOLLOW: AtomicBool = AtomicBool::new(false);
+/// While a window is dragged it moves with every step of the mouse; this often is enough.
+const MOVES: Duration = Duration::from_millis(50);
+
+thread_local! {
+    static POST: RefCell<Option<Post<Change>>> = const { RefCell::new(None) };
+    static FOLLOWED: Cell<Option<HWINEVENTHOOK>> = const { Cell::new(None) };
+    static MOVED: Cell<Option<Instant>> = const { Cell::new(None) };
+}
+
+/// Watch for what the shell hook does not report. Runs on its own thread; costs nothing while nothing happens.
+pub fn watch(post: Post<Change>) {
+    unsafe extern "system" fn hook(_: HWINEVENTHOOK, ev: u32, h: HWND, obj: i32, child: i32, _: u32, _: u32) {
+        if obj != OBJID_WINDOW.0 || child != 0 || h.is_invalid() {
+            return;
+        }
+        let what = match ev {
+            EVENT_SYSTEM_FOREGROUND => return follow(h),
+            EVENT_SYSTEM_MOVESIZEEND if !FOLLOW.load(Relaxed) => return,
+            EVENT_SYSTEM_MOVESIZEEND => Change::Moved,
+            EVENT_OBJECT_LOCATIONCHANGE => {
+                let now = Instant::now();
+                if unsafe { GetAncestor(h, GA_ROOT) } != h || MOVED.get().is_some_and(|t| now - t < MOVES) {
+                    return;
+                }
+                MOVED.set(Some(now));
+                Change::Moved
+            }
+            EVENT_OBJECT_SHOW => {
+                if !matches!(class(h).as_str(), "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
+                    return;
+                }
+                Change::Taskbar
+            }
+            _ => Change::List,
+        };
+        POST.with_borrow(|p| {
+            if let Some(p) = p {
+                p(what)
+            }
+        });
+    }
+    /// Places are reported for everything that moves, the pointer included, so listen to one thread only.
+    fn follow(h: HWND) {
+        unsafe {
+            if let Some(old) = FOLLOWED.take() {
+                let _ = UnhookWinEvent(old);
+            }
+            if FOLLOW.load(Relaxed) {
+                let thread = GetWindowThreadProcessId(h, None);
+                if thread != 0 {
+                    let e = EVENT_OBJECT_LOCATIONCHANGE;
+                    FOLLOWED.set(Some(SetWinEventHook(e, e, None, Some(hook), 0, thread, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS)));
+                }
+            }
+        }
+    }
+    crate::util::thread("windows", move || unsafe {
+        POST.set(Some(post));
+        for (a, b) in [
+            (EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED),
+            (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND),
+            (EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND),
+            (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND),
+            (EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW),
+        ] {
+            SetWinEventHook(a, b, None, Some(hook), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+        }
+        follow(GetForegroundWindow());
+        let mut m = MSG::default();
+        while GetMessageW(&mut m, None, 0, 0).as_bool() {
+            DispatchMessageW(&m);
+        }
+    });
+}
+
+/// A readable name for a program without one: its file description, else the file name.
+pub fn describe(exe: &str) -> String {
+    use windows::Win32::Storage::FileSystem::*;
+    let read = || unsafe {
+        let p = HSTRING::from(exe);
+        let n = GetFileVersionInfoSizeW(&p, None);
+        if n == 0 {
+            return None;
+        }
+        let mut b = vec![0u8; n as usize];
+        GetFileVersionInfoW(&p, None, n, b.as_mut_ptr() as _).ok()?;
+        let (mut q, mut len) = (std::ptr::null_mut(), 0u32);
+        if !VerQueryValueW(b.as_ptr() as _, w!(r"\VarFileInfo\Translation"), &mut q, &mut len).as_bool() || len < 4 {
+            return None;
+        }
+        let t = std::slice::from_raw_parts(q as *const u16, 2);
+        let key = HSTRING::from(format!(r"\StringFileInfo\{:04x}{:04x}\FileDescription", t[0], t[1]));
+        if !VerQueryValueW(b.as_ptr() as _, &key, &mut q, &mut len).as_bool() || len < 2 {
+            return None;
+        }
+        let s = text(std::slice::from_raw_parts(q as *const u16, len as usize));
+        (!s.trim().is_empty()).then(|| s.trim().to_string())
+    };
+    read().unwrap_or_else(|| file_stem(exe))
+}

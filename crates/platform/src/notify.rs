@@ -1,0 +1,169 @@
+//! Notifications that other apps show.
+use crate::Post;
+use smooth_core::toast::{face, Face};
+use std::collections::HashSet;
+use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
+use std::time::Duration;
+use windows::core::*;
+use windows::UI::Notifications::Management::*;
+use windows::UI::Notifications::*;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Note {
+    pub id: u32,
+    pub app: String,
+    pub aumid: String,
+    pub title: String,
+    pub body: String,
+    /// Seconds since 1970, UTC.
+    pub at: i64,
+    pub face: Option<Face>,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub enum Event {
+    /// Windows does not let us read them.
+    Denied,
+    /// Everything there is, and which of it is new.
+    All(Vec<Note>, Vec<u32>),
+}
+#[derive(Clone, Copy, Debug)]
+pub enum Cmd {
+    Look,
+    Remove(u32),
+    Clear,
+}
+
+fn read(n: &UserNotification) -> Result<Note> {
+    // Windows does not say who sent it when the program was not installed as a package.
+    let info = n.AppInfo().ok();
+    let mut lines = vec![];
+    for b in n.Notification()?.Visual()?.Bindings()? {
+        for t in b.GetTextElements()? {
+            let t = t.Text()?.to_string();
+            if !t.trim().is_empty() {
+                lines.push(t.trim().to_string());
+            }
+        }
+    }
+    let title = if lines.is_empty() { String::new() } else { lines.remove(0) };
+    Ok(Note {
+        id: n.Id()?,
+        app: info.as_ref().and_then(|i| i.DisplayInfo().ok()?.DisplayName().ok()).map(|s| s.to_string()).unwrap_or_default(),
+        aumid: info.and_then(|i| i.AppUserModelId().ok()).map(|s| s.to_string()).unwrap_or_default(),
+        title,
+        body: lines.join("\n"),
+        at: n.CreationTime()?.UniversalTime / 10_000_000 - 11_644_473_600,
+        face: None,
+    })
+}
+
+/// The list Windows itself keeps of notifications. The official way in leaves out their pictures,
+/// so those are looked up here; if that ever stops working, there are icons instead.
+mod kept {
+    use std::ffi::{c_char, c_int, c_void, CString};
+    use std::ptr::{null, null_mut};
+
+    #[link(name = "winsqlite3", kind = "raw-dylib")]
+    extern "system" {
+        fn sqlite3_open_v2(path: *const c_char, db: *mut *mut c_void, flags: c_int, vfs: *const c_char) -> c_int;
+        fn sqlite3_close(db: *mut c_void) -> c_int;
+        fn sqlite3_prepare_v2(db: *mut c_void, sql: *const c_char, len: c_int, st: *mut *mut c_void, tail: *mut *const c_char) -> c_int;
+        fn sqlite3_bind_int64(st: *mut c_void, i: c_int, v: i64) -> c_int;
+        fn sqlite3_reset(st: *mut c_void) -> c_int;
+        fn sqlite3_step(st: *mut c_void) -> c_int;
+        fn sqlite3_column_blob(st: *mut c_void, i: c_int) -> *const c_void;
+        fn sqlite3_column_bytes(st: *mut c_void, i: c_int) -> c_int;
+        fn sqlite3_finalize(st: *mut c_void) -> c_int;
+    }
+    const READONLY: c_int = 1;
+    const ROW: c_int = 100;
+
+    /// The original text of these notifications, where there is one.
+    pub fn texts(ids: &[u32]) -> Vec<(u32, String)> {
+        let mut out = vec![];
+        let Some(dir) = std::env::var_os("LOCALAPPDATA") else { return out };
+        let path = std::path::Path::new(&dir).join(r"Microsoft\Windows\Notifications\wpndatabase.db");
+        let Ok(path) = CString::new(path.to_string_lossy().as_bytes()) else { return out };
+        unsafe {
+            let (mut db, mut st) = (null_mut(), null_mut());
+            if sqlite3_open_v2(path.as_ptr(), &mut db, READONLY, null()) == 0
+                && sqlite3_prepare_v2(db, c"SELECT Payload FROM Notification WHERE Id = ?1 ORDER BY ArrivalTime DESC".as_ptr(), -1, &mut st, null_mut()) == 0
+            {
+                for id in ids {
+                    sqlite3_bind_int64(st, 1, *id as i64);
+                    if sqlite3_step(st) == ROW {
+                        let (p, n) = (sqlite3_column_blob(st, 0) as *const u8, sqlite3_column_bytes(st, 0));
+                        if !p.is_null() && n > 0 {
+                            out.push((*id, String::from_utf8_lossy(std::slice::from_raw_parts(p, n as usize)).into_owned()));
+                        }
+                    }
+                    sqlite3_reset(st);
+                }
+            }
+            sqlite3_finalize(st);
+            sqlite3_close(db);
+        }
+        out
+    }
+}
+
+pub fn start(post: Post<Event>) -> Sender<Cmd> {
+    let (tx, rx) = channel();
+    crate::util::thread("notifications", move || {
+        let Ok(l) = UserNotificationListener::Current() else { return post(Event::Denied) };
+        let allowed = |s: Result<UserNotificationListenerAccessStatus>| s.is_ok_and(|s| s == UserNotificationListenerAccessStatus::Allowed);
+        if !allowed(l.GetAccessStatus()) && !allowed(l.RequestAccessAsync().and_then(|a| a.join())) {
+            post(Event::Denied);
+        }
+        let mut last: Vec<Note> = vec![];
+        let mut seen: Option<HashSet<u32>> = None;
+        loop {
+            // The change event only works for packaged apps, so look every now and then.
+            // One look costs well under a millisecond when nothing changed.
+            match rx.recv_timeout(Duration::from_millis(1500)) {
+                Ok(Cmd::Remove(id)) => {
+                    let _ = l.RemoveNotification(id);
+                }
+                Ok(Cmd::Clear) => {
+                    let _ = l.ClearNotifications();
+                }
+                Ok(Cmd::Look) | Err(RecvTimeoutError::Timeout) => {}
+                Err(_) => break,
+            }
+            if !allowed(l.GetAccessStatus()) {
+                continue;
+            }
+            let Ok(list) = l.GetNotificationsAsync(NotificationKinds::Toast).and_then(|a| a.join()) else { continue };
+            let ids: Vec<u32> = (&list).into_iter().filter_map(|n| n.Id().ok()).collect();
+            if seen.is_some() && ids.len() == last.len() && ids.iter().all(|i| last.iter().any(|n| n.id == *i)) {
+                continue;
+            }
+            let mut now: Vec<Note> = list.into_iter().filter_map(|n| read(&n).ok()).filter(|n| !n.title.is_empty() || !n.body.is_empty()).collect();
+            now.sort_by_key(|n| std::cmp::Reverse(n.at));
+            // Only the new ones: a picture does not change afterwards.
+            let mut fresh = vec![];
+            for n in &mut now {
+                match last.iter().find(|o| o.id == n.id) {
+                    Some(old) => n.face = old.face.clone(),
+                    None => fresh.push(n.id),
+                }
+            }
+            if !fresh.is_empty() {
+                for (id, xml) in kept::texts(&fresh) {
+                    if let Some(n) = now.iter_mut().find(|n| n.id == id) {
+                        n.face = face(&xml);
+                    }
+                }
+            }
+            let ids: HashSet<u32> = now.iter().map(|n| n.id).collect();
+            // What was there before we started is not news.
+            let new = seen.as_ref().map_or(vec![], |s| ids.difference(s).copied().collect());
+            seen = Some(ids);
+            if now != last {
+                last = now.clone();
+                post(Event::All(now, new));
+            }
+        }
+    });
+    tx
+}
