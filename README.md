@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/images/icon.png" width="96" alt=""></p>
+<p align="center"><img src="docs/images/banner.webp" width="100%" alt="The bar over three wallpapers: its glass takes their colours while the pill shows music, a message and the volume"></p>
 <h1 align="center">Smooth</h1>
 <p align="center">A shell for Windows 11: a floating bar of glass islands, and one pill that grows into whatever you need.</p>
 
@@ -158,6 +158,7 @@ may be left out. For several accounts, give a list of these, or `{"accounts": [.
 | [`crates/shell`](crates/shell) | the program |
 
 [docs/DESIGN.md](docs/DESIGN.md) explains how it works and why. [CONTRIBUTING.md](CONTRIBUTING.md) says how to change it.
+The film and the banner above are code too: see [`film`](film).
 
 ## Licence
 
