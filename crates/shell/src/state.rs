@@ -1,7 +1,8 @@
 //! Everything the interface can show, and everything it can ask for.
 use smooth_compose::Bitmap;
+use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{Color, Palette};
-use smooth_core::config::{Config, Island};
+use smooth_core::config::{Agents, Config, Island};
 use smooth_core::date::Date;
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Town, Weather};
@@ -157,6 +158,8 @@ pub enum Act {
     TodoDone(usize),
     TodoDelete(usize),
     NoteOpen(u32),
+    /// Show a thread of T3 Code.
+    Agent(String),
     NoteDismiss(u32),
     NotesClear,
     CopyCode,
@@ -225,6 +228,15 @@ impl Timer {
     }
 }
 
+/// Something the pill says for a few seconds.
+#[derive(Clone, Debug)]
+pub struct Toast {
+    pub note: os::notify::Note,
+    pub until: Instant,
+    /// The thread of T3 Code it is about.
+    pub thread: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Code {
     pub digits: String,
@@ -236,6 +248,8 @@ pub struct Code {
 /// What the pill is showing while closed; the first that applies.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Pill {
+    /// Agents that wait or work, when there is nothing else to tell.
+    Agents,
     Volume,
     Toast,
     Code,
@@ -286,7 +300,9 @@ pub struct State {
 
     pub notes: Vec<os::notify::Note>,
     pub notes_denied: bool,
-    pub toast: Option<(os::notify::Note, Instant)>,
+    pub toast: Option<Toast>,
+    /// The threads of T3 Code, once they are known.
+    pub agents: Option<Vec<Agent>>,
     pub code: Option<Code>,
     pub volume_until: Option<Instant>,
     pub tray: Vec<os::tray::Icon>,
@@ -339,6 +355,7 @@ impl State {
             names: Default::default(),
             active: 0,
             attention: Default::default(),
+            agents: None,
             tasks: vec![],
             order: vec![],
             taskbar_pins: vec![],
@@ -441,7 +458,7 @@ impl State {
         let now = Instant::now();
         if self.volume_until.is_some_and(|t| t > now) {
             Pill::Volume
-        } else if self.toast.as_ref().is_some_and(|t| t.1 > now) {
+        } else if self.toast.as_ref().is_some_and(|t| t.until > now) {
             Pill::Toast
         } else if self.code.as_ref().is_some_and(|c| c.until > now) {
             Pill::Code
@@ -451,11 +468,31 @@ impl State {
             Pill::Media
         } else if let Some(i) = self.next_event() {
             Pill::Next(i)
+        } else if !self.busy_agents().is_empty() {
+            Pill::Agents
         } else if self.track.is_some() {
             Pill::Media
         } else {
             Pill::Idle
         }
+    }
+    /// T3 Code, if it is installed.
+    pub fn t3(&self) -> Option<&os::apps::App> {
+        self.apps.iter().find(|a| a.name.starts_with("T3 Code"))
+    }
+    /// The agents that wait for the user, or else those at work, if that is of interest.
+    pub fn busy_agents(&self) -> Vec<&Agent> {
+        let all = || self.agents.iter().flatten();
+        let waiting: Vec<_> = all().filter(|a| a.phase.waits()).collect();
+        if waiting.is_empty() && self.cfg.alerts.agents == Agents::All {
+            all().filter(|a| a.phase == Phase::Working).collect()
+        } else {
+            waiting
+        }
+    }
+    /// Does a program want the user?
+    pub fn alert(&self, t: &Task) -> bool {
+        t.windows.iter().any(|w| self.attention.contains(w)) || !t.windows.is_empty() && self.t3().is_some_and(|a| a.id == t.id) && self.agents.iter().flatten().any(|a| a.phase.waits())
     }
     /// An event starting within the hour.
     fn next_event(&self) -> Option<usize> {

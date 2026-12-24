@@ -142,7 +142,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
                 ui.picture(&IconRef::App(t.id.clone()), rect(r.cx() - 18.0, r.y + 12.0, 36.0, 36.0));
                 ui.center(&name, rect(r.x + 4.0, r.bottom() - 26.0, r.w - 8.0, 18.0), 11.5, 400, c.text);
                 if !t.windows.is_empty() {
-                    let col = if t.windows.iter().any(|w| st.attention.contains(w)) { c.warn } else { c.accent };
+                    let col = if st.alert(t) { c.warn } else { c.accent };
                     ui.p.fill(rect(r.cx() - 3.0, r.y + 51.0, 6.0, 3.0), 1.5, col);
                 }
             }

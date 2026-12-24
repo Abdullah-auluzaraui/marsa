@@ -4,8 +4,9 @@ use crate::state::*;
 use crate::ui::*;
 use crate::{layout, views};
 use smooth_compose::{Bitmap, Gfx, Painter};
+use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{rgb, Color, Palette};
-use smooth_core::config::{Config, Island};
+use smooth_core::config::{Agents, Config, Island};
 use smooth_core::date::Date;
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Sky, Town, Weather};
@@ -96,12 +97,15 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 st.track = None;
                 let soon = Instant::now() + Duration::from_secs(60);
                 match mode {
-                    "toast" => st.toast = st.notes.first().map(|n| (n.clone(), soon)),
+                    "toast" => st.toast = st.notes.first().map(|n| Toast { note: n.clone(), until: soon, thread: None }),
+                    "agent" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Question)]),
+                    "agents" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Working), agent("Release notes", Phase::Working)]),
                     "code" => {}
                     "volume" => st.volume_until = Some(soon),
                     "timer" => st.timer = Some(Timer { total: 1500, ends: Instant::now() + Duration::from_secs(1112), paused: None, focus: true }),
                     _ => {}
                 }
+                st.cfg.alerts.agents = Agents::All;
                 if mode != "code" {
                     st.code = None;
                 }
@@ -113,6 +117,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             _ => return None,
         },
     }])
+}
+
+fn agent(title: &str, phase: Phase) -> Agent {
+    Agent { id: title.into(), title: title.into(), project: "Notes".into(), run: String::new(), phase }
 }
 
 fn glass(p: &mut Painter, st: &State, r: Rect, radius: f32) {

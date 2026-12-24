@@ -33,6 +33,10 @@ choice!(
     Detail { Rings, Numbers, Names }
 );
 choice!(
+    /// Which news of the agents in T3 Code the pill tells: none, only when one cannot go on alone, or also when one is done.
+    Agents { Off, Needed, All }
+);
+choice!(
     /// Where an AI account is shown.
     Seat { Bar, Panel, Hidden }
 );
@@ -202,6 +206,7 @@ pub struct Alerts {
     pub in_pill: bool,
     pub codes: bool,
     pub seconds: u32,
+    pub agents: Agents,
     pub muted: Vec<String>,
 }
 
@@ -302,7 +307,7 @@ impl Default for SearchCfg {
 }
 impl Default for Alerts {
     fn default() -> Self {
-        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, muted: vec![] }
+        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, muted: vec![] }
     }
 }
 impl Default for Games {

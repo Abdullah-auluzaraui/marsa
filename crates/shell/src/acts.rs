@@ -184,8 +184,17 @@ impl App {
                 }
                 self.todos_changed();
             }
+            Act::Agent(id) => {
+                if self.st.toast.as_ref().is_some_and(|t| t.thread.as_ref() == Some(&id)) {
+                    self.st.toast = None;
+                    self.dirty |= topic::NOTES;
+                }
+                if let Some(link) = smooth_platform::agents::root().and_then(|r| smooth_platform::agents::link(&r, &id)) {
+                    self.act(Act::Url(link), at);
+                }
+            }
             Act::NoteOpen(id) => {
-                let note = self.st.notes.iter().find(|n| n.id == id).or(self.st.toast.as_ref().map(|t| &t.0)).cloned();
+                let note = self.st.notes.iter().find(|n| n.id == id).or(self.st.toast.as_ref().map(|t| &t.note)).cloned();
                 self.dismiss(id);
                 if let Some(n) = note.filter(|n| !n.aumid.is_empty()) {
                     self.app(&self.st.sender(&n));
@@ -424,7 +433,7 @@ impl App {
             let _ = self.to.notes.send(notify::Cmd::Remove(id));
             self.st.notes.retain(|n| n.id != id);
         }
-        if self.st.toast.as_ref().is_some_and(|t| t.0.id == id) {
+        if self.st.toast.as_ref().is_some_and(|t| t.note.id == id) {
             self.st.toast = None;
         }
         self.dirty |= topic::NOTES;

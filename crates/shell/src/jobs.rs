@@ -1,4 +1,5 @@
 //! Work done away from the interface: files, network, pictures. Each job sends its result back.
+use smooth_core::agents::Agent;
 use smooth_core::color::Color;
 use smooth_core::date::Date;
 use smooth_core::feeds::{self, Town, Weather};
@@ -42,6 +43,8 @@ pub enum Msg {
     Events(Vec<Event>),
     Github(Vec<(Date, u8, u32)>),
     Limits(Vec<Plan>, Found),
+    /// The threads of T3 Code, if they could be read.
+    Agents(Option<Vec<Agent>>),
     /// A small picture of the desktop, its colour, and blurred ones for glass, by screen.
     Wallpaper(Pixels, Option<Color>, Vec<(isize, Pixels)>),
     Wallpapers(Vec<String>),
@@ -271,11 +274,17 @@ pub struct Found {
 
 /// Where T3 Code keeps the state of its providers, one file for each.
 fn t3_files() -> Option<Vec<PathBuf>> {
-    let root = std::env::var_os("T3CODE_HOME").map(PathBuf::from).or_else(|| Some(PathBuf::from(std::env::var_os("USERPROFILE")?).join(".t3")))?;
-    let dir = std::fs::read_dir(root.join("caches")).ok()?;
+    let dir = std::fs::read_dir(os::agents::root()?.join("caches")).ok()?;
     let mut v: Vec<_> = dir.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "json")).collect();
     v.sort();
     Some(v)
+}
+pub fn agents(link: &Link) {
+    let link = link.clone();
+    thread("agents", move || {
+        let rows = os::agents::root().and_then(|r| os::agents::read(&r));
+        link.send(Msg::Agents(rows.map(|r| smooth_core::agents::agents(&r))));
+    });
 }
 /// Reads the limits the tools left on this computer, and whatever else the settings name.
 pub fn limits(link: &Link, cfg: &smooth_core::config::Ai) {

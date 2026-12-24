@@ -3,6 +3,7 @@ use crate::state::*;
 use crate::ui::*;
 use smooth_compose::painter::Shared;
 use smooth_compose::Align;
+use smooth_core::agents::Phase;
 use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Ai, Count, Detail, Island};
 use smooth_core::date::{countdown, minutes, span, Date};
@@ -100,9 +101,13 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
     match i {
         Island::Pill => Some(match st.pill() {
             Pill::Toast => {
-                let n = &st.toast.as_ref()?.0;
-                (format!("{}: {}. {}", n.app, n.title, n.body), Act::NoteOpen(n.id))
+                let t = st.toast.as_ref()?;
+                (format!("{}: {}. {}", t.note.app, t.note.title, t.note.body), t.thread.clone().map_or(Act::NoteOpen(t.note.id), Act::Agent))
             }
+            Pill::Agents => match st.busy_agents()[..] {
+                [a] => (format!("{}: {}", a.title, doing(a.phase)), Act::Agent(a.id.clone())),
+                _ => ("T3 Code".into(), st.t3().map_or(Act::Toggle(What::Home), |a| Act::App(a.id.clone()))),
+            },
             Pill::Code => (format!("{}: {}", tr("Copy"), st.code.as_ref()?.digits), Act::CopyCode),
             Pill::Media => (st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))?, Act::Toggle(What::Home)),
             _ => (tr("Home").to_string(), Act::Toggle(What::Home)),
@@ -410,7 +415,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
         f.add(SLOT, |ui, r| {
             let name = st.app_name(&t.id);
             let on = t.windows.contains(&st.active);
-            let alert = t.windows.iter().any(|w| st.attention.contains(w));
+            let alert = st.alert(t);
             let open = if t.windows.is_empty() { String::new() } else { format!(", {}", plural(t.windows.len() as u64, "window", "windows", ["okno", "okna", "okien"])) };
             let s = ui.spot(r.center(38.0, 34.0), &format!("{name}{open}"), 11.0, Act::App(t.id.clone()));
             s.alt = Act::Open(What::Menu(Menu::App(t.id.clone())));
@@ -445,7 +450,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     }
     if n < st.tasks.len() {
         f.add(SLOT, |ui, r| {
-            let alert = st.tasks[n..].iter().any(|t| t.windows.iter().any(|w| st.attention.contains(w)));
+            let alert = st.tasks[n..].iter().any(|t| st.alert(t));
             ui.p.icon(g::MORE, r, 16.0, if alert { c.warn } else { c.dim });
             ui.spot(r.center(36.0, 32.0), tr("More apps"), 11.0, Act::Toggle(What::Widget(Island::Apps)));
         });
@@ -453,6 +458,16 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     f.gap(5.0);
 }
 
+/// What an agent is up to.
+pub fn doing(p: Phase) -> &'static str {
+    match p {
+        Phase::Question => tr("Waiting for your answer"),
+        Phase::Approval => tr("Waiting for your permission"),
+        Phase::Failed => tr("Stopped by an error"),
+        Phase::Done => tr("Finished"),
+        Phase::Working | Phase::Idle => tr("At work"),
+    }
+}
 pub fn greeting(st: &State) -> String {
     let hello = match minutes(st.now) / 60 {
         5..=11 => tr("Good morning"),
@@ -481,6 +496,32 @@ fn pill(f: &mut Flow, st: &State) {
             f.gap(9.0);
             f.text(&greeting(st), 13.5, 600, c.text);
             f.gap(20.0);
+        }
+        Pill::Agents => {
+            let list = st.busy_agents();
+            let Some(a) = list.first() else { return };
+            let waits = a.phase.waits();
+            f.gap(11.0);
+            f.add(26.0, |ui, r| match st.t3() {
+                Some(a) => ui.picture(&IconRef::App(a.id.clone()), r.center(26.0, 26.0)),
+                None => ui.p.icon(g::CODE, r, 16.0, c.dim),
+            });
+            f.gap(10.0);
+            let n = list.len() as u64;
+            let title = match n {
+                1 => a.title.clone(),
+                _ if waits => plural(n, "agent waits for you", "agents wait for you", ["agent czeka na Ciebie", "agenci czekają na Ciebie", "agentów czeka na Ciebie"]),
+                _ => plural(n, "agent at work", "agents at work", ["agent pracuje", "agenci pracują", "agentów pracuje"]),
+            };
+            let w = f.sh.measure(&title, 13.0, 600, None).0.ceil() + 2.0;
+            f.add(w.clamp(60.0, 230.0), |ui, r| {
+                if n > 1 {
+                    return ui.text(&title, r, 13.0, 600, if waits { c.warn } else { c.text });
+                }
+                ui.text(&title, rect(r.x, 6.0, r.w, 18.0), 13.0, 600, c.text);
+                ui.text(doing(a.phase), rect(r.x, 23.0, r.w, 16.0), 11.5, 400, if waits { c.warn } else { c.dim });
+            });
+            f.gap(18.0);
         }
         Pill::Media => {
             let Some(t) = &st.track else { return };
@@ -544,7 +585,7 @@ fn pill(f: &mut Flow, st: &State) {
             f.gap(8.0);
         }
         Pill::Toast => {
-            let Some((n, _)) = &st.toast else { return };
+            let Some(Toast { note: n, .. }) = &st.toast else { return };
             f.gap(16.0);
             f.add(32.0, |ui, r| match smooth_core::color::Color::parse(&n.body) {
                 _ if !n.aumid.is_empty() || n.face.is_some() => ui.sender(n, r.center(34.0, 34.0)),
