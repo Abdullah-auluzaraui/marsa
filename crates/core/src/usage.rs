@@ -55,7 +55,7 @@ impl Window {
     /// How much of its time has gone by, 0–1.
     pub fn gone(&self, now: i64) -> Option<f32> {
         let left = self.resets_at - now;
-        (self.length > 0 && left > 0 && left <= self.length).then(|| 1.0 - left as f32 / self.length as f32)
+        (self.length > 0 && left > 0 && left <= self.length).then_some(1.0 - left as f32 / self.length as f32)
     }
     /// In how many seconds it will be used up, if things go on like this and that is before the reset.
     pub fn runs_out(&self, now: i64) -> Option<i64> {
