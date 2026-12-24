@@ -31,6 +31,8 @@ pub enum What {
     Weather,
     /// The windows of one app.
     Windows(String),
+    /// One of them, taken from there by the pointer.
+    Carried(isize),
     Menu(Menu),
     Tip(String),
     Settings(Page),

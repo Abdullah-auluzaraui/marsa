@@ -14,9 +14,10 @@ written in Rust, drawn by the compositor that Windows itself uses. No browser en
 
 **The bar** has one island per thing: apps, date and weather, memory, processor, disks, network, AI plan limits, GitHub
 activity, screen time, wallpaper. Drag islands and apps to reorder them. Icons grow under the pointer, windows show live
-previews, a program that wants you turns amber. It appears on every screen, at the bottom or at the top, and always in the
-middle, whatever is on it. It can hide by itself, always or only while a window reaches it: touch the edge of the screen and
-it comes out from under the pointer, spreading to both sides.
+previews that can be dragged to where the window should go, a program that wants you turns amber. It appears on every
+screen, at the bottom or at the top, and always in the middle, whatever is on it. It can hide by itself, always or only
+while a window reaches it: touch the edge of the screen and it comes out from under the pointer, spreading to both
+sides.
 
 **It answers to the touch.** Icons give way when pressed and hop when they open something, until its window is there. Buttons
 light up from the point of the click, islands rise to meet the pointer. There is a calm style without the bounces, and
@@ -57,6 +58,7 @@ and values for screen readers, and no movement when Windows is told to show no a
 | <kbd>Win</kbd>+<kbd>A</kbd>, <kbd>Win</kbd>+<kbd>B</kbd> | quick settings, notification-area icons |
 | <kbd>Alt</kbd>+<kbd>Tab</kbd> | windows |
 | middle click on an app | new window |
+| drag a window's preview | move the window there, also to another screen; <kbd>Esc</kbd> puts it back |
 | right click | menu; <kbd>Shift</kbd>+right click on a notification-area icon ends its program |
 
 Each of these can be handed back to Windows in the settings.

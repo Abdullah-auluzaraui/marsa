@@ -1,5 +1,7 @@
 //! Where the islands go: side by side, the whole row in the middle of the screen.
 
+use crate::{rect, Rect};
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Item<K> {
     pub kind: K,
@@ -81,9 +83,25 @@ pub fn move_item<T>(v: &mut Vec<T>, from: usize, to: usize) {
     }
 }
 
+/// Where a window of that size goes when it is dropped at a point: around it, but never over the
+/// edges of `work`, and no larger than that.
+pub fn land(size: (f32, f32), at: (f32, f32), work: Rect) -> Rect {
+    let (w, h) = (size.0.min(work.w), size.1.min(work.h));
+    let within = |v: f32, a: f32, b: f32| v.clamp(a, b.max(a)).round();
+    rect(within(at.0 - w / 2.0, work.x, work.right() - w), within(at.1 - h / 2.0, work.y, work.bottom() - h), w, h)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_dropped_window_stays_on_its_screen() {
+        let work = rect(-1920.0, 360.0, 1920.0, 1040.0);
+        assert_eq!(land((800.0, 600.0), (-960.0, 880.0), work), rect(-1360.0, 580.0, 800.0, 600.0));
+        assert_eq!(land((800.0, 600.0), (-1919.0, 361.0), work), rect(-1920.0, 360.0, 800.0, 600.0));
+        assert_eq!(land((800.0, 600.0), (-1.0, 1399.0), work), rect(-800.0, 800.0, 800.0, 600.0));
+        assert_eq!(land((2560.0, 1400.0), (-5.0, 900.0), work), work);
+    }
     fn it(k: char, w: f32) -> Item<char> {
         Item { kind: k, w }
     }

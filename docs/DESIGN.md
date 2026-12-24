@@ -142,6 +142,18 @@ reaches it), whether the pointer called it back, whether something of it is open
 - To notice windows that come close, Smooth listens to the end of every move, and to changes of place only from the thread of the window in
   front: listened to globally, they are reported for everything that moves, the pointer included. A look every two seconds catches the rest.
 
+## Moving windows
+
+A preview dragged out of the bar becomes a card of its own (`Overlay::haul`). It follows the pointer without a spring, on every
+screen it touches, so between two screens each shows its part. The outline is where the window will go; no outline means that
+letting go changes nothing: over the bar, over the place the preview came from, or on the same screen for a maximised window.
+
+`wins::landing` works that out from the window as it is now, and `wins::move_to` does it. An ordinary window keeps its size,
+corrected for the scale of the other screen, and its invisible edges do not count. A maximised one has to be restored first:
+Windows keeps it on its screen otherwise. Everything is posted, never sent, so a program that hangs cannot take the bar with it.
+
+The live picture is moved, not registered again, or it would blink with every step of the mouse.
+
 ## Notification-area icons
 
 Programs send their icons to the window of class `Shell_TrayWnd`. Smooth has one of the same name in front of Explorer's, reads each request, and

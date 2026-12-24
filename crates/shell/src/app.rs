@@ -45,6 +45,8 @@ pub enum Tick {
     /// The pointer left a preview.
     Unhover,
     Reveal,
+    /// Is the window on the pointer still wanted there?
+    Haul,
     /// Icons of what is being started hop again.
     Hop,
     Switcher,
@@ -457,6 +459,7 @@ impl App {
                 self.windows();
                 self.look_around();
             }
+            Tick::Haul => self.haul(),
             Tick::Look => {
                 self.look_around();
                 self.after(Tick::Look, 2000);
@@ -1078,7 +1081,7 @@ impl App {
         self.aside();
     }
     /// Show as much of the bar on each screen as is wanted there.
-    fn aside(&mut self) {
+    pub fn aside(&mut self) {
         for n in 0..self.screens.len() {
             let s = &self.screens[n];
             let id = s.m.id;
@@ -1091,11 +1094,17 @@ impl App {
             }
             let s = &self.screens[n];
             let panel = self.shown.panel.as_ref().filter(|p| p.monitor == id).map(|p| in_the_middle(&p.what));
+            let cargo = self.shown.cargo.as_ref().is_some_and(|c| s.concerns(c));
             let menu = self.shown.menu.as_ref().is_some_and(|p| p.monitor == id);
             // Nor does the pill, while it is pointed at.
             let pointed = s.side == Side::Pill && matches!(self.hover, Some((w, Slot::Bar(Island::Pill), _)) if w == s.input);
-            let side =
-                Side::of(Scene { away, revealed: self.revealed == Some(id), used: panel == Some(false) || panel.is_none() && menu, middle: panel == Some(true), news: pointed || self.news(full) });
+            let side = Side::of(Scene {
+                away,
+                revealed: self.revealed == Some(id),
+                used: panel == Some(false) || panel.is_none() && menu,
+                middle: panel == Some(true) || cargo,
+                news: pointed || self.news(full),
+            });
             if s.side != side {
                 let from = self.along(&self.screens[n]);
                 self.screens[n].step_aside(&self.st, self.motion, side, from);

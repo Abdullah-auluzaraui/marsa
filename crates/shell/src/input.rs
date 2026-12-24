@@ -1,7 +1,7 @@
 //! The mouse and the keyboard.
 use crate::acts::At;
 use crate::app::{App, Tick};
-use crate::overlay::{Panel, Side, Slot};
+use crate::overlay::{Cargo, Panel, Side, Slot};
 use crate::state::*;
 use crate::surface::{Place, Poke};
 use crate::ui::Role;
@@ -10,6 +10,7 @@ use crate::views::topic;
 use crate::win::{self, Button, Ev};
 use smooth_core::config::Island;
 use smooth_core::edit::{Move, TextBox};
+use smooth_core::i18n::tr;
 use smooth_core::layout::{drop_index, move_item};
 use smooth_core::{rect, Rect};
 use smooth_platform::{audio, clipboard, keys, util, wins};
@@ -37,11 +38,15 @@ pub enum Grab {
     /// An app being moved along the bar.
     App(String, isize),
     Island(Island),
+    /// A window hanging on the pointer by its picture.
+    Window,
 }
 
 /// Pointer travel that turns a click into a drag.
 const APP_DRAG: f32 = 5.0;
 const ISLAND_DRAG: f32 = 9.0;
+/// A click on a preview may be a hurried one.
+const WINDOW_DRAG: f32 = 14.0;
 /// How far one notch of the wheel scrolls.
 const NOTCH: f32 = 92.0;
 
@@ -90,6 +95,9 @@ impl App {
     fn moved(&mut self, h: isize, x: i32, y: i32) {
         let Some(n) = self.index(h) else { return };
         self.last = (self.screens[n].m.x + x, self.screens[n].m.y + y);
+        if matches!(self.grab, Grab::Window) {
+            return self.haul();
+        }
         self.at_the_edge(n);
         let (x, y) = self.screens[n].point(x, y);
         match &self.grab {
@@ -116,6 +124,19 @@ impl App {
                         self.grab = Grab::Island(i);
                         self.drag_island(n, i, x);
                     }
+                    (Slot::Pop, None) if far > WINDOW_DRAG && matches!(self.panel(), Some(What::Windows(_))) => {
+                        let (place, px, py) = (*place, *px, *py);
+                        let Some((Act::Window(win), r)) = self.screens[n].spot(Slot::Pop, place).map(|(s, r)| (s.act.clone(), r)) else { return };
+                        let home = self.screens[n].nest(&self.st).unwrap_or_default();
+                        self.feel(n, Slot::Pop, place, None);
+                        self.close(false);
+                        self.point(n, None);
+                        // An earlier press does not count.
+                        util::pressed(VK_ESCAPE);
+                        self.grab = Grab::Window;
+                        self.shown.cargo = Some(Cargo { win, at: self.last, grip: (px - r.x, py - r.y), home, to: None });
+                        self.haul();
+                    }
                     _ => {}
                 }
             }
@@ -132,6 +153,48 @@ impl App {
                 let i = *i;
                 self.drag_island(n, i, x);
             }
+            Grab::Window => {}
+        }
+    }
+
+    /// The window on the pointer follows it, and where it would go is marked.
+    pub fn haul(&mut self) {
+        let Some(mut c) = self.shown.cargo else { return };
+        // The keyboard belongs to another program, so nobody tells us about its keys.
+        self.later(Tick::Haul, 60);
+        if util::pressed(VK_ESCAPE) || !wins::exists(c.win) {
+            win::capture(None);
+            return self.let_go();
+        }
+        c.at = self.last;
+        let (x, y) = c.at;
+        let glass = |s: &crate::overlay::Overlay| {
+            let (x, y) = s.point(x - s.m.x, y - s.m.y);
+            s.hit(&self.st, x, y).is_some()
+        };
+        let back = c.home.contains(x as f32, y as f32) || self.screens.iter().any(glass);
+        c.to = if back { None } else { wins::landing(c.win, x, y) };
+        self.shown.cargo = Some(c);
+        if self.dirty == 0 {
+            // Nothing else has changed, so there is no need to look at everything.
+            self.aside();
+            for s in &mut self.screens {
+                if s.haul(&self.st, self.motion, Some(&c), 0).is_err() {
+                    self.dirty |= topic::VIEW;
+                }
+            }
+        }
+    }
+    fn drop_window(&mut self) {
+        self.dirty |= topic::VIEW;
+        let Some((win, to)) = self.shown.cargo.take().and_then(|c| Some((c.win, c.to?))) else { return };
+        if wins::move_to(win, &to) {
+            if !self.run.hands_off {
+                wins::front(win);
+            }
+            self.after(Tick::Windows, 200);
+        } else {
+            self.say(tr("This window stays where it is"), tr("It runs as administrator, so Windows does not let others move it."));
         }
     }
 
@@ -244,6 +307,11 @@ impl App {
 
     fn press(&mut self, h: isize, button: Button, x: i32, y: i32) {
         let Some(n) = self.index(h) else { return };
+        if matches!(self.grab, Grab::Window) {
+            // Any other button means "never mind".
+            win::capture(None);
+            return self.let_go();
+        }
         let (x, y) = self.screens[n].point(x, y);
         self.point(n, Some((x, y)));
         self.hide_tip();
@@ -316,6 +384,9 @@ impl App {
 
     fn release(&mut self, h: isize, button: Button, x: i32, y: i32) {
         let Some(n) = self.index(h) else { return };
+        if matches!(self.grab, Grab::Window) {
+            self.moved(h, x, y);
+        }
         let (x, y) = self.screens[n].point(x, y);
         let grab = std::mem::replace(&mut self.grab, Grab::None);
         win::capture(None);
@@ -365,6 +436,7 @@ impl App {
                 self.shown.held = None;
                 self.dirty |= topic::VIEW;
             }
+            Grab::Window => self.drop_window(),
             _ => {}
         }
         self.point(n, Some((x, y)));
@@ -387,6 +459,10 @@ impl App {
             }
             Grab::Island(..) => {
                 self.shown.held = None;
+                self.dirty |= topic::VIEW;
+            }
+            Grab::Window => {
+                self.shown.cargo = None;
                 self.dirty |= topic::VIEW;
             }
             Grab::Text(..) => {}

@@ -423,3 +423,5 @@ T3 Code is not on this computer = Na tym komputerze nie ma T3 Code
 When needed = Gdy czegoś chcą
 Also when done = Też gdy skończą
 From other programs = Od innych programów
+This window stays where it is = To okno zostaje na swoim miejscu
+It runs as administrator, so Windows does not let others move it. = Działa jako administrator, więc Windows nie pozwala innym go przenosić.

@@ -7,9 +7,12 @@ use smooth_core::date::{span, Date, DAY};
 use smooth_core::i18n::{capital, plural, tr, weekday, weekday_short};
 use smooth_core::usage::{seats, Plan, Window};
 use smooth_core::{rect, Rect};
+use smooth_platform::wins::Win;
 
 const PAD: f32 = 18.0;
 const TOP: usize = 6;
+/// One window among those of an app.
+pub const PREVIEW: (f32, f32) = (230.0, 170.0);
 
 pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
     let max = ctx.h - 90.0;
@@ -38,7 +41,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
     }
 }
 
-fn windows<'s>(st: &'s State, id: &str) -> Vec<&'s smooth_platform::wins::Win> {
+fn windows<'s>(st: &'s State, id: &str) -> Vec<&'s Win> {
     st.wins.iter().filter(|w| st.owner.get(&w.hwnd).is_some_and(|o| o == id)).collect()
 }
 fn title(ui: &mut Ui, a: &mut Rect, s: &str, right: &str) {
@@ -55,6 +58,12 @@ pub fn draw(ui: &mut Ui, w: &What) {
     let i = match w {
         What::Weather => return weather(ui, a),
         What::Windows(id) => return app_windows(ui, id),
+        What::Carried(h) => {
+            if let Some(w) = st.wins.iter().find(|w| w.hwnd == *h) {
+                preview(ui, w, ui.p.area(), false);
+            }
+            return;
+        }
         What::Widget(i) => *i,
         _ => return,
     };
@@ -454,22 +463,29 @@ fn app_windows(ui: &mut Ui, id: &str) {
     let (st, c) = (ui.st, ui.c);
     let list = windows(st, id);
     for (n, w) in list.iter().enumerate() {
-        let r = rect(10.0 + (n % 4) as f32 * 236.0, 10.0 + (n / 4) as f32 * 176.0, 236.0, 176.0).inset(3.0, 3.0);
+        let r = rect(13.0 + (n % 4) as f32 * 236.0, 13.0 + (n / 4) as f32 * 176.0, PREVIEW.0, PREVIEW.1);
         let on = w.hwnd == st.active;
         if on {
             ui.p.fill(r, 15.0, c.accent.alpha(0.18));
         }
         ui.spot(r, &w.title, 15.0, Act::Window(w.hwnd)).role = Role::Radio(on);
-        let mut h = rect(r.x + 10.0, r.y + 4.0, r.w - 14.0, 28.0);
-        ui.icon_button(h.cut_right(26.0).center(24.0, 24.0), g::CLOSE, &format!("{} {}", tr("Close"), w.title), Act::CloseWindow(w.hwnd));
-        ui.text(&w.title, h, 12.0, 400, c.text);
-        let shot = rect(r.x + 8.0, r.y + 34.0, r.w - 16.0, r.h - 42.0);
-        ui.p.fill(shot, 9.0, c.card);
-        if w.minimized {
-            ui.picture(&IconRef::App(id.into()), shot.center(40.0, 40.0));
-        } else {
-            ui.out.thumbs.push((w.hwnd, shot));
-        }
+        preview(ui, w, r, true);
+    }
+}
+/// The name of a window and what it looks like now. `closes`: with a button for that.
+fn preview(ui: &mut Ui, w: &Win, r: Rect, closes: bool) {
+    let mut h = rect(r.x + 10.0, r.y + 4.0, r.w - 14.0, 28.0);
+    let x = h.cut_right(26.0);
+    if closes {
+        ui.icon_button(x.center(24.0, 24.0), g::CLOSE, &format!("{} {}", tr("Close"), w.title), Act::CloseWindow(w.hwnd));
+    }
+    ui.text(&w.title, h, 12.0, 400, ui.c.text);
+    let shot = rect(r.x + 8.0, r.y + 34.0, r.w - 16.0, r.h - 42.0);
+    ui.p.fill(shot, 9.0, ui.c.card);
+    if !w.minimized {
+        ui.out.thumbs.push((w.hwnd, shot));
+    } else if let Some(id) = ui.st.owner.get(&w.hwnd) {
+        ui.picture(&IconRef::App(id.clone()), shot.center(40.0, 40.0));
     }
 }
 

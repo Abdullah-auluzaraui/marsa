@@ -5,7 +5,7 @@ use crate::surface::{px, Cx, Place, Surface};
 use crate::ui::{Ctx, Spot};
 use crate::views;
 use crate::win;
-use smooth_compose::parts::Lens;
+use smooth_compose::parts::{Frame, Lens};
 use smooth_compose::play::{Away, Carrier, Touch};
 use smooth_compose::{Backdrop, Bitmap, Gfx, GlassStyle, Layer, Thumbs};
 use smooth_core::config::{Edge, Island};
@@ -13,6 +13,7 @@ use smooth_core::{rect, Rect};
 use smooth_motion::Motion;
 use smooth_platform::taskbar::Strip;
 use smooth_platform::util::Monitor;
+use smooth_platform::wins::Landing;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use windows::core::*;
@@ -27,6 +28,19 @@ pub struct Panel {
     pub monitor: isize,
     /// What it belongs to: an island, a button, the point of a click.
     pub from: Rect,
+}
+
+/// A window taken from the bar by its picture, on its way to another place.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cargo {
+    pub win: isize,
+    /// The pointer, on the desktop, and where on the picture it holds it, in units of the interface.
+    pub at: (i32, i32),
+    pub grip: (f32, f32),
+    /// The part of the desktop where letting go puts it back.
+    pub home: Rect,
+    /// Where it goes when it is let go now, if anywhere.
+    pub to: Option<Landing>,
 }
 
 /// Which island a panel grows out of, if it does.
@@ -90,6 +104,7 @@ pub struct Shown {
     pub tip: Option<Panel>,
     /// An island under the pointer while it is being dragged, and the pointer's place.
     pub held: Option<(Island, f32)>,
+    pub cargo: Option<Cargo>,
 }
 
 /// The layers of a screen, from the top.
@@ -126,6 +141,9 @@ pub struct Overlay {
     sheet: Option<Surface>,
     menu: Option<Surface>,
     tip: Option<Surface>,
+    /// The picture under the pointer, and the outline and the shade of the place the window goes to.
+    cargo: Option<Surface>,
+    target: Option<[Frame; 2]>,
     leaving: Vec<(Surface, Option<Carrier>)>,
     region: Vec<(i32, i32, i32, i32, i32)>,
     pub side: Side,
@@ -180,6 +198,8 @@ impl Overlay {
             sheet: None,
             menu: None,
             tip: None,
+            cargo: None,
+            target: None,
             leaving: vec![],
             region: vec![],
             side: Side::Here,
@@ -219,9 +239,10 @@ impl Overlay {
         };
         self.style = GlassStyle::new(&self.gfx, backdrop, self.scale, Self::shadow(st))?;
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
-        for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.tip].into_iter().flatten()) {
+        for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.tip, &mut self.cargo].into_iter().flatten()) {
             s.redo(&cx, &self.style)?;
         }
+        self.target = None;
         Ok(())
     }
 
@@ -366,9 +387,90 @@ impl Overlay {
                 (None, None) => {}
             }
         }
-        self.pictures(motion);
+        self.haul(st, motion, shown.cargo.as_ref(), dirty)?;
+        if self.cargo.is_none() {
+            self.pictures(motion);
+        }
         self.mask(st);
         Ok(())
+    }
+
+    /// The picture of a carried window, if any of it is on this screen.
+    fn card(&self, c: &Cargo) -> Option<Rect> {
+        let (x, y) = self.point(c.at.0 - self.m.x, c.at.1 - self.m.y);
+        let (w, h) = views::widgets::PREVIEW;
+        let r = rect(x - c.grip.0, y - c.grip.1, w, h);
+        (r.right() > 0.0 && r.x < self.ctx.w && r.bottom() > 0.0 && r.y < self.ctx.h).then_some(r)
+    }
+    pub fn concerns(&self, c: &Cargo) -> bool {
+        c.to.is_some_and(|l| l.monitor == self.m.id) || self.card(c).is_some()
+    }
+    /// The pointer moves with a window, or without one again. Screens next to each other each show
+    /// their part of the picture.
+    pub fn haul(&mut self, st: &State, motion: Motion, cargo: Option<&Cargo>, dirty: u32) -> Result<()> {
+        if cargo.is_none() && self.cargo.is_none() && self.target.is_none() {
+            return Ok(());
+        }
+        let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
+        let size = (self.m.w as f32, self.m.h as f32);
+        let card = cargo.and_then(|c| Some((What::Carried(c.win), self.card(c)?)));
+        match (self.cargo.as_mut(), &card) {
+            (Some(s), Some((what, r))) => s.update(&cx, what, *r, dirty, None)?,
+            (None, Some((what, r))) => {
+                // At once: it takes the place of what the pointer was on.
+                let s = Surface::new(&cx, &self.style, size, what, *r, (0.0, 0.0))?;
+                self.panels.Children()?.InsertAtTop(&s.glass.root)?;
+                s.glass.show()?;
+                self.cargo = Some(s);
+            }
+            (Some(_), None) => {
+                let s = self.cargo.take().unwrap();
+                s.glass.pop_out(motion.popover())?;
+                self.leaving.push((s, None));
+                self.thumbs.clear();
+            }
+            (None, None) => {}
+        }
+        if self.cargo.is_some() {
+            self.thumbs_at = None;
+            let list = self.wanted_pictures();
+            self.thumbs.show(&list, 9.0 * self.scale);
+        }
+
+        let k = self.scale;
+        let to = cargo.and_then(|c| c.to).filter(|l| l.monitor == self.m.id).map(|l| l.seen.offset(-self.m.x as f32, -self.m.y as f32).inset(3.0 * k, 3.0 * k));
+        match (to, &self.target) {
+            (Some(to), t) => {
+                if t.is_none() {
+                    let accent = st.pal.accent;
+                    let f = [Frame::new(&self.gfx, size, (2.0 * k).round(), accent)?, Frame::new(&self.gfx, size, 0.0, accent.alpha(0.12))?];
+                    for f in &f {
+                        self.panels.Children()?.InsertAtBottom(&f.visual)?;
+                    }
+                    self.target = Some(f);
+                }
+                for f in self.target.iter().flatten() {
+                    // It opens out of the picture.
+                    if let (None, Some((_, r))) = (f.at(), &card) {
+                        f.go(px(*r, k), 15.0 * k, None, motion.popover())?;
+                    }
+                    f.go(to, 11.0 * k, motion.follow(), motion.popover())?;
+                }
+            }
+            (None, Some(t)) => {
+                for f in t {
+                    f.hide(motion.popover())?;
+                }
+            }
+            (None, None) => {}
+        }
+        Ok(())
+    }
+    /// The open popover and what is between it and the edge, on the desktop.
+    pub fn nest(&self, st: &State) -> Option<Rect> {
+        let r = self.pop.as_ref()?.rect;
+        let r = if st.cfg.bar.edge == Edge::Bottom { rect(r.x, r.y, r.w, self.ctx.h - r.y) } else { rect(r.x, 0.0, r.w, r.bottom()) };
+        Some(px(r, self.scale).offset(self.m.x as f32, self.m.y as f32))
     }
     /// Live pictures of windows belong to the compositor, not to our glass, so they are placed by hand.
     fn pictures(&mut self, motion: Motion) {
@@ -382,7 +484,7 @@ impl Overlay {
     }
     fn wanted_pictures(&self) -> Vec<(isize, Rect)> {
         let k = self.scale;
-        [&self.sheet, &self.pop].into_iter().flatten().flat_map(|s| s.page.out.thumbs.iter().map(move |(h, r)| (*h, px(r.offset(s.rect.x, s.rect.y), k)))).collect()
+        [&self.sheet, &self.pop, &self.cargo].into_iter().flatten().flat_map(|s| s.page.out.thumbs.iter().map(move |(h, r)| (*h, px(r.offset(s.rect.x, s.rect.y), k)))).collect()
     }
 
     /// Take clicks exactly where there is glass.
@@ -573,7 +675,7 @@ impl Overlay {
                 next = Some(next.map_or(t, |n| n.min(t)));
             }
         };
-        for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.tip].into_iter().flatten()) {
+        for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.tip, &mut self.cargo].into_iter().flatten()) {
             soon(s.tick(now));
         }
         self.leaving.retain_mut(|(s, c)| {

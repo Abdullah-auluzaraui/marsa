@@ -190,6 +190,10 @@ pub fn cursor() -> (i32, i32) {
     }
     (p.x, p.y)
 }
+/// Whether a key was pressed since this was last asked, whoever has the keyboard.
+pub fn pressed(k: VIRTUAL_KEY) -> bool {
+    unsafe { GetAsyncKeyState(k.0 as i32) != 0 }
+}
 pub fn monitor_at(x: i32, y: i32) -> isize {
     unsafe { MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST).0 as isize }
 }
