@@ -1,0 +1,22 @@
+# Changes
+
+What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
+those who use Smooth: what they will notice, in plain words.
+
+## 0.2.0
+
+The first version to download, and the first that can replace itself with the next one.
+
+### New
+
+- Smooth looks for new versions. The pill says when there is one, a click shows what is new, and one more click brings it. If the
+  new version does not start, the old one takes its place again.
+- Windows can be moved by dragging their preview out of the bar, also to another screen.
+- The agents of T3 Code can speak up in the pill when they need an answer. It is off until you switch it on under Notifications.
+- Apps found by searching can be pinned to Start.
+
+### Better
+
+- Alt+Tab lays windows out wider than tall, so two or three of them are next to each other.
+- A bar that hides comes back faster, and spreads out from where the pointer is.
+- AI limits take less room: small rings on the bar, everything else after a click.
