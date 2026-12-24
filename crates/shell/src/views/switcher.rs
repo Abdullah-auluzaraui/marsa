@@ -11,17 +11,16 @@ const HEAD: f32 = 32.0;
 fn grid(n: usize, ctx: Ctx) -> (usize, f32, f32) {
     let n = n.max(1);
     let room = (ctx.w * 0.86 - 2.0 * PAD, ctx.h * 0.74 - 2.0 * PAD);
-    // As big as possible while everything fits.
-    let mut best = (1, 0.0, 0.0);
-    for cols in 1..=n.min(9) {
-        let rows = n.div_ceil(cols) as f32;
-        let w = (room.0 / cols as f32).min(330.0);
-        let w = w.min((room.1 / rows - HEAD) * 1.6);
-        if w > best.1 + 0.5 {
-            best = (cols, w, w / 1.6 + HEAD);
-        }
-    }
-    best
+    let tile = |cols: usize| (room.0 / cols as f32).min(330.0).min((room.1 / n.div_ceil(cols) as f32 - HEAD) * 1.6);
+    // As big as possible while everything fits. Several ways to do that: rather wide than tall, and full rows.
+    let most = (1..=n.min(9)).map(tile).fold(0.0, f32::max);
+    let shape = |cols: usize| {
+        let rows = n.div_ceil(cols);
+        let wide = cols as f32 * most / (rows as f32 * (most / 1.6 + HEAD));
+        (wide / 2.2).ln().abs() + 0.3 * (cols * rows - n) as f32
+    };
+    let cols = (1..=n.min(9)).filter(|c| tile(*c) > most - 0.5).min_by(|a, b| shape(*a).total_cmp(&shape(*b))).unwrap_or(1);
+    (cols, most, most / 1.6 + HEAD)
 }
 
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
@@ -89,5 +88,13 @@ mod tests {
                 assert!(tw > 40.0, "{n} on {w}x{h}: {tw}");
             }
         }
+    }
+
+    #[test]
+    fn wide_rather_than_tall() {
+        let ctx = Ctx { apps: 10, monitor: 1, w: 1920.0, h: 1080.0 };
+        let cols = |n| grid(n, ctx).0;
+        assert_eq!((cols(1), cols(2), cols(3), cols(4)), (1, 2, 3, 2));
+        assert_eq!((cols(5), cols(6), cols(7), cols(8), cols(9)), (3, 3, 4, 4, 3));
     }
 }
