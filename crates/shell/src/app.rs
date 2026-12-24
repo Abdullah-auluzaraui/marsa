@@ -97,8 +97,8 @@ pub struct Run {
     pub trial: bool,
     /// Never take the keyboard; for automatic checks.
     pub hands_off: bool,
-    /// Only on this screen, counted from 0.
-    pub screen: Option<usize>,
+    /// Only on these screens: the first is bit 0. None of them means whatever the settings say.
+    pub screens: u32,
 }
 
 pub struct App {
@@ -894,10 +894,10 @@ impl App {
 
     fn monitors(&self) -> Vec<util::Monitor> {
         let all = util::monitors();
-        match self.run.screen {
-            Some(n) => all.into_iter().skip(n).take(1).collect(),
-            None if self.st.cfg.bar.all_screens => all,
-            None => all.into_iter().take(1).collect(),
+        match self.run.screens {
+            0 if self.st.cfg.bar.all_screens => all,
+            0 => all.into_iter().take(1).collect(),
+            bits => all.into_iter().enumerate().filter(|(n, _)| bits >> n & 1 == 1).map(|m| m.1).collect(),
         }
     }
     fn build(&mut self) -> Result<()> {
