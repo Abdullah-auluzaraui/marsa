@@ -1,7 +1,9 @@
 //! Notifications that other apps show.
+use crate::sqlite::Db;
 use crate::Post;
 use smooth_core::toast::{face, Face};
 use std::collections::HashSet;
+use std::path::Path;
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::time::Duration;
 use windows::core::*;
@@ -57,54 +59,13 @@ fn read(n: &UserNotification) -> Result<Note> {
     })
 }
 
-/// The list Windows itself keeps of notifications. The official way in leaves out their pictures,
-/// so those are looked up here; if that ever stops working, there are icons instead.
-mod kept {
-    use std::ffi::{c_char, c_int, c_void, CString};
-    use std::ptr::{null, null_mut};
-
-    #[link(name = "winsqlite3", kind = "raw-dylib")]
-    extern "system" {
-        fn sqlite3_open_v2(path: *const c_char, db: *mut *mut c_void, flags: c_int, vfs: *const c_char) -> c_int;
-        fn sqlite3_close(db: *mut c_void) -> c_int;
-        fn sqlite3_prepare_v2(db: *mut c_void, sql: *const c_char, len: c_int, st: *mut *mut c_void, tail: *mut *const c_char) -> c_int;
-        fn sqlite3_bind_int64(st: *mut c_void, i: c_int, v: i64) -> c_int;
-        fn sqlite3_reset(st: *mut c_void) -> c_int;
-        fn sqlite3_step(st: *mut c_void) -> c_int;
-        fn sqlite3_column_blob(st: *mut c_void, i: c_int) -> *const c_void;
-        fn sqlite3_column_bytes(st: *mut c_void, i: c_int) -> c_int;
-        fn sqlite3_finalize(st: *mut c_void) -> c_int;
-    }
-    const READONLY: c_int = 1;
-    const ROW: c_int = 100;
-
-    /// The original text of these notifications, where there is one.
-    pub fn texts(ids: &[u32]) -> Vec<(u32, String)> {
-        let mut out = vec![];
-        let Some(dir) = std::env::var_os("LOCALAPPDATA") else { return out };
-        let path = std::path::Path::new(&dir).join(r"Microsoft\Windows\Notifications\wpndatabase.db");
-        let Ok(path) = CString::new(path.to_string_lossy().as_bytes()) else { return out };
-        unsafe {
-            let (mut db, mut st) = (null_mut(), null_mut());
-            if sqlite3_open_v2(path.as_ptr(), &mut db, READONLY, null()) == 0
-                && sqlite3_prepare_v2(db, c"SELECT Payload FROM Notification WHERE Id = ?1 ORDER BY ArrivalTime DESC".as_ptr(), -1, &mut st, null_mut()) == 0
-            {
-                for id in ids {
-                    sqlite3_bind_int64(st, 1, *id as i64);
-                    if sqlite3_step(st) == ROW {
-                        let (p, n) = (sqlite3_column_blob(st, 0) as *const u8, sqlite3_column_bytes(st, 0));
-                        if !p.is_null() && n > 0 {
-                            out.push((*id, String::from_utf8_lossy(std::slice::from_raw_parts(p, n as usize)).into_owned()));
-                        }
-                    }
-                    sqlite3_reset(st);
-                }
-            }
-            sqlite3_finalize(st);
-            sqlite3_close(db);
-        }
-        out
-    }
+/// The original text of these notifications, from the list Windows itself keeps. The official way in
+/// leaves out their pictures, so those are looked up here; if that ever stops working, there are icons instead.
+fn texts(ids: &[u32]) -> Vec<(u32, String)> {
+    let Some(dir) = std::env::var_os("LOCALAPPDATA") else { return vec![] };
+    let Some(db) = Db::open(&Path::new(&dir).join(r"Microsoft\Windows\Notifications\wpndatabase.db")) else { return vec![] };
+    let one = |id: u32| db.rows(c"SELECT Payload FROM Notification WHERE Id = ?1 ORDER BY ArrivalTime DESC LIMIT 1", id as i64)?.pop()?.pop();
+    ids.iter().filter_map(|id| Some((*id, one(*id).filter(|t| !t.is_empty())?))).collect()
 }
 
 pub fn start(post: Post<Event>) -> Sender<Cmd> {
@@ -149,7 +110,7 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
                 }
             }
             if !fresh.is_empty() {
-                for (id, xml) in kept::texts(&fresh) {
+                for (id, xml) in texts(&fresh) {
                     if let Some(n) = now.iter_mut().find(|n| n.id == id) {
                         n.face = face(&xml);
                     }
