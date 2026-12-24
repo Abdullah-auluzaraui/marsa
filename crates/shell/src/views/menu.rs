@@ -66,15 +66,22 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
         Menu::File(path) => {
             vec![i(g::WINDOW, tr("Open"), Act::Url(path.clone())), i(g::FOLDER, tr("Show in folder"), Act::Reveal(path.clone())), i(g::COPY, tr("Copy the path"), Act::Copy(path.clone()))]
         }
-        Menu::Bar => vec![
-            i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))),
-            i(g::APPS, tr("What is on the bar"), Act::Open(What::Settings(Page::Bar))),
-            None,
-            i(g::SPEED, tr("Task Manager"), Act::Url("taskmgr.exe".into())),
-            i(g::RESTART, tr("Restart Explorer"), Act::RestartExplorer),
-            None,
-            i(g::CLOSE, tr("Quit"), Act::Quit),
-        ],
+        Menu::Bar => {
+            let mut v = vec![];
+            if st.update.newer().is_some() {
+                v = vec![i(g::DOWNLOAD, tr("Update Smooth"), Act::Open(What::Update)), None];
+            }
+            v.extend([
+                i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))),
+                i(g::APPS, tr("What is on the bar"), Act::Open(What::Settings(Page::Bar))),
+                None,
+                i(g::SPEED, tr("Task Manager"), Act::Url("taskmgr.exe".into())),
+                i(g::RESTART, tr("Restart Explorer"), Act::RestartExplorer),
+                None,
+                i(g::CLOSE, tr("Quit"), Act::Quit),
+            ]);
+            v
+        }
         Menu::Power => vec![
             i(g::LOCK, tr("Lock"), Act::Session(Session::Lock)),
             i(g::MOON, tr("Sleep"), Act::Session(Session::Sleep)),

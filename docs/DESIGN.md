@@ -177,6 +177,29 @@ Windows gives other programs the words of a notification but not its picture. Th
 `wpndatabase.db`; it is opened read-only, with the SQLite that comes with Windows, and only when there is a new notification. If that ever stops working, the icon of the app
 is shown instead.
 
+## Updating
+
+`shell/update.rs` does it, `core/release.rs` reads what GitHub says. Smooth looks 40 seconds after it starts and every six hours, and tells about each
+version once. It never installs anything by itself.
+
+A release counts if it is neither a draft nor a preview, its number is higher, and it has a file `smooth.exe` in this repository with a
+SHA-256 sum. The sum is the one GitHub works out for every uploaded file, and nothing is run before it matches. It guards against a broken download, not
+against somebody who can publish releases here; that would take a signature.
+
+A running program cannot be overwritten, but it can be renamed. So:
+
+1. The download goes next to the program as `smooth.new.exe`, and has to answer `--version` with `Smooth x.y.z`, the version it was announced as.
+   A file for another processor, or one that a virus scanner took away, fails here, while nothing has changed yet.
+2. The program is renamed to `smooth.old.exe`, the new one to `smooth.exe`.
+3. `smooth.old.exe --handover` waits for the running copy to end, starts the new one and watches it for 20 seconds. If it ends badly or has no
+   windows by then, the names are changed back, the old version starts, and says what happened.
+4. The new copy deletes `smooth.old.exe` once that is over.
+
+So two things have to stay as they are, because older versions rely on them: the name of the file in a release, and the answer to `--version`.
+
+GitHub answers “not found” for a repository that is not public. In that case Smooth asks `gh`, GitHub's own command line tool, if it is installed;
+it signs in by itself, and Smooth never sees a token.
+
 ## Files
 
 In `%LOCALAPPDATA%\Smooth` (or the folder in `SMOOTH_HOME`):
@@ -186,6 +209,8 @@ In `%LOCALAPPDATA%\Smooth` (or the folder in `SMOOTH_HOME`):
 | `config.toml` | settings; a wrong value falls back alone, an unreadable file is kept as `config.broken.toml` |
 | `todos.json`, `events.json`, `stash.json`, `screen.json` | your data |
 | `taskbar.txt` | there only while the taskbar is hidden |
+| `timer.json` | there only during an update: the timer that was running |
+| `update.json` | which version ran last, and which one you have been told about |
 | `claude.json` | the last plan limits Claude Code reported |
 | `crash.txt` | the last panic, if there was one; it is not sent anywhere |
 
@@ -195,7 +220,7 @@ Every file is written next to the old one and then swapped in, so a power cut le
 
 - `smooth --try` starts beside the taskbar and takes no keys.
 - `smooth --render <view> out.png [light] [pl] [scale=1.5] [wall=picture.jpg]` paints one view with made-up data and no window: `bar`, `home`,
-  `month`, `notes`, `start`, `search`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `pill-timer`…
+  `month`, `notes`, `start`, `search`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `pill-timer`, `update`, `updating`…
 - `smooth --render layers <folder> <view>…` takes views apart: the content without the glass, icons on their own, and `layers.json` with where it all goes.
   Views can have a value there, such as `pill-volume:0.4` or `search:timer 10`. Pictures and the film are put together from these.
 - `SMOOTH_HOME` is the data folder. Two copies with different folders can run at once.
@@ -205,5 +230,5 @@ Every file is written next to the old one and then swapped in, so a power cut le
 ## Left out on purpose
 
 - An assistant to chat with: not before 1.0. It needs keys, a renderer for answers, and a good reason to be in a shell.
-- An update check: until there is somewhere to download from.
+- Updates that install themselves: a shell should not restart in the middle of something.
 - Replacing Win+Tab and virtual desktops: Windows has no public interface for them.

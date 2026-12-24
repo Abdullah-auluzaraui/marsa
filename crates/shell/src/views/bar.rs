@@ -102,7 +102,14 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::Pill => Some(match st.pill() {
             Pill::Toast => {
                 let t = st.toast.as_ref()?;
-                (format!("{}: {}. {}", t.note.app, t.note.title, t.note.body), t.thread.clone().map_or(Act::NoteOpen(t.note.id), Act::Agent))
+                (
+                    format!("{}: {}. {}", t.note.app, t.note.title, t.note.body),
+                    match &t.to {
+                        To::Sender => Act::NoteOpen(t.note.id),
+                        To::Thread(id) => Act::Agent(id.clone()),
+                        To::Update => Act::Open(What::Update),
+                    },
+                )
             }
             Pill::Agents => match st.busy_agents()[..] {
                 [a] => (format!("{}: {}", a.title, doing(a.phase)), Act::Agent(a.id.clone())),

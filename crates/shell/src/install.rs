@@ -103,6 +103,17 @@ pub fn install() -> Done {
     Ok(())
 }
 
+/// After an update: *Installed apps* in Windows should show the version that is there now.
+pub fn refresh() {
+    let to = home().join("smooth.exe");
+    if exe() != to || util::reg_text(HKEY_CURRENT_USER, REMOVE, "DisplayVersion").is_none() {
+        return;
+    }
+    let size = to.metadata().map(|m| m.len() / 1024).unwrap_or(0) as u32;
+    let _ = util::reg_set_text(HKEY_CURRENT_USER, REMOVE, "DisplayVersion", env!("CARGO_PKG_VERSION"));
+    let _ = util::reg_set_u32(HKEY_CURRENT_USER, REMOVE, "EstimatedSize", size);
+}
+
 /// Undo all of it. Settings and lists are deleted only when the user says so.
 pub fn uninstall() -> Done {
     let ask = |text: &str, kind| unsafe { MessageBoxW(None, &HSTRING::from(text), &HSTRING::from(APP), kind | MB_SETFOREGROUND) };
@@ -116,6 +127,9 @@ pub fn uninstall() -> Done {
     let _ = claude_undo();
     set_autostart(false)?;
     let _ = std::fs::remove_file(shortcut());
+    if exe() == to {
+        crate::update::clean();
+    }
     util::reg_delete_tree(HKEY_CURRENT_USER, REMOVE);
     // A folder chosen by a variable may hold more than our files.
     let ours = std::env::var_os("SMOOTH_HOME").is_none() && util::data_dir().exists();

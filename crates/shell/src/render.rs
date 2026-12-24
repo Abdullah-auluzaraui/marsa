@@ -10,7 +10,9 @@ use smooth_core::config::{Agents, Config, Island};
 use smooth_core::date::Date;
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Sky, Town, Weather};
+use smooth_core::i18n::tr;
 use smooth_core::ics::Event;
+use smooth_core::release::{Note, Release, Version};
 use smooth_core::store::{OwnEvent, StashKind, Todo};
 use smooth_core::tasks::Task;
 use smooth_core::usage::{Plan, Window};
@@ -97,6 +99,23 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Start
         }
         "code" => What::Code,
+        "update" | "updating" | "updated" | "stuck" => {
+            st.update = new_version(name != "updated");
+            match name {
+                "updating" => st.update.stage = Stage::Fetching(0.46),
+                "stuck" => st.update.stage = Stage::Failed(tr("What arrived is not what was published").into()),
+                _ => {}
+            }
+            What::Update
+        }
+        "about" => {
+            st.update = new_version(true);
+            What::Settings(Page::About)
+        }
+        "newer" => {
+            st.update = new_version(true);
+            What::Home
+        }
         "switcher" => What::Switcher,
         "windows" => What::Windows("Notes".into()),
         "carried" => What::Carried(61),
@@ -120,7 +139,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 }
                 let soon = Instant::now() + Duration::from_secs(60);
                 match mode {
-                    "toast" => st.toast = st.notes.first().map(|n| Toast { note: n.clone(), until: soon, thread: None }),
+                    "toast" => st.toast = st.notes.first().map(|n| Toast { note: n.clone(), until: soon, to: To::Sender }),
                     "agent" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Question)]),
                     "agents" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Working), agent("Release notes", Phase::Working)]),
                     "code" => {}
@@ -231,6 +250,22 @@ fn layers(gfx: &Rc<Gfx>, demo: impl Fn() -> State, mut icons: std::collections::
     }
     let _ = std::fs::write(dir.join("layers.json"), serde_json::Value::Object(all).to_string());
     Ok(())
+}
+
+fn new_version(newer: bool) -> Update {
+    let own = Version::own();
+    let item = |t: &str| Note::Item(t.into());
+    let notes = vec![
+        Note::Head("New".into()),
+        item("Smooth updates itself: the pill tells when there is a new version, one click brings it."),
+        item("Windows can be moved to another screen by dragging their preview."),
+        Note::Head("Better".into()),
+        item("Alt+Tab lays windows out wider than tall."),
+        item("Notifications show the picture of whoever wrote."),
+    ];
+    let version = if newer { Version(own.0, own.1 + 1, 0) } else { own };
+    let release = Release { version, notes, url: String::new(), api: String::new(), size: 1, sum: String::new(), page: String::new() };
+    Update { release: Some(release), stage: Stage::Rest, looked: Some(Date::new(2026, 5, 14).at(16 * 60)) }
 }
 
 fn agent(title: &str, phase: Phase) -> Agent {

@@ -7,6 +7,7 @@ use smooth_core::date::Date;
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Town, Weather};
 use smooth_core::ics::Event;
+use smooth_core::release::{Release, Version};
 use smooth_core::store::{OwnEvent, ScreenTime, Stash, Todo};
 use smooth_core::tasks::Task;
 use smooth_core::usage::Plan;
@@ -25,6 +26,8 @@ pub enum What {
     Home,
     Start,
     Code,
+    /// A new version, and what is new in it.
+    Update,
     Switcher,
     Quick(Quick),
     Widget(Island),
@@ -193,6 +196,9 @@ pub enum Act {
     Set(Change),
     Autostart(bool),
     ClaudeSetup,
+    /// Ask for a new version now.
+    LookForUpdate,
+    Update,
     ColorPicker,
     Quit,
     RestartExplorer,
@@ -235,8 +241,45 @@ impl Timer {
 pub struct Toast {
     pub note: os::notify::Note,
     pub until: Instant,
-    /// The thread of T3 Code it is about.
-    pub thread: Option<String>,
+    /// Where a click leads.
+    pub to: To,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub enum To {
+    /// Whoever sent it.
+    Sender,
+    /// A thread of T3 Code.
+    Thread(String),
+    Update,
+}
+
+/// What is known about new versions.
+#[derive(Clone, Debug, Default)]
+pub struct Update {
+    /// The newest one, which may be the one that is running.
+    pub release: Option<Release>,
+    pub stage: Stage,
+    /// When GitHub answered last, in local time.
+    pub looked: Option<i64>,
+}
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Stage {
+    #[default]
+    Rest,
+    Looking,
+    Fetching(f32),
+    /// In place; this copy is about to end.
+    Ready,
+    Failed(String),
+}
+impl Update {
+    /// A version newer than this one.
+    pub fn newer(&self) -> Option<&Release> {
+        self.release.as_ref().filter(|r| r.version > Version::own())
+    }
+    pub fn busy(&self) -> bool {
+        matches!(self.stage, Stage::Fetching(_) | Stage::Ready)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -319,6 +362,7 @@ pub struct State {
     pub accounts: Vec<Plan>,
     pub found: crate::jobs::Found,
     pub github: Vec<(Date, u8, u32)>,
+    pub update: Update,
     pub wallpaper: Option<Rc<Bitmap>>,
     pub wallpapers: Vec<String>,
     pub recent: Vec<(String, String)>,
@@ -393,6 +437,7 @@ impl State {
             accounts: vec![],
             found: Default::default(),
             github: vec![],
+            update: Update::default(),
             wallpaper: None,
             wallpapers: vec![],
             recent: vec![],

@@ -7,7 +7,7 @@
 Smooth takes the place of the taskbar, the Start menu, Alt+Tab and the quick settings. It is one native program
 written in Rust, drawn by the compositor that Windows itself uses. No browser engine, no background service, no account.
 
-> **State: 0.1, early.** It runs, and it is careful with your taskbar, but it has been used on very few computers so
+> **State: 0.2, early.** It runs, and it is careful with your taskbar, but it has been used on very few computers so
 > far. `smooth --try` starts it next to the normal taskbar and changes nothing.
 
 ## What it does
@@ -75,19 +75,25 @@ Replacing a part of the system is only acceptable if it can never leave you with
 
 ## Getting it
 
-There are no ready-made downloads yet. With [Rust](https://rustup.rs) and the Visual Studio C++ build tools:
+Download `smooth.exe` from the [latest release](https://github.com/fursonek/smooth/releases/latest). It is one file:
 
 ```
-cargo build --release
-target\release\smooth.exe --try        beside the Windows taskbar, no keys taken
-target\release\smooth.exe              the real thing
-target\release\smooth.exe --install    copies it to your programs, with a shortcut
+smooth.exe --try        beside the Windows taskbar, no keys taken
+smooth.exe              the real thing
+smooth.exe --install    copies it to your programs, with a shortcut
 ```
+
+The file is not signed, so Windows may warn about it the first time. To build it yourself, get [Rust](https://rustup.rs) and the
+Visual Studio C++ build tools, and run `cargo build --release`; the program is then in `target\release`.
 
 `--quit` ends it, and `--uninstall` (or *Installed apps* in Windows) removes it. Settings, to-dos and the rest live in
 `%LOCALAPPDATA%\Smooth`; `config.toml` can be edited by hand.
 
 Needs Windows 11 on x64. So far it has run on one build of Windows, 26300.
+
+**Updates** come from inside. When there is a new version, the pill says so; a click shows what is new, and *Update now* brings
+it. Smooth is back within a second or two, with a running timer still running. If the new version does not start, the old one takes its place
+again. Nothing is installed without that click, and *Settings → About* has a switch to stop looking.
 
 ## What it costs
 
@@ -107,10 +113,13 @@ time at rest comes from reading the load for the islands every two seconds, and 
 
 ## Privacy
 
-There is no telemetry, no account and no update check. Smooth talks to the network only for things you switch on yourself:
+There is no telemetry and no account. One thing is on from the start, and can be switched off under *Settings → About*: a few times a
+day Smooth asks GitHub whether there is a new version. GitHub sees what it sees of every visitor, an address and the name of the program. Everything
+else talks to the network only once you switch it on:
 
 | | |
 |---|---|
+| New versions | nothing about you or your computer, to [GitHub](https://github.com/fursonek/smooth/releases) |
 | Weather | what you type to find your town, then its coordinates, to [Open-Meteo](https://open-meteo.com) |
 | GitHub activity | your public contributions page, once you enter a user name |
 | Calendars | the `.ics` addresses you add |

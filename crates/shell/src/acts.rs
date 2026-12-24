@@ -185,7 +185,7 @@ impl App {
                 self.todos_changed();
             }
             Act::Agent(id) => {
-                if self.st.toast.as_ref().is_some_and(|t| t.thread.as_ref() == Some(&id)) {
+                if self.st.toast.as_ref().is_some_and(|t| t.to == To::Thread(id.clone())) {
                     self.st.toast = None;
                     self.dirty |= topic::NOTES;
                 }
@@ -362,6 +362,14 @@ impl App {
                 }
                 self.st.claude_ready = crate::install::claude_ready();
                 self.dirty |= topic::VIEW | topic::LIMITS;
+            }
+            Act::LookForUpdate => self.look_for_update(),
+            Act::Update => {
+                if let (Some(r), false) = (self.st.update.newer().cloned(), self.st.update.busy()) {
+                    self.st.update.stage = Stage::Fetching(0.0);
+                    self.dirty |= topic::UPDATE;
+                    crate::update::fetch(&self.link, r, self.run.trial);
+                }
             }
             Act::ColorPicker => {
                 self.close(false);
