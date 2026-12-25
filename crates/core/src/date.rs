@@ -1,4 +1,5 @@
 //! Civil dates. Times are "local seconds": seconds since 1970-01-01 on the user's own clock.
+use crate::i18n::arabic;
 use serde::{Deserialize, Serialize};
 
 pub const DAY: i64 = 86_400;
@@ -89,7 +90,16 @@ pub fn clock(minutes: i64, h24: bool) -> String {
     if h24 {
         format!("{h}:{m:02}")
     } else {
-        format!("{}:{m:02} {}", if h % 12 == 0 { 12 } else { h % 12 }, if h < 12 { "AM" } else { "PM" })
+        format!(
+            "{}:{m:02} {}",
+            if h % 12 == 0 { 12 } else { h % 12 },
+            match (h < 12, arabic()) {
+                (true, false) => "AM",
+                (false, false) => "PM",
+                (true, true) => "ص",
+                (false, true) => "م",
+            }
+        )
     }
 }
 
@@ -103,25 +113,35 @@ pub fn countdown(secs: i64) -> String {
     }
 }
 
+/// The letters for days, hours, minutes and seconds.
+fn units() -> [&'static str; 4] {
+    if arabic() {
+        ["ي", "س", "د", "ث"]
+    } else {
+        ["d", "h", "m", "s"]
+    }
+}
 /// `4h 13m`, `8m`, `20s`.
 pub fn span(secs: i64) -> String {
+    let [d, h, min, s] = units();
     if (1..60).contains(&secs) {
-        return format!("{secs}s");
+        return format!("{secs}{s}");
     }
     let m = (secs.max(0) + 30) / 60;
     if m >= 1440 {
-        format!("{}d {}h", m / 1440, m / 60 % 24)
+        format!("{}{d} {}{h}", m / 1440, m / 60 % 24)
     } else if m >= 60 {
-        format!("{}h {}m", m / 60, m % 60)
+        format!("{}{h} {}{min}", m / 60, m % 60)
     } else {
-        format!("{m}m")
+        format!("{m}{min}")
     }
 }
 
 /// The same without rounding, for what somebody has asked for: `1m 30s`.
 pub fn exact(secs: i64) -> String {
+    let [_, _, min, s] = units();
     match secs {
-        61..3600 if secs % 60 != 0 => format!("{}m {}s", secs / 60, secs % 60),
+        61..3600 if secs % 60 != 0 => format!("{}{min} {}{s}", secs / 60, secs % 60),
         _ => span(secs),
     }
 }
@@ -150,5 +170,7 @@ mod tests {
         assert_eq!(span(4 * 3600 + 13 * 60), "4h 13m");
         assert_eq!((span(0), span(4), span(59), span(61), exact(90)), ("0m".into(), "4s".into(), "59s".into(), "1m".into(), "1m 30s".into()));
         assert!(Date::parse("2026-02-30").is_none());
+        crate::i18n::speak(crate::i18n::Tongue::Arabic);
+        assert_eq!((clock(13 * 60 + 5, false), span(4 * 3600 + 13 * 60)), ("1:05 م".into(), "4س 13د".into()));
     }
 }

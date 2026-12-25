@@ -109,13 +109,13 @@ fn plan_limits() {
 #[test]
 fn typed_text() {
     let today = Date::new(2026, 12, 24);
-    feed(&["Dentist at 3 pm tomorrow", "Dentysta jutro o 15:30", "Obiad w czwartek 12.00", "1h 30m"], |t| {
+    feed(&["Dentist at 3 pm tomorrow", "Dentysta jutro o 15:30", "Obiad w czwartek 12.00", "1h 30m", "موعد بعد بكرة الساعة ٣:٣٠ م", "1 ساعة و 30 دقيقة"], |t| {
         let _ = (quickadd::parse(t, today), quickadd::duration(t));
     });
-    feed(&["2*(3+4)^2/sqrt(2)", "15% of 80", "-2^-3^2"], |t| drop(calc::eval(t).map(calc::show)));
-    feed(&["Your code is 482 913", "Kod: 4829-13, ważny 5 minut", "G-482913 is your verification code"], |t| drop(codes::find(t)));
-    feed(&["yt lo fi", "github.com/x?a=b", "wiki Łódź"], |t| {
-        let _ = (search::score(t, "Visual Studio Code"), search::score("code", t), search::shortcut(t), search::as_url(t), search::encode(t));
+    feed(&["2*(3+4)^2/sqrt(2)", "15% of 80", "-2^-3^2", "1,500 + ١٥٪"], |t| drop(calc::eval(t).map(calc::show)));
+    feed(&["Your code is 482 913", "Kod: 4829-13, ważny 5 minut", "G-482913 is your verification code", "كود الخصم هو 5050، رمز:4417 بطاقة:*8812"], |t| drop(codes::find(t)));
+    feed(&["yt lo fi", "github.com/x?a=b", "wiki Łódź", "لهفاعلا"], |t| {
+        let _ = (search::score(t, "Visual Studio Code"), search::score("code", t), search::best(&search::readings(t), t), search::shortcut(t), search::as_url(t), search::encode(t));
     });
     let text = toml_of(&config::Config::default());
     feed(&[&text], |t| {

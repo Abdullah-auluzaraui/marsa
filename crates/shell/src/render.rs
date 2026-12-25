@@ -27,7 +27,7 @@ use std::time::{Duration, Instant};
 use windows::core::Result;
 use windows::Win32::System::WinRT::*;
 
-/// `what out.png [light] [pl] [scale=1.5] [wall=picture.jpg] [accent=#rrggbb]`; with an accent the
+/// `what out.png [light] [pl|ar] [scale=1.5] [wall=picture.jpg] [accent=#rrggbb]`; with an accent the
 /// picture is used as it is, so that several views can be put back into one scene.
 pub fn run(args: &[String]) -> Result<()> {
     unsafe {
@@ -35,14 +35,21 @@ pub fn run(args: &[String]) -> Result<()> {
         let _queue = CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })?;
         let has = |f: &str| args.iter().any(|a| a == f);
         let val = |f: &str| args.iter().find_map(|a| a.strip_prefix(f)?.strip_prefix('='));
-        smooth_core::i18n::set_polish(has("pl"));
+        use smooth_core::i18n::Tongue;
+        smooth_core::i18n::speak(if has("ar") {
+            Tongue::Arabic
+        } else if has("pl") {
+            Tongue::Polish
+        } else {
+            Tongue::English
+        });
         let gfx = Gfx::new()?;
         let scale: f32 = val("scale").and_then(|s| s.parse().ok()).unwrap_or(1.0);
         let mut st = demo(!has("light"), val("wall"), val("accent").and_then(Color::parse));
         let name = args.first().map_or("bar", |s| s.as_str());
         if name == "layers" {
             let dir = std::path::PathBuf::from(args.get(1).map_or(".", |s| s.as_str()));
-            let names: Vec<_> = args[2.min(args.len())..].iter().filter(|a| *a != "light" && *a != "pl" && !a.contains('=')).collect();
+            let names: Vec<_> = args[2.min(args.len())..].iter().filter(|a| *a != "light" && *a != "pl" && *a != "ar" && !a.contains('=')).collect();
             // Sharp enough to be seen from up close.
             crate::icons::SIZE.store(256, std::sync::atomic::Ordering::Relaxed);
             let picture = |f: &str| val(f).and_then(|p| os::image::load(p, 512).ok()).map(|p| Bitmap::new(p.w, p.h, p.bgra));
@@ -281,7 +288,7 @@ fn layers(gfx: &Rc<Gfx>, demo: impl Fn() -> State, mut icons: std::collections::
                     p.inner(rect(0.0, 0.0, r.w, r.h), |p| {
                         let mut ui = Ui::new(p, &st, ctx);
                         views::draw(&mut ui, &what);
-                        out = ui.out;
+                        out = ui.finish();
                     });
                     if let Some((a, h)) = out.body {
                         p.clip(a);
@@ -354,7 +361,7 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
     p.inner(r, |p| {
         let mut ui = Ui::new(p, st, ctx);
         views::draw(&mut ui, w);
-        out = ui.out;
+        out = ui.finish();
         if let Some((r, q)) = out.ring {
             p.stroke(r, q, 2.0, st.pal.accent);
         }
@@ -381,7 +388,7 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
             p.inner(rect(r.x, r.y, r.w, h), |p| {
                 let mut ui = Ui::new(p, st, ctx);
                 views::body(&mut ui, w);
-                let o = ui.out;
+                let o = ui.finish();
                 if let Some((r, q)) = o.ring {
                     p.stroke(r, q, 2.0, st.pal.accent);
                 }
@@ -438,7 +445,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     cfg.weather.town = Some(Town { name: "Kraków".into(), region: "Małopolskie, Polska".into(), lat: 50.0, lon: 20.0 });
     cfg.feeds.github = "ada".into();
     cfg.bar.hidden_apps = vec!["Hidden".into()];
-    let mut st = State::new(cfg, os::util::SystemLook { dark, transparency: true, animations: true, h24: true, polish: false });
+    let mut st = State::new(cfg, os::util::SystemLook { dark, transparency: true, animations: true, h24: true, tongue: Default::default() });
     let day = Date::new(2026, 5, 14);
     (st.now, st.day) = (day.at(16 * 60 + 29), day);
     st.user = "Ada Nowak".into();

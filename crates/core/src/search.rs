@@ -13,6 +13,10 @@ pub fn fold(c: char) -> char {
         'ú' | 'ù' | 'û' | 'ü' | 'ů' => 'u',
         'ź' | 'ż' | 'ž' => 'z',
         'ý' | 'ÿ' => 'y',
+        'أ' | 'إ' | 'آ' | 'ٱ' => 'ا',
+        'ة' => 'ه',
+        'ى' | 'ئ' => 'ي',
+        'ؤ' => 'و',
         c => c,
     }
 }
@@ -78,6 +82,37 @@ fn word_score(q: &[char], low: &[char], start: &dyn Fn(usize) -> bool) -> Option
         .max()
 }
 
+/// The Arabic letter on every key of the English keyboard. The key of `b` writes two.
+const KEYS: &str = "qضwصeثrقtفyغuعiهoخpح[ج]دaشsسdيfبgلhاjتkنlم;ك'طzئxءcؤvرnىmة,و.ز/ظ`ذ";
+
+/// What was typed, then what the same keys write in the other language: "لهفاعلا" is "github".
+pub fn readings(query: &str) -> Vec<String> {
+    let q = crate::i18n::plain(query).to_lowercase();
+    let keys: Vec<char> = KEYS.chars().collect();
+    let other = |s: &str| {
+        s.chars()
+            .map(|c| match c {
+                'b' => Some("لا".to_string()),
+                // Put there below, for the key that writes two letters.
+                '\u{1}' => Some("b".to_string()),
+                c if c == ' ' || c.is_ascii_digit() => Some(c.to_string()),
+                c => keys.iter().position(|&k| k == c).map(|i| keys[i ^ 1].to_string()),
+            })
+            .collect::<Option<String>>()
+    };
+    let mut v = vec![q.clone()];
+    if q.chars().filter(|c| c.is_alphabetic()).count() >= 2 && q.chars().any(|c| c.is_ascii_alphabetic()) != q.chars().any(|c| ('ء'..='ي').contains(&c)) {
+        v.extend([q.replace("لا", "\u{1}"), q.clone()].iter().filter_map(|s| other(s)));
+        v.dedup();
+    }
+    v
+}
+/// The best score of all readings. Another keyboard counts only when a word starts that way.
+pub fn best(readings: &[String], name: &str) -> Option<i32> {
+    let (typed, others) = readings.split_first()?;
+    score(typed, name).max(others.iter().filter_map(|q| score(q, name)).filter(|s| *s >= 500).max().map(|s| s - 100))
+}
+
 /// `yt lofi` and friends. Returns the label and the address.
 pub fn shortcut(query: &str) -> Option<(&'static str, String)> {
     let (key, rest) = query.trim().split_once(' ')?;
@@ -112,7 +147,7 @@ pub fn as_url(q: &str) -> Option<String> {
     }
     let host = q.split('/').next()?;
     let tld = host.rsplit('.').next()?;
-    let known = ["com", "org", "net", "io", "dev", "pl", "eu", "de", "uk", "app", "ai", "gg", "tv", "me", "co", "gov", "edu", "xyz", "rs"];
+    let known = ["com", "org", "net", "io", "dev", "pl", "eu", "de", "uk", "app", "ai", "gg", "tv", "me", "co", "gov", "edu", "xyz", "rs", "sa"];
     (host.contains('.') && !host.starts_with('.') && known.contains(&tld)).then(|| format!("https://{q}"))
 }
 
@@ -134,6 +169,17 @@ mod tests {
         assert_eq!(best("qqq", &apps), None);
         assert_eq!(best("", &apps), None);
         assert!(score("steam", "Steam") > score("steam", "Steam Support Center"));
+    }
+    #[test]
+    fn arabic_is_forgiving() {
+        assert!(score("الاعدادات", "الإعدادات") > Some(1000));
+        assert!(score("مكتبه", "مكتبة").is_some());
+        let has = |typed: &str, meant: &str| readings(typed)[1..].iter().any(|r| r == meant);
+        assert!(has("ئثلا", "zeb") && has("لهفاعلا", "github") && has("هلاف", "ight") && has("hgfvk", "البرن"));
+        assert_eq!(readings("ئx").len(), 1);
+        assert_eq!(readings("źle").len(), 1);
+        assert!(super::best(&readings("يهسؤخ"), "Discord").is_some());
+        assert!(super::best(&readings("disc"), "Discord") == score("disc", "Discord"));
     }
     #[test]
     fn urls_and_shortcuts() {

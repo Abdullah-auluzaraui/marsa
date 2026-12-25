@@ -106,16 +106,24 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         v.push(hit(&s, q, IconRef::Glyph(g::CALC), tr("Result"), Act::Copy(s.replace(' ', "")), 1000));
     }
     let words: Vec<&str> = q.split_whitespace().collect();
-    if words.len() > 1 && ["timer", "minutnik"].contains(&words[0].to_lowercase().as_str()) {
-        if let Some(s) = quickadd::duration(&words[1..].join(" ")) {
+    let key = |w: &str| w.chars().map(search::fold).collect::<String>();
+    // "timer 10", and "10 min" on its own.
+    let wait = if words.len() > 1 && ["timer", "minutnik", "موقت"].contains(&key(words[0]).as_str()) {
+        Some(words[1..].join(" "))
+    } else {
+        (words.len() == 2 && ["min", "minutes", "دقيقه", "دقايق"].contains(&key(words[1]).as_str())).then(|| q.to_string())
+    };
+    if let Some(wait) = wait {
+        if let Some(s) = quickadd::duration(&wait) {
             v.push(hit(&format!("{} {}", tr("Timer"), smooth_core::date::exact(s)), "", IconRef::Glyph(g::TIMER), tr("Command"), Act::Timer(s), 990));
         }
     }
     if let Some((name, url)) = search::shortcut(q) {
         v.push(hit(&format!("{}: {}", name, words[1..].join(" ")), "", IconRef::Glyph(g::GLOBE), tr("Web"), Act::Url(url), 950));
     }
+    let typed = search::readings(q);
     for a in &st.apps {
-        if let Some(s) = search::score(q, &a.name) {
+        if let Some(s) = search::best(&typed, &a.name) {
             // Something already open or pinned is more likely to be meant.
             let known = st.tasks.iter().any(|t| t.id == a.id) as i32 * 25;
             v.push(app_hit(st, &a.id, s + known));
@@ -140,18 +148,18 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         if name == "Weather" && st.weather.is_none() {
             continue;
         }
-        if let Some(s) = search::score(q, tr(name)).max(search::score(q, name)) {
+        if let Some(s) = search::best(&typed, tr(name)).max(search::best(&typed, name)) {
             v.push(hit(tr(name), smooth_core::APP, IconRef::Glyph(glyph), tr("Command"), act, s - 30));
         }
     }
     for (name, url, glyph) in PAGES {
-        if let Some(s) = search::score(q, tr(name)).max(search::score(q, name)) {
+        if let Some(s) = search::best(&typed, tr(name)).max(search::best(&typed, name)) {
             v.push(hit(tr(name), tr("Windows settings"), IconRef::Glyph(*glyph), tr("Settings"), Act::Url(url.to_string()), s - 45));
         }
     }
     for w in &st.wins {
         if q.chars().count() >= 3 {
-            if let Some(s) = search::score(q, &w.title).filter(|s| *s > 100) {
+            if let Some(s) = search::best(&typed, &w.title).filter(|s| *s > 100) {
                 let id = st.owner.get(&w.hwnd).cloned().unwrap_or_default();
                 v.push(hit(&w.title, &st.app_name(&id), IconRef::App(id), tr("Open window"), Act::Window(w.hwnd), s - 70));
             }
@@ -172,8 +180,9 @@ pub fn sort(v: &mut [Hit]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use smooth_core::i18n::Tongue;
     fn state() -> State {
-        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false };
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, tongue: Default::default() };
         let mut st = State::new(Default::default(), look);
         st.apps = ["Notepad", "Notion", "Steam", "Calculator"].iter().map(|n| smooth_platform::apps::App { id: n.to_lowercase(), name: n.to_string(), ..Default::default() }).collect();
         st
@@ -185,6 +194,9 @@ mod tests {
         assert_eq!(first("notep"), "Notepad");
         assert_eq!(first("2+2*3"), "8");
         assert_eq!(first("timer 10"), "Timer 10m");
+        assert_eq!(first("مؤقت ١٥"), "Timer 15m");
+        assert_eq!(first("20 min"), "Timer 20m");
+        assert_eq!(first("ىخفثح"), "Notepad");
         assert_eq!(first("yt lofi beats"), "YouTube: lofi beats");
         assert_eq!(first("rust-lang.org"), "rust-lang.org");
         assert_eq!(first("shut"), "Shut down");
@@ -233,8 +245,10 @@ mod tests {
         walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut all);
         all.retain(|t| !t.contains("\").skip"));
         assert!(all.len() > 300);
-        let missing: Vec<_> = all.iter().filter(|t| !smooth_core::i18n::known(t)).collect();
-        assert!(missing.is_empty(), "{missing:?}");
+        for t in [Tongue::Polish, Tongue::Arabic] {
+            let missing: Vec<_> = all.iter().filter(|s| !smooth_core::i18n::known(s, t)).collect();
+            assert!(missing.is_empty(), "{t:?} {missing:?}");
+        }
     }
     #[test]
     fn the_web_is_always_an_option() {

@@ -1,8 +1,10 @@
 //! The controls. A view is a function that draws itself and says what can be clicked;
 //! anything that has to move is declared here and carried out by the compositor.
 use crate::state::*;
+use smooth_compose::painter::reads_rtl;
 use smooth_compose::{Align, Bitmap, Painter, TextStyle};
 use smooth_core::color::{Color, Palette};
+use smooth_core::i18n::rtl;
 use smooth_core::{rect, Rect};
 use std::rc::Rc;
 
@@ -197,7 +199,23 @@ pub enum Kind {
 
 impl<'a, 'p> Ui<'a, 'p> {
     pub fn new(p: &'a mut Painter<'p>, st: &'a State, ctx: Ctx) -> Self {
+        p.mirror(rtl());
         Ui { p, st, c: st.pal, out: Out::default(), ctx }
+    }
+    /// What was declared, at the places where it really is.
+    pub fn finish(self) -> Out {
+        let (p, mut o) = (self.p, self.out);
+        o.spots.iter_mut().for_each(|s| s.r = p.flip(s.r));
+        o.sprites.iter_mut().for_each(|s| s.r = p.flip(s.r));
+        o.thumbs.iter_mut().for_each(|t| t.1 = p.flip(t.1));
+        o.edits.iter_mut().for_each(|e| e.1 = p.flip(e.1));
+        o.body = o.body.map(|(r, h)| (p.flip(r), h));
+        o.ring = o.ring.map(|(r, q)| (p.flip(r), q));
+        o.wave = o.wave.map(|(r, c)| (p.flip(r), c));
+        o.marquee = o.marquee.map(|(r, t, s)| (p.flip(r), t, s));
+        o.caret = o.caret.map(|r| p.flip(r));
+        p.mirror(false);
+        o
     }
     pub fn style(size: f32, weight: u16, color: Color, align: Align) -> TextStyle {
         TextStyle { size, weight, align, color, wrap: false }
@@ -322,10 +340,19 @@ impl<'a, 'p> Ui<'a, 'p> {
         if shown.is_empty() {
             self.text(placeholder, a, size, 400, self.c.faint);
         }
-        let x = |at: usize| self.p.measure(&mask(t.before(at)), size, 400);
+        // Measured from the side where the field begins.
+        let (way, wide) = (reads_rtl(&shown, self.p.mirrored()), self.p.shared().typed_width(&shown, size, 400));
+        let x = |at: usize| {
+            let x = self.p.shared().caret_x(&shown, size, 400, way, at);
+            if self.p.mirrored() {
+                wide - x
+            } else {
+                x
+            }
+        };
         let caret = x(t.caret);
         let marked = t.selection();
-        let marked = (marked.0 != marked.1).then(|| (x(marked.0), x(marked.1)));
+        let marked = (marked.0 != marked.1).then(|| (x(marked.0), x(marked.1))).map(|(a, b)| (a.min(b), a.max(b)));
         // Keep the caret in view.
         let shift = (caret - a.w + 4.0).max(0.0);
         self.out.edits.push((f, rect(a.x - shift, a.y, a.w + shift, a.h), size));
@@ -334,7 +361,8 @@ impl<'a, 'p> Ui<'a, 'p> {
             self.p.fill(rect(a.x + l - shift, a.cy() - size * 0.75, r - l, size * 1.5), 4.0, self.c.accent.alpha(0.35));
         }
         if !shown.is_empty() {
-            self.text(&shown, rect(a.x - shift, a.y, a.w + shift + 1000.0, a.h), size, 400, self.c.text);
+            // A little wider than it needs, or rounding could cut it short.
+            self.p.text(&shown, rect(a.x - shift, a.y, wide + 0.5, a.h), Self::style(size, 400, self.c.text, Align::Start));
         }
         self.p.unclip();
         if on {

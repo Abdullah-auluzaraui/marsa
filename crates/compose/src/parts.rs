@@ -183,17 +183,22 @@ impl Marquee {
         let c = &gfx.compositor;
         // The edge on the left lies before the text, so its first letter is whole at rest.
         const SOFT: f32 = 8.0;
-        let r = rect(r.x - SOFT * scale, r.y, r.w + SOFT * scale, r.h);
+        // A text that is read from the right begins there and runs the other way.
+        let rtl = crate::painter::reads_rtl(text, false);
+        let r = rect(if rtl { r.x } else { r.x - SOFT * scale }, r.y, r.w + SOFT * scale, r.h);
+        let style = TextStyle { align: crate::painter::Align::Start, ..style };
         let one = gfx.shared.measure(text, style.size, style.weight, None).0.ceil() + 36.0;
         let (w, h) = (r.w / scale, r.h / scale);
         let line = gfx.layer()?;
         line.paint(one + w, h, scale, |p| {
-            p.text(text, rect(SOFT, 0.0, one, h), style);
-            p.text(text, rect(SOFT + one, 0.0, one, h), style);
+            let first = if rtl { w - SOFT - one } else { SOFT };
+            p.text(text, rect(first, 0.0, one, h), style);
+            p.text(text, rect(first + one, 0.0, one, h), style);
         })?;
         let mask = gfx.layer()?;
         mask.paint(w, h, scale, |p| {
             let white = Color::WHITE;
+            p.mirror(rtl);
             p.fill_gradient(p.area(), 0.0, &[(0.0, white.alpha(0.0)), (SOFT / w, white), (0.9, white), (1.0, white.alpha(0.0))], true)
         })?;
         let b = c.CreateMaskBrush()?;
@@ -207,9 +212,11 @@ impl Marquee {
         let a = c.CreateScalarKeyFrameAnimation()?;
         let linear = c.CreateLinearEasingFunction()?;
         let (rest, go) = (3.0, one / 32.0);
-        a.InsertKeyFrame(0.0, 0.0)?;
-        a.InsertKeyFrame(rest / (rest + go), 0.0)?;
-        a.InsertKeyFrameWithEasingFunction(1.0, -(one * scale).round(), &linear)?;
+        let way = -(one * scale).round();
+        let (from, to) = if rtl { (way, 0.0) } else { (0.0, way) };
+        a.InsertKeyFrame(0.0, from)?;
+        a.InsertKeyFrame(rest / (rest + go), from)?;
+        a.InsertKeyFrameWithEasingFunction(1.0, to, &linear)?;
         a.SetDuration(span(Duration::from_secs_f32(rest + go)))?;
         a.SetIterationBehavior(AnimationIterationBehavior::Forever)?;
         line.brush().StartAnimation(h!("Offset.X"), &a)?;

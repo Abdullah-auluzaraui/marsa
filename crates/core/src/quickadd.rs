@@ -1,5 +1,7 @@
 //! "Dentist tomorrow 3pm" / "Dentysta jutro 15:30" → a title, a day and maybe a time.
 use crate::date::Date;
+use crate::i18n::plain;
+use crate::search::fold;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
@@ -19,9 +21,30 @@ const DAYS: [&[&str]; 7] = [
     &["sunday", "sun", "niedziela", "niedzielę", "niedziele", "nd"],
 ];
 
-fn time(tok: &str) -> Option<i64> {
+/// The same days in Arabic, as `fold` leaves them.
+const ARABIC_DAYS: [&[&str]; 7] = [&["الاثنين", "الاتنين"], &["الثلاثاء", "الثلاثا"], &["الاربعاء", "الاربعا"], &["الخميس"], &["الجمعه"], &["السبت"], &["الاحد"]];
+
+/// Whether an hour with this word after it is in the afternoon.
+fn half(word: &str, hour: i64) -> Option<bool> {
+    Some(match word {
+        "pm" | "م" | "مساء" | "العصر" | "المغرب" | "العشاء" => true,
+        "am" | "ص" | "صباحا" | "الصبح" | "الفجر" => false,
+        "الظهر" => !(10..12).contains(&hour),
+        "الليل" | "بالليل" => (5..12).contains(&hour),
+        _ => return None,
+    })
+}
+
+fn time(tok: &str, after: Option<&str>) -> Option<i64> {
     let t = tok.to_lowercase();
-    let (body, pm) = if let Some(b) = t.strip_suffix("pm") {
+    let (body, pm) = if let Some(w) = after {
+        let hour = t.split([':', '.']).next()?.parse().ok()?;
+        (t, Some(half(w, hour)?))
+    } else if let Some(b) = t.strip_suffix('م') {
+        (b.to_string(), Some(true))
+    } else if let Some(b) = t.strip_suffix('ص') {
+        (b.to_string(), Some(false))
+    } else if let Some(b) = t.strip_suffix("pm") {
         (b.to_string(), Some(true))
     } else if let Some(b) = t.strip_suffix("am") {
         (b.to_string(), Some(false))
@@ -50,30 +73,39 @@ pub fn parse(text: &str, today: Date) -> Option<Entry> {
     let mut i = 0;
     while i < toks.len() {
         let raw = toks[i];
-        let low = raw.trim_matches([',', ';']).to_lowercase();
+        let clean = |t: &str| plain(t).trim_matches([',', ';']).to_lowercase();
+        let low = clean(raw);
         i += 1;
         if minutes.is_none() {
             // "3 pm"
-            if let Some(next) = toks.get(i).map(|t| t.to_lowercase()).filter(|t| t == "pm" || t == "am") {
-                if let Some(m) = time(&format!("{low}{next}")) {
-                    minutes = Some(m);
-                    i += 1;
-                    drop_joiner(&mut words);
-                    continue;
-                }
+            if let Some(m) = toks.get(i).and_then(|t| time(&low, Some(&clean(t)))) {
+                minutes = Some(m);
+                i += 1;
+                drop_joiner(&mut words);
+                continue;
             }
-            if let Some(m) = time(&low) {
+            if let Some(m) = time(&low, None) {
                 minutes = Some(m);
                 drop_joiner(&mut words);
                 continue;
             }
         }
         if day == today {
+            let ar: String = low.chars().map(fold).collect();
+            let next: String = toks.get(i).map(|t| clean(t).chars().map(fold).collect()).unwrap_or_default();
+            // Without the article "أحد" is somebody and "جمعة" a name, unless "يوم" says it is a day.
+            let named = if words.last() == Some(&"يوم") && !ar.starts_with("ال") { format!("ال{ar}") } else { ar.clone() };
             let hit = match low.as_str() {
+                _ if ar == "بعد" && ["بكره", "بكرا", "غد", "غدا"].contains(&next.as_str()) => {
+                    i += 1;
+                    Some(today.add(2))
+                }
+                _ if ["بكره", "بكرا", "غد", "غدا"].contains(&ar.as_str()) => Some(today.add(1)),
+                "اليوم" => Some(today),
                 "today" | "dzisiaj" | "dziś" | "dzis" => Some(today),
                 "tomorrow" | "jutro" => Some(today.add(1)),
                 "pojutrze" => Some(today.add(2)),
-                _ => DAYS.iter().position(|n| n.contains(&low.as_str())).map(|wd| {
+                _ => (0..7).find(|&d| DAYS[d].contains(&low.as_str()) || ARABIC_DAYS[d].contains(&named.as_str())).map(|wd| {
                     let ahead = (wd as i64 - today.weekday() as i64).rem_euclid(7);
                     today.add(if ahead == 0 { 7 } else { ahead })
                 }),
@@ -86,19 +118,29 @@ pub fn parse(text: &str, today: Date) -> Option<Entry> {
         }
         words.push(raw);
     }
-    let title = words.join(" ").trim_matches([',', ' ']).to_string();
+    let title = words.join(" ").trim_matches([',', '،', ' ']).to_string();
     (!title.is_empty()).then_some(Entry { title, day, minutes })
 }
 
 fn drop_joiner(words: &mut Vec<&str>) {
-    if words.last().is_some_and(|w| ["at", "on", "o", "w", "we", "na", "@"].contains(&w.to_lowercase().as_str())) {
+    while words.last().is_some_and(|w| ["at", "on", "o", "w", "we", "na", "@", "الساعة", "الساعه", "يوم", "في", "عند"].contains(&w.to_lowercase().as_str())) {
         words.pop();
     }
 }
 
 /// `25`, `10m`, `1h 30m`, `90s`, `1:30` → seconds.
 pub fn duration(text: &str) -> Option<i64> {
-    let t = text.trim().to_lowercase();
+    let t: String = plain(text).trim().chars().map(fold).collect();
+    match t.as_str() {
+        "ربع ساعه" => return Some(900),
+        "نص ساعه" | "نصف ساعه" => return Some(1800),
+        "ساعه" => return Some(3600),
+        "ساعه ونص" | "ساعه ونصف" => return Some(5400),
+        "ساعتين" => return Some(7200),
+        _ => {}
+    }
+    // "ساعة و 30 دقيقة"
+    let t = t.replace(" و", " ");
     if let Ok(m) = t.parse::<i64>() {
         return (1..=1440).contains(&m).then(|| m * 60);
     }
@@ -113,9 +155,9 @@ pub fn duration(text: &str) -> Option<i64> {
             return Some(());
         }
         let k = match unit.as_str() {
-            "h" | "hr" | "hour" | "hours" | "godz" | "g" => 3600,
-            "m" | "min" | "mins" | "minutes" | "minut" => 60,
-            "s" | "sec" | "secs" | "sek" => 1,
+            "h" | "hr" | "hour" | "hours" | "godz" | "g" | "س" | "ساعه" | "ساعات" => 3600,
+            "m" | "min" | "mins" | "minute" | "minutes" | "minut" | "د" | "دقيقه" | "دقايق" => 60,
+            "s" | "sec" | "secs" | "sek" | "ث" | "ثانيه" | "ثواني" => 1,
             _ => return None,
         };
         total = total.checked_add(num.parse::<i64>().ok()?.checked_mul(k)?)?;
@@ -152,11 +194,42 @@ mod tests {
         assert_eq!(p("Obiad w czwartek 12.00"), Some(("Obiad".into(), t.add(7), Some(720))));
         assert_eq!(p("Buy 2 tickets"), Some(("Buy 2 tickets".into(), t, None)));
         assert_eq!(p("15:00"), None);
+        for (s, title, day, m) in [
+            ("موعد الأسنان بكرة الساعة ٣:٣٠ م", "موعد الأسنان", 1, Some(930)),
+            ("اجتماع يوم الأحد 10 صباحًا", "اجتماع", 3, Some(600)),
+            ("عشاء في يوم جمعة 9 الليل", "عشاء", 1, Some(1260)),
+            ("قهوة بعد بكره 5م", "قهوة", 2, Some(1020)),
+            ("غداء، غدًا 12 الظهر", "غداء", 1, Some(720)),
+            ("دواء 12 الليل", "دواء", 0, Some(0)),
+            ("3:30 موعد", "موعد", 0, Some(210)),
+            ("كلم أحد من الدعم", "كلم أحد من الدعم", 0, None),
+            ("شراء ٢ قلم", "شراء ٢ قلم", 0, None),
+        ] {
+            assert_eq!(p(s), Some((title.into(), t.add(day), m)), "{s}");
+        }
         assert_eq!(p("  "), None);
     }
     #[test]
     fn durations() {
-        for (s, v) in [("25", 1500), ("10m", 600), ("1h 30m", 5400), ("1h30", 0), ("90s", 90), ("1:30", 90), ("5 min", 300), ("0", 0), ("abc", 0), ("99999999999999999999h", 0)] {
+        for (s, v) in [
+            ("25", 1500),
+            ("10m", 600),
+            ("1h 30m", 5400),
+            ("1h30", 0),
+            ("90s", 90),
+            ("1:30", 90),
+            ("5 min", 300),
+            ("0", 0),
+            ("abc", 0),
+            ("99999999999999999999h", 0),
+            ("١٥", 900),
+            ("10 دقايق", 600),
+            ("٥ دقائق", 300),
+            ("1 ساعة و 30 دقيقة", 5400),
+            ("نص ساعة", 1800),
+            ("30 ث", 30),
+            ("ساعتين", 7200),
+        ] {
             assert_eq!(duration(s).unwrap_or(0), v, "{s}");
         }
     }

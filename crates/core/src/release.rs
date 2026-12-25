@@ -3,6 +3,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fmt;
 
+/// Whether to ask for new versions at all. Not in this copy: what is published there is the original,
+/// and installing it would undo everything changed here.
+pub const LOOKS: bool = false;
 /// Where releases come from.
 pub const REPO: &str = "fursonek/smooth";
 /// The file of a release that is the program.

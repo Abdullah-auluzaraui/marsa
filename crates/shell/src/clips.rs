@@ -190,8 +190,8 @@ impl App {
             // The last row may be a short one.
             VK_DOWN if at / row < last / row => (at + row).min(last),
             VK_UP | VK_DOWN => at,
-            VK_LEFT if grid => at.saturating_sub(1),
-            VK_RIGHT if grid => (at + 1).min(last),
+            VK_LEFT | VK_RIGHT if grid && (k == VK_LEFT) != smooth_core::i18n::rtl() => at.saturating_sub(1),
+            VK_LEFT | VK_RIGHT if grid => (at + 1).min(last),
             VK_PRIOR => at.saturating_sub(row * clips::PAGE),
             VK_NEXT => (at + row * clips::PAGE).min(last),
             VK_HOME if ctrl => 0,

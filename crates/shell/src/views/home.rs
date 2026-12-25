@@ -152,26 +152,34 @@ fn media(ui: &mut Ui, r: Rect) {
     ui.text(if t.artist.is_empty() { tr("Unknown artist") } else { &t.artist }, rect(top.x, top.y + 20.0, top.w, 18.0), 12.5, 400, c.dim);
     let mut keys = a.cut_bottom(32.0);
     let now = t.now();
+    // The keys of a player and the way a piece runs are the same in every language.
+    let whole = a;
+    let rtl = ui.p.mirrored();
+    let ltr = |r: Rect| if rtl { rect(whole.x + whole.right() - r.right(), r.y, r.w, r.h) } else { r };
     if t.duration > 0.0 {
         let line = rect(a.x, a.y + 3.0, a.w, 14.0);
         let bar = rect(line.x, line.cy() - 2.0, line.w, 4.0);
         let v = (now / t.duration) as f32;
         ui.p.fill(bar, 2.0, c.track);
-        ui.p.fill(rect(bar.x, bar.y, (bar.w * v).max(4.0), 4.0), 2.0, tint);
+        ui.p.fill(ltr(rect(bar.x, bar.y, (bar.w * v).max(4.0), 4.0)), 2.0, tint);
         if t.can_seek {
-            ui.p.circle(bar.x + bar.w * v, bar.cy(), 5.0, tint.mix(c.text, 0.3));
+            ui.p.circle(ltr(rect(bar.x + bar.w * v, bar.y, 0.0, 0.0)).x, bar.cy(), 5.0, tint.mix(c.text, 0.3));
             let s = ui.spot(line, tr("Position"), 0.0, Act::Slide(Slide::Seek));
             s.role = Role::Slider;
             s.glow = None;
             s.value = v;
         }
         let w = 56.0;
-        ui.text(&countdown(now as i64), keys.cut_left(w), 11.5, 400, c.dim);
-        ui.right(&countdown(t.duration as i64), keys.cut_right(w), 11.5, 400, c.dim);
+        let (mut from, mut to) = (countdown(now as i64), countdown(t.duration as i64));
+        if rtl {
+            std::mem::swap(&mut from, &mut to);
+        }
+        ui.text(&from, keys.cut_left(w), 11.5, 400, c.dim);
+        ui.right(&to, keys.cut_right(w), 11.5, 400, c.dim);
     }
     let m = keys.center(128.0, 32.0);
     use smooth_platform::media::Cmd;
-    let [p, k, n] = [0.0, 48.0, 96.0].map(|x| rect(m.x + x, m.y, 32.0, 32.0));
+    let [p, k, n] = [0.0, 48.0, 96.0].map(|x| ltr(rect(m.x + x, m.y, 32.0, 32.0)));
     if t.can_prev {
         ui.icon_button(p, g::PREV, tr("Previous"), Act::Media(Cmd::Prev));
     }
@@ -206,7 +214,7 @@ fn timer(ui: &mut Ui, r: Rect) {
     ui.button(focus, Some(g::FOCUS), &format!("{} {m}", tr("Focus")), Kind::Primary, Act::Focus);
     a.cut_right(8.0);
     for n in [15, 5] {
-        ui.button(a.cut_right(if n > 9 { 62.0 } else { 55.0 }), None, &format!("{n} min"), Kind::Normal, Act::Timer(n * 60)).label = format!("{} {n} min", tr("Timer"));
+        ui.button(a.cut_right(if n > 9 { 62.0 } else { 55.0 }), None, &format!("{n} {}", tr("min")), Kind::Normal, Act::Timer(n * 60)).label = format!("{} {n} {}", tr("Timer"), tr("min"));
         a.cut_right(6.0);
     }
     ui.spot(a, tr("Set a timer"), 10.0, Act::Field(Field::Timer)).role = Role::Field;
@@ -233,9 +241,9 @@ pub fn ago(st: &State, utc: i64) -> String {
     let s = (super::bar::utc(st) - utc).max(0);
     match s {
         0..=59 => tr("now").into(),
-        60..=3599 => format!("{} min", s / 60),
-        3600..=86399 => format!("{} h", s / 3600),
-        _ => smooth_core::i18n::plural((s / 86400) as u64, "day", "days", ["dzień", "dni", "dni"]),
+        60..=3599 => format!("{} {}", s / 60, tr("min")),
+        3600..=86399 => format!("{} {}", s / 3600, tr("h")),
+        _ => smooth_core::i18n::plural((s / 86400) as u64, "day", "days", ["dzień", "dni", "dni"], ["يوم", "يومان", "أيام", "يومًا"]),
     }
 }
 

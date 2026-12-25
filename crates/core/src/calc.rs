@@ -1,7 +1,11 @@
 //! The calculator inside search: `2*(3+4)`, `sqrt(2)`, `15% of 80`.
 
 pub fn eval(src: &str) -> Option<f64> {
-    let s = src.trim().trim_end_matches('=').replace(',', ".").replace('×', "*").replace('÷', "/").replace(" of ", "*").replace(" z ", "*");
+    let s = thousands(&crate::i18n::plain(src));
+    if not_a_sum(&s) {
+        return None;
+    }
+    let s = s.trim().trim_end_matches('=').replace(',', ".").replace('×', "*").replace('÷', "/").replace(" of ", "*").replace(" z ", "*").replace(" من ", "*");
     if !s.chars().any(|c| c.is_ascii_digit()) && !s.contains("pi") {
         return None;
     }
@@ -12,6 +16,24 @@ pub fn eval(src: &str) -> Option<f64> {
     let mut p = P { c: s.chars().filter(|c| !c.is_whitespace()).collect(), i: 0, depth: 0 };
     let v = p.sum()?;
     (p.i == p.c.len() && v.is_finite()).then_some(v)
+}
+
+/// "1,500" is one and a half thousand, except in Polish.
+fn thousands(s: &str) -> String {
+    if crate::i18n::polish() {
+        return s.into();
+    }
+    let c: Vec<char> = s.chars().collect();
+    let run = |it: &mut dyn Iterator<Item = &char>| it.take_while(|c| c.is_ascii_digit()).count();
+    let groups = |i: usize| c[i] == ',' && run(&mut c[i + 1..].iter()) == 3 && (1..=3).contains(&run(&mut c[..i].iter().rev())) && !(c[i - 1] == '0' && run(&mut c[..i].iter().rev()) == 1);
+    (0..c.len()).filter(|&i| !groups(i)).map(|i| c[i]).collect()
+}
+/// Dates and phone numbers look like subtraction.
+fn not_a_sum(s: &str) -> bool {
+    let parts: Vec<&str> = s.trim().split(['-', '/']).collect();
+    let digits = parts.iter().all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
+    let year = |p: &str| p.len() == 4 && (p.starts_with("19") || p.starts_with("20"));
+    digits && parts.len() > 1 && (parts.iter().any(|p| p.len() > 1 && p.starts_with('0')) || parts.len() == 3 && (year(parts[0]) || year(parts[2])))
 }
 
 pub fn show(v: f64) -> String {
@@ -45,14 +67,21 @@ impl P {
         let mut v = self.product()?;
         loop {
             if self.eat('+') {
-                v += self.product()?
+                v += self.part_of(v)?
             } else if self.eat('-') {
-                v -= self.product()?
+                v -= self.part_of(v)?
             } else {
                 self.depth -= 1;
                 return Some(v);
             }
         }
+    }
+    /// In "200 + 15%" the percent is of the 200.
+    fn part_of(&mut self, whole: f64) -> Option<f64> {
+        let s = self.i;
+        let v = self.product()?;
+        let percent = self.c[s..self.i].split_last().is_some_and(|(l, n)| *l == '%' && n.iter().all(|c| c.is_ascii_digit() || *c == '.'));
+        Some(if percent { whole * v } else { v })
     }
     fn product(&mut self) -> Option<f64> {
         let mut v = self.unary()?;
@@ -154,5 +183,14 @@ mod tests {
         assert_eq!(eval(&"(".repeat(100_000)), None);
         assert_eq!(eval(&"2^".repeat(100_000)), None);
         ok("2^3^2", "512");
+        ok("١٢ × ٣", "36");
+        ok("18% من 240", "43.2");
+        ok("200 + 15%", "230");
+        ok("1,500 / 4", "375");
+        ok("0,125*2", "0.25");
+        ok("10-2-3", "5");
+        for bad in ["2026-12-25", "25/12/2026", "055-123-4567", "7-zip", "٢٤٠"] {
+            assert_eq!(eval(bad), None, "{bad}");
+        }
     }
 }
