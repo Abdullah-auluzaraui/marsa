@@ -265,6 +265,12 @@ pub fn draw_on(path: &str) -> bool {
         snip().is_ok() || crate::util::edit(path)
     }
 }
+/// What a program that sends notifications calls itself; empty if nobody knows.
+pub fn sender_name(id: &str) -> String {
+    let key = format!(r"Software\Classes\AppUserModelId\{id}");
+    let own = [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE].into_iter().find_map(|root| reg_text(root, &key, "DisplayName"));
+    own.filter(|n| !n.is_empty() && !n.starts_with("ms-resource:") && !n.starts_with('@')).or_else(|| unsafe { item(id).ok()?.GetDisplayName(SIGDN_NORMALDISPLAY).ok().map(take) }).unwrap_or_default()
+}
 /// The picture a program registered for its notifications, when it is no app Windows knows.
 pub fn sender_icon(id: &str) -> Option<Pixels> {
     let key = format!(r"Software\Classes\AppUserModelId\{id}");
