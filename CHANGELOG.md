@@ -3,10 +3,10 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the program was Smooth.
 
-## Unreleased
+## 0.6.3
 
-Fixes from [Smooth](https://github.com/fursonek/smooth) 0.4.1, which Marsa is built on. Thank you to its author and to @sakazux, @sh-ayu,
-@pyrosensei, @pabloescobar-reborn, @sivasaiboggu and @MortezaFp!
+Fixes from [Smooth](https://github.com/fursonek/smooth) 0.4.1, which Marsa is built on. Thank you to its author and to sakazux, sh-ayu,
+pyrosensei, pabloescobar-reborn, sivasaiboggu and MortezaFp!
 
 ### Fixed
 
