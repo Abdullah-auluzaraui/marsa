@@ -1116,7 +1116,7 @@ def tail(s, t):
                 e = 1 - (1 - u) ** 3.6
                 ox_ = f.getlength(letters[: i + 1]) - f.getlength(ch)
                 s.say(m, ch, x + ox_ - 46 * (1 - e), cy_ + 58, 168, WHITE, alpha=min(1, u * 3), blur=3.4 * (1 - e))
-        tg = 'A new taskbar, Start and Alt+Tab for Windows 11'
+        tg = 'Windows 11, but smooth.'
         u = clamp((t - TAG) / 0.55)
         e = 1 - (1 - u) ** 3
         s.say(
