@@ -53,6 +53,7 @@ fn main() {
     let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
     smooth_core::i18n::speak(util::system_look().tongue);
     match first {
+        "" if install::is_setup() => end(install::install()),
         "" | "--try" => run(first == "--try"),
         "--render" => {
             if let Err(e) = render::run(&args[1..]) {

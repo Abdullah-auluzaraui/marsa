@@ -29,4 +29,4 @@ jobs:
       - name: It says what it should
         run: test "$(target/release/marsa.exe --version | tr -d '\r')" = "Marsa ${TAG#v}"
       # Running copies look for a file of this name, and compare it with the sum GitHub keeps.
-      - run: gh release create "$TAG" target/release/marsa.exe --verify-tag --title "Marsa ${TAG#v}" --notes-file notes.md
+      - run: cp target/release/marsa.exe Marsa-Setup.exe && gh release create "$TAG" target/release/marsa.exe Marsa-Setup.exe --verify-tag --title "Marsa ${TAG#v}" --notes-file notes.md

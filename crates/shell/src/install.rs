@@ -55,6 +55,12 @@ fn shortcut() -> PathBuf {
     folder("APPDATA", r"Microsoft\Windows\Start Menu\Programs\Marsa.lnk")
 }
 
+/// Given to somebody as `Marsa-Setup.exe`, the program installs itself with a double click. Browsers may
+/// add to the name, as in `Marsa-Setup (1).exe`.
+pub fn is_setup() -> bool {
+    exe().file_stem().is_some_and(|n| n.to_string_lossy().to_lowercase().contains("setup"))
+}
+
 /// Ask the running copy to leave, and wait until its file is free.
 fn stop(file: &Path) -> Done {
     call(Call::Quit);

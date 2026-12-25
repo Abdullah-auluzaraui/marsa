@@ -1,7 +1,7 @@
 //! The first run: three short questions and nothing else.
 use crate::state::*;
 use crate::ui::*;
-use smooth_core::config::{Edge, Theme};
+use smooth_core::config::{Edge, Lang, Theme};
 use smooth_core::i18n::tr;
 use smooth_core::{rect, Rect};
 use std::rc::Rc;
@@ -20,6 +20,9 @@ pub fn draw(ui: &mut Ui, step: u8) {
     match step {
         0 => {
             mark(ui, rect(a.x, a.y, 44.0, 44.0));
+            let ar = smooth_core::i18n::arabic();
+            let set = |l: Lang| Act::Set(Rc::new(move |c| c.general.language = l));
+            ui.segments(rect(a.right() - 190.0, a.y + 3.0, 190.0, 38.0), &[("العربية".into(), ar, set(Lang::Ar)), ("English".into(), !ar, set(Lang::En))]);
             a.cut_top(62.0);
             ui.text(&format!("{} {}", tr("This is"), smooth_core::APP), a.cut_top(36.0), 26.0, 600, c.text);
             a.cut_top(6.0);
