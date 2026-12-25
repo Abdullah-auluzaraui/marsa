@@ -348,6 +348,10 @@ impl<'a> Painter<'a> {
     pub fn measure(&self, s: &str, size: f32, weight: u16) -> f32 {
         self.gfx.shared.measure(s, size, weight, None).0
     }
+    /// How high the text gets when it is broken into lines of this width.
+    pub fn height(&self, s: &str, size: f32, weight: u16, w: f32) -> f32 {
+        self.gfx.shared.measure(s, size, weight, Some(w)).1
+    }
     /// A glyph from the system icon font, centred in `a`.
     pub fn icon(&self, glyph: char, a: Rect, size: f32, col: Color) {
         if !self.sees(a) {

@@ -15,7 +15,8 @@ use smooth_core::config::{Agents, Config, Edge, Glass, Hide, Island, Lang, Motio
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
 use smooth_core::release::{Memory, News, Version};
-use smooth_core::store::{self, KeptTimer, StashKind};
+use smooth_core::stash::StashKind;
+use smooth_core::store::{self, KeptTimer};
 use smooth_core::usage::{self, Turn};
 use smooth_core::{rect, Rect};
 use smooth_motion::{Motion, Speed, Style};
@@ -48,6 +49,10 @@ pub enum Tick {
     Unhover,
     /// Nothing has come of what was started.
     Passing,
+    /// Put what was chosen where the user was writing.
+    Paste,
+    /// The picture of a screenshot reaches the pill.
+    Land,
     Reveal,
     /// Is the window on the pointer still wanted there?
     Haul,
@@ -178,6 +183,17 @@ pub struct App {
     /// Apps being started, how many windows each had before, and how many hops are left.
     starting: Vec<(String, usize, u32)>,
     pub switch_all: Vec<isize>,
+    // What was copied; see `clips`.
+    pub pasting: Option<crate::clips::Pasting>,
+    pub flight: Option<crate::clips::Flight>,
+    /// When the last screenshot was offered.
+    pub shot_at: Option<Instant>,
+    /// The last version of a screenshot that is being drawn on.
+    pub sketch: Option<u64>,
+    /// What is being dragged into another program.
+    pub taking: Option<u64>,
+    /// Bring what is selected into view after the next painting.
+    pub reveal: bool,
     apps_at: Option<Instant>,
     /// About updates, from one run to the next.
     memory: Memory,
@@ -257,6 +273,12 @@ impl App {
             tray_click: None,
             starting: vec![],
             switch_all: vec![],
+            pasting: None,
+            flight: None,
+            shot_at: None,
+            sketch: None,
+            taking: None,
+            reveal: false,
             apps_at: None,
             memory: store::load(&crate::update::memory_file()),
             quit: false,
@@ -380,6 +402,18 @@ impl App {
             }
         }
         let wanted: Vec<String> = self.st.wanted.borrow_mut().drain().collect();
+        self.take_off();
+        if std::mem::take(&mut self.reveal) {
+            if let Some((n, slot)) = self.front() {
+                let _ = self.screens[n].with(&self.st, self.motion, slot, |cx, s| {
+                    let what = s.what.clone();
+                    s.page.reveal(cx, &what)
+                });
+            }
+        }
+        if !wanted.is_empty() {
+            self.thin_out();
+        }
         for k in wanted {
             // Remember that it is on its way, or it would be asked for with every repaint.
             if self.st.icons.borrow_mut().insert(k.clone(), None).is_none() {
@@ -427,7 +461,7 @@ impl App {
         }
         // When does what the pill shows run out?
         let now = Instant::now();
-        let ends = [self.st.volume_until, self.st.toast.as_ref().map(|t| t.until), self.st.code.as_ref().map(|c| c.until)];
+        let ends = [self.st.volume_until, self.st.toast.as_ref().map(|t| t.until), self.st.code.as_ref().map(|c| c.until), self.st.shot.map(|s| s.until)];
         if let Some(t) = ends.into_iter().flatten().filter(|t| *t > now).min() {
             self.cancel(Tick::Pill);
             self.at(Tick::Pill, t);
@@ -480,8 +514,11 @@ impl App {
                         self.close(false);
                     }
                 }
+                self.shot_expires();
                 self.dirty |= topic::PILL | topic::NOTES;
             }
+            Tick::Paste => self.go_on_pasting(),
+            Tick::Land => self.land(),
             Tick::Windows => {
                 self.windows();
                 self.look_around();
@@ -580,6 +617,7 @@ impl App {
             Tick::Display => self.rebuild(),
             Tick::Trim => {
                 if self.shown.panel.is_none() {
+                    self.thin_out();
                     self.gfx.trim();
                     util::give_back();
                 }
@@ -828,7 +866,8 @@ impl App {
                 }
                 self.dirty |= topic::STATS;
             }
-            Msg::Copied(k) => self.copied(k),
+            Msg::Copied(c) => self.copied(c),
+            Msg::Taken(yes) => self.taken(yes),
             Msg::Icon(k, p) => {
                 // Whatever is still in use will be asked for again.
                 if st.icons.borrow().len() > 500 {
@@ -1070,7 +1109,10 @@ impl App {
         keys::WIN.store(on && g.win_key, Relaxed);
         keys::ALT_TAB.store(on && g.alt_tab, Relaxed);
         keys::VOLUME.store(on && g.media_keys, Relaxed);
-        if on && !self.game && (g.win_key || g.alt_tab || g.media_keys) {
+        // The list of Windows does the job when ours has nothing to show.
+        let clips = g.clips_key && self.st.cfg.feeds.clipboard;
+        keys::CLIPS.store(on && clips, Relaxed);
+        if on && !self.game && (g.win_key || g.alt_tab || g.media_keys || clips) {
             keys::start(self.link.post(Msg::Key));
         } else {
             keys::stop();
@@ -1207,14 +1249,16 @@ impl App {
             let panel = self.shown.panel.as_ref().filter(|p| p.monitor == id).map(|p| in_the_middle(&p.what));
             let cargo = self.shown.cargo.as_ref().is_some_and(|c| s.concerns(c));
             let menu = self.shown.menu.as_ref().is_some_and(|p| p.monitor == id);
+            // The card of a screenshot is the pill still, and the rest of the bar stays away.
+            let shot = panel.is_some() && self.panel() == Some(&What::Shot);
             // Nor does the pill, while it is pointed at.
             let pointed = s.side == Side::Pill && matches!(self.hover, Some((w, Slot::Bar(Island::Pill), _)) if w == s.input);
             let side = Side::of(Scene {
                 away,
                 revealed: self.revealed == Some(id),
-                used: panel == Some(false) || panel.is_none() && menu,
+                used: panel == Some(false) && !shot || panel.is_none() && menu,
                 middle: panel == Some(true) || cargo,
-                news: pointed || self.news(full),
+                news: pointed || shot || self.news(full),
             });
             if s.side != side {
                 let from = self.along(&self.screens[n]);
@@ -1232,7 +1276,8 @@ impl App {
         let secs = Duration::from_secs(st.cfg.alerts.seconds as u64);
         // A code is offered for longer than anyone wants the pill in the way.
         let code = st.code.as_ref().is_some_and(|c| c.until > now && (c.copied || c.until - now + secs > CODE));
-        st.volume_until.is_some_and(|t| t > now) || !full && (st.toast.as_ref().is_some_and(|t| t.until > now) || code)
+        let shot = st.shot.is_some_and(|s| s.until > now);
+        st.volume_until.is_some_and(|t| t > now) || !full && (shot || st.toast.as_ref().is_some_and(|t| t.until > now) || code)
     }
     /// How far the pointer is from the edge the bar is at, if it is on that screen.
     pub fn depth(&self, s: &Overlay) -> Option<i32> {
@@ -1352,6 +1397,7 @@ impl App {
                     jobs::recent(&self.link);
                 }
             }
+            What::Clips => self.open_clips(),
             What::Home => {
                 self.st.day = self.st.today();
                 self.st.now = util::local_now();
@@ -1474,7 +1520,7 @@ impl App {
         let text = format!("{}\n{}", n.title, n.body);
         let again = self.said.0 == text && self.said.1.elapsed() < Duration::from_secs(4);
         self.said = (text, Instant::now());
-        if again {
+        if again || self.told_by_shot(&n.aumid) {
             return;
         }
         // The agents of T3 Code are told about by `agents`, which knows the thread.
@@ -1666,35 +1712,6 @@ impl App {
         self.dirty |= topic::TIMER;
     }
 
-    /// Something was copied somewhere.
-    fn copied(&mut self, kind: StashKind) {
-        // A code that was just offered is already there.
-        if let (StashKind::Text(t), Some(c)) = (&kind, &self.st.code) {
-            if *t == c.digits {
-                return;
-            }
-        }
-        if self.st.cfg.feeds.clipboard {
-            self.keep(kind);
-        }
-    }
-    pub fn keep(&mut self, k: StashKind) {
-        let gone = self.st.stash.push(k, util::now());
-        self.forget_pictures(gone);
-    }
-    pub fn forget_pictures(&mut self, gone: Vec<String>) {
-        let ours = file("stash");
-        for p in gone {
-            if std::path::Path::new(&p).starts_with(&ours) {
-                self.st.icons.borrow_mut().remove(&format!("preview:{p}"));
-                let _ = std::fs::remove_file(p);
-            }
-        }
-        self.unsaved.stash = true;
-        self.after(Tick::Save, 500);
-        self.dirty |= topic::LISTS;
-    }
-
     // Settings and files.
 
     /// Change the settings and do whatever follows from the change.
@@ -1726,7 +1743,10 @@ impl App {
                 self.open(p.what, Some(p.monitor), None);
             }
         }
-        let g = |c: &Config| (c.general.replace_taskbar, c.general.win_key, c.general.alt_tab, c.general.media_keys, c.bar.reserve_space, c.bar.hide);
+        let g = |c: &Config| {
+            let g = &c.general;
+            (g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.bar.reserve_space, c.bar.hide)
+        };
         if g(&was) != g(&now) {
             self.take_over();
             self.look_around();
@@ -1810,6 +1830,10 @@ impl App {
 
     pub fn link_host(&self) -> isize {
         self.host
+    }
+    /// Whose keyboard it was before a panel took it, or 0.
+    pub fn before(&self) -> isize {
+        self.before
     }
 }
 

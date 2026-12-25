@@ -13,6 +13,8 @@ pub enum Clip {
     Text(String),
     Files(Vec<String>),
     Image(Pixels),
+    /// A picture as a PNG file has it, with whatever is transparent in it.
+    Png(Vec<u8>),
 }
 
 struct Open;
@@ -40,6 +42,11 @@ impl Drop for Open {
 pub fn owner() -> isize {
     unsafe { GetClipboardOwner() }.map_or(0, crate::util::id)
 }
+/// The program that window belongs to, if it can be told.
+pub fn owner_program() -> Option<String> {
+    let h = unsafe { GetClipboardOwner() }.ok()?;
+    crate::util::process_path(crate::wins::pid(h))
+}
 /// Ask to be told, through `WM_CLIPBOARDUPDATE`, when the clipboard changes.
 pub fn watch(h: isize) {
     unsafe {
@@ -49,6 +56,8 @@ pub fn watch(h: isize) {
 
 /// More than this is not something to keep a note of.
 const LONGEST: usize = 200_000;
+/// The name under which programs leave a picture as a PNG file.
+const PNG: PCWSTR = w!("PNG");
 
 /// Text in a block of memory that another program filled, with or without a zero at its end.
 /// # Safety
@@ -92,6 +101,11 @@ pub fn read(owner: isize) -> Option<Clip> {
         }
         if has(CF_UNICODETEXT.0 as u32) {
             return text_in(HGLOBAL(GetClipboardData(CF_UNICODETEXT.0 as u32).ok()?.0)).map(Clip::Text);
+        }
+        // The usual bitmap knows nothing of transparency.
+        let png = RegisterClipboardFormatW(PNG);
+        if let Some(b) = has(png).then(|| bytes(png)).flatten().filter(|b| b.starts_with(b"\x89PNG\r\n\x1a\n")) {
+            return Some(Clip::Png(b));
         }
         if has(CF_DIB.0 as u32) {
             return dib(&bytes(CF_DIB.0 as u32)?).map(Clip::Image);
@@ -149,6 +163,19 @@ fn dib(b: &[u8]) -> Option<Pixels> {
     }
 }
 
+/// The picture on white paper, from the bottom row up.
+fn as_dib(p: &Pixels) -> Vec<u8> {
+    let h = BITMAPINFOHEADER { biSize: 40, biWidth: p.w as i32, biHeight: p.h as i32, biPlanes: 1, biBitCount: 32, ..Default::default() };
+    let mut b = Vec::with_capacity(40 + p.bgra.len());
+    b.extend_from_slice(unsafe { std::slice::from_raw_parts(&h as *const _ as *const u8, 40) });
+    for row in p.bgra.chunks_exact(p.w as usize * 4).rev() {
+        b.extend(row.as_chunks::<4>().0.iter().flat_map(|q| {
+            let rest = 255 - q[3];
+            [q[0].saturating_add(rest), q[1].saturating_add(rest), q[2].saturating_add(rest), 255]
+        }));
+    }
+    b
+}
 fn put(format: u32, data: &[u8]) -> bool {
     unsafe {
         let Ok(g) = GlobalAlloc(GMEM_MOVEABLE, data.len()) else { return false };
@@ -175,14 +202,27 @@ pub fn write(owner: isize, c: &Clip) -> bool {
                 b.extend(f.iter().flat_map(|f| f.encode_utf16().chain([0])).chain([0]).flat_map(u16::to_le_bytes));
                 put(CF_HDROP.0 as u32, &b)
             }
-            Clip::Image(p) => {
-                let h = BITMAPINFOHEADER { biSize: 40, biWidth: p.w as i32, biHeight: p.h as i32, biPlanes: 1, biBitCount: 32, ..Default::default() };
-                let mut b = std::slice::from_raw_parts(&h as *const _ as *const u8, 40).to_vec();
-                for row in p.bgra.chunks_exact(p.w as usize * 4).rev() {
-                    b.extend_from_slice(row);
-                }
-                put(CF_DIB.0 as u32, &b)
+            Clip::Image(p) => put(CF_DIB.0 as u32, &as_dib(p)),
+            // Both, because half of all programs know only one of them.
+            Clip::Png(b) => {
+                let plain = crate::image::decode(b, 0).is_ok_and(|p| put(CF_DIB.0 as u32, &as_dib(&p)));
+                put(RegisterClipboardFormatW(PNG), b) || plain
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn transparent_pictures_lie_on_white() {
+        // Clear, half red (premultiplied), solid blue, above a row of black.
+        let top = [[0, 0, 0, 0], [0, 0, 128, 128], [255, 0, 0, 255]];
+        let p = Pixels { w: 3, h: 2, bgra: top.into_iter().chain([[0, 0, 0, 255]; 3]).flatten().collect() };
+        let back = dib(&as_dib(&p)).unwrap();
+        let want = [[255, 255, 255, 255], [127, 127, 255, 255], [255, 0, 0, 255]];
+        assert_eq!((back.w, back.h), (3, 2));
+        assert_eq!(back.bgra, want.into_iter().chain([[0, 0, 0, 255]; 3]).flatten().collect::<Vec<u8>>());
     }
 }

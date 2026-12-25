@@ -1,4 +1,4 @@
-//! Things the user keeps: to-dos, own events, the stash, screen time. Plain JSON files, written atomically.
+//! Things the user keeps: to-dos, own events, screen time. Plain JSON files, written atomically.
 use crate::date::Date;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -90,71 +90,6 @@ pub struct OwnEvent {
     pub start: i64,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub enum StashKind {
-    Text(String),
-    Files(Vec<String>),
-    /// A PNG in the stash folder.
-    Image(String),
-    Code {
-        code: String,
-        from: String,
-    },
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct StashItem {
-    pub id: u64,
-    pub at: i64,
-    pub pinned: bool,
-    pub kind: StashKind,
-}
-
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct Stash {
-    pub items: Vec<StashItem>,
-    next: u64,
-}
-
-impl Stash {
-    pub const KEEP: usize = 40;
-    /// Newest first; the same thing copied again moves up. Returns image files that fell out.
-    pub fn push(&mut self, kind: StashKind, at: i64) -> Vec<String> {
-        let mut pinned = false;
-        if let Some(i) = self.items.iter().position(|x| x.kind == kind) {
-            pinned = self.items.remove(i).pinned;
-        }
-        self.next += 1;
-        self.items.insert(0, StashItem { id: self.next, at, pinned, kind });
-        let mut gone = Vec::new();
-        while self.items.iter().filter(|i| !i.pinned).count() > Self::KEEP {
-            let i = self.items.iter().rposition(|i| !i.pinned).unwrap();
-            gone.push(self.items.remove(i));
-        }
-        images(&gone)
-    }
-    pub fn remove(&mut self, id: u64) -> Vec<String> {
-        let (gone, keep) = std::mem::take(&mut self.items).into_iter().partition(|i| i.id == id);
-        self.items = keep;
-        images(&gone)
-    }
-    /// Pinned things survive.
-    pub fn clear(&mut self) -> Vec<String> {
-        let (keep, gone) = std::mem::take(&mut self.items).into_iter().partition(|i| i.pinned);
-        self.items = keep;
-        images(&gone)
-    }
-}
-
-fn images(v: &[StashItem]) -> Vec<String> {
-    v.iter()
-        .filter_map(|i| match &i.kind {
-            StashKind::Image(f) => Some(f.clone()),
-            _ => None,
-        })
-        .collect()
-}
-
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct ScreenTime {
     /// Day → app → seconds.
@@ -181,20 +116,6 @@ impl ScreenTime {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn stash_moves_up_and_forgets() {
-        let mut s = Stash::default();
-        s.push(StashKind::Image("a.png".into()), 1);
-        for i in 0..Stash::KEEP {
-            let gone = s.push(StashKind::Text(format!("{i}")), 2);
-            assert_eq!(gone, if i == Stash::KEEP - 1 { vec!["a.png".to_string()] } else { vec![] });
-        }
-        s.push(StashKind::Text("5".into()), 3);
-        assert_eq!((s.items.len(), &s.items[0].kind), (Stash::KEEP, &StashKind::Text("5".into())));
-        s.items[0].pinned = true;
-        s.clear();
-        assert_eq!(s.items.len(), 1);
-    }
     #[test]
     fn a_timer_goes_on() {
         let t = KeptTimer { total: 600, left: 90_000, at: 1000, paused: false, focus: true };

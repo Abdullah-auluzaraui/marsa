@@ -78,6 +78,12 @@ pub fn minutes(secs: i64) -> i64 {
     secs.rem_euclid(DAY) / 60
 }
 
+/// `2026-12-25 140322`, for the names of files.
+pub fn stamp(secs: i64) -> String {
+    let s = secs.rem_euclid(DAY);
+    format!("{} {:02}{:02}{:02}", Date::of(secs).key(), s / 3600, s / 60 % 60, s % 60)
+}
+
 pub fn clock(minutes: i64, h24: bool) -> String {
     let (h, m) = (minutes / 60 % 24, minutes % 60);
     if h24 {
@@ -136,6 +142,7 @@ mod tests {
     }
     #[test]
     fn formats() {
+        assert_eq!(stamp(Date::new(2026, 12, 25).at(14 * 60 + 3) + 7), "2026-12-25 140307");
         assert_eq!(clock(0, false), "12:00 AM");
         assert_eq!(clock(13 * 60 + 5, false), "1:05 PM");
         assert_eq!(clock(13 * 60 + 5, true), "13:05");

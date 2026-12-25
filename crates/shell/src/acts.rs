@@ -8,7 +8,8 @@ use crate::views::topic;
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
 use smooth_core::removal::Remove;
-use smooth_core::store::{OwnEvent, StashKind, Todo};
+use smooth_core::stash::StashKind;
+use smooth_core::store::{OwnEvent, Todo};
 use smooth_core::{quickadd, Rect};
 use smooth_platform::{apps, audio, clipboard, media, net, notify, power, taskbar, tray, util, wallpaper, wins};
 use std::time::{Duration, Instant};
@@ -38,6 +39,8 @@ impl App {
                 }
                 self.open_menu(What::Menu(m), at.monitor, at.x, at.y)
             }
+            // It must not take the keyboard from whatever the screenshot is for.
+            Act::Open(What::Shot) => self.open_soft(What::Shot, at.monitor, at.from),
             Act::Open(w) => {
                 let from = matches!(w, What::Windows(_)).then_some(at.from);
                 self.open(w, Some(at.monitor), from)
@@ -156,19 +159,10 @@ impl App {
                 self.st.tab = t;
                 self.dirty |= topic::VIEW;
             }
-            Act::StashCopy(id) => {
-                let Some(k) = self.st.stash.items.iter().find(|i| i.id == id).map(|i| i.kind.clone()) else { return };
-                let clip = match &k {
-                    StashKind::Text(t) | StashKind::Code { code: t, .. } => Some(clipboard::Clip::Text(t.clone())),
-                    StashKind::Files(f) => Some(clipboard::Clip::Files(f.clone())),
-                    StashKind::Image(p) => smooth_platform::image::load(p, 16384).ok().map(clipboard::Clip::Image),
-                };
-                if clip.is_some_and(|c| clipboard::write(self.link_host(), &c)) {
-                    self.keep(k);
-                    self.close(true);
-                    self.say(tr("Copied"), "");
-                }
-            }
+            Act::Paste(id) => self.paste(id),
+            Act::StashCopy(id) => self.copy_item(id),
+            Act::Sort(s) => self.sort_clips(s),
+            Act::Edit(p) => self.draw_on(p),
             Act::StashPin(id) => {
                 if let Some(i) = self.st.stash.items.iter_mut().find(|i| i.id == id) {
                     i.pinned ^= true;
@@ -492,7 +486,7 @@ impl App {
             a.dirty |= topic::EDIT;
         };
         match f {
-            Field::Search | Field::Filter => {}
+            Field::Search | Field::Filter | Field::Clips => {}
             Field::Todo | Field::Agenda => {
                 let today = self.st.today();
                 let Some(e) = quickadd::parse(&text, today) else { return };

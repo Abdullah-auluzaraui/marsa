@@ -8,7 +8,8 @@ use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Town, Weather};
 use smooth_core::ics::Event;
 use smooth_core::release::{Release, Version};
-use smooth_core::store::{OwnEvent, ScreenTime, Stash, Todo};
+use smooth_core::stash::{Sort, Stash};
+use smooth_core::store::{OwnEvent, ScreenTime, Todo};
 use smooth_core::tasks::Task;
 use smooth_core::usage::Plan;
 use smooth_platform as os;
@@ -26,6 +27,10 @@ pub enum What {
     Home,
     Start,
     Code,
+    /// What was copied, to choose from.
+    Clips,
+    /// The screenshot that was just taken.
+    Shot,
     /// A new version, and what is new in it.
     Update,
     Switcher,
@@ -106,6 +111,8 @@ pub enum Field {
     Name,
     Font,
     Filter,
+    /// The search in what was copied.
+    Clips,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -159,10 +166,15 @@ pub enum Act {
     TimerPause,
     TimerStop,
     Tab(Tab),
+    /// Copy it and put it where the user was writing.
+    Paste(u64),
     StashCopy(u64),
     StashPin(u64),
     StashDelete(u64),
     StashClear,
+    Sort(Sort),
+    /// Draw on a picture.
+    Edit(String),
     TodoDone(usize),
     TodoDelete(usize),
     NoteOpen(u32),
@@ -293,6 +305,15 @@ pub struct Code {
     pub until: Instant,
 }
 
+/// A screenshot the pill has on offer.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shot {
+    pub id: u64,
+    pub until: Instant,
+    /// Its picture is still on the way there.
+    pub away: bool,
+}
+
 /// What the pill is showing while closed; the first that applies.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Pill {
@@ -300,6 +321,7 @@ pub enum Pill {
     Agents,
     Volume,
     Toast,
+    Shot,
     Code,
     Timer,
     Media,
@@ -352,6 +374,7 @@ pub struct State {
     /// The threads of T3 Code, once they are known.
     pub agents: Option<Vec<Agent>>,
     pub code: Option<Code>,
+    pub shot: Option<Shot>,
     pub volume_until: Option<Instant>,
     pub tray: Vec<os::tray::Icon>,
 
@@ -378,6 +401,10 @@ pub struct State {
     pub drafts: BTreeMap<Field, TextBox>,
     pub field: Option<Field>,
     pub results: Vec<Hit>,
+    /// What the list of copied things shows, and which part of them.
+    pub clips: Vec<u64>,
+    pub sort: Sort,
+    /// Which of them, in search, in that list and in the switcher.
     pub selected: usize,
     pub screen_day: i64,
     pub wifi_ask: Option<String>,
@@ -428,6 +455,7 @@ impl State {
             notes_denied: false,
             toast: None,
             code: None,
+            shot: None,
             volume_until: None,
             tray: vec![],
             weather: None,
@@ -451,6 +479,8 @@ impl State {
             drafts: Default::default(),
             field: None,
             results: vec![],
+            clips: vec![],
+            sort: Sort::All,
             selected: 0,
             screen_day: 0,
             wifi_ask: None,
@@ -476,6 +506,12 @@ impl State {
     }
     pub fn draft(&self, f: Field) -> &str {
         self.drafts.get(&f).map_or("", |t| t.text.as_str())
+    }
+    /// Which of the listed clips to begin with: the one copied last. Those kept for good stand above
+    /// it. In a search the best is always the first.
+    pub fn newest(&self) -> usize {
+        let kept = |id: &u64| self.stash.get(*id).is_some_and(|i| i.pinned);
+        self.clips.iter().position(|id| !kept(id)).filter(|_| self.draft(Field::Clips).trim().is_empty()).unwrap_or(0)
     }
     /// The picture for an app or file, or nothing yet; a missing one is asked for.
     pub fn icon(&self, key: &str) -> Option<Rc<Bitmap>> {
@@ -509,9 +545,14 @@ impl State {
     }
     pub fn pill(&self) -> Pill {
         let now = Instant::now();
+        let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now);
+        let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
         if self.volume_until.is_some_and(|t| t > now) {
             Pill::Volume
-        } else if self.toast.as_ref().is_some_and(|t| t.until > now) {
+        } else if shot.is_some() && shot > toast {
+            // Of these two whichever came last.
+            Pill::Shot
+        } else if toast.is_some() {
             Pill::Toast
         } else if self.code.as_ref().is_some_and(|c| c.until > now) {
             Pill::Code

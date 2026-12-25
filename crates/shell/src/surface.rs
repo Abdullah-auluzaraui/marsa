@@ -50,6 +50,7 @@ struct Body {
     scroller: ContainerVisual,
     strips: BTreeMap<i32, Layer>,
     hover: Frame,
+    ring: Option<Frame>,
     focus: Option<Frame>,
     caret: Option<Caret>,
     thumb: SpriteVisual,
@@ -77,7 +78,7 @@ impl Body {
         thumb.SetOpacity(0.0)?;
         clip.Children()?.InsertAtTop(&thumb)?;
         host.Children()?.InsertAtTop(&clip)?;
-        Ok(Body { clip, scroller, strips: BTreeMap::new(), hover, focus: None, caret: None, thumb, area, total, scroll: 0.0, out: Out::default() })
+        Ok(Body { clip, scroller, strips: BTreeMap::new(), hover, ring: None, focus: None, caret: None, thumb, area, total, scroll: 0.0, out: Out::default() })
     }
     fn paint(&mut self, cx: &Cx, w: &What, again: bool) -> Result<()> {
         let k = cx.scale;
@@ -120,6 +121,21 @@ impl Body {
                 kids.InsertAtBottom(&l.visual)?;
             }
         }
+        match self.out.ring {
+            Some((r, q)) => {
+                if self.ring.is_none() {
+                    let f = Frame::new(cx.gfx, (self.area.w * k, self.total * k), (2.0 * k).round(), cx.st.pal.accent)?;
+                    kids.InsertAtTop(&f.visual)?;
+                    self.ring = Some(f);
+                }
+                self.ring.as_ref().unwrap().go(px(r, k), q * k, cx.motion.follow(), Duration::ZERO)?;
+            }
+            None => {
+                if let Some(f) = self.ring.take() {
+                    kids.Remove(&f.visual)?;
+                }
+            }
+        }
         match (self.out.caret, &self.caret) {
             (Some(r), Some(c)) => c.place(px(r, k))?,
             (Some(r), None) => {
@@ -135,6 +151,21 @@ impl Body {
             }
         }
         Ok(())
+    }
+    /// Scroll no further than it takes to see all of `r`.
+    fn show(&mut self, cx: &Cx, w: &What, r: Rect) -> Result<()> {
+        let spring = cx.motion.follow().map(|s| Spring::new(s.omega, 1.0));
+        // Clear of the edges, where everything fades. At the top the heading above it comes along.
+        const EDGE: f32 = 24.0;
+        if r.y < 60.0 {
+            self.go(cx, w, 0.0, spring)
+        } else if r.y - EDGE < self.scroll {
+            self.go(cx, w, r.y - EDGE, spring)
+        } else if r.bottom() + EDGE > self.scroll + self.area.h {
+            self.go(cx, w, r.bottom() + EDGE - self.area.h, spring)
+        } else {
+            Ok(())
+        }
     }
     fn limit(&self) -> f32 {
         (self.total - self.area.h).max(0.0)
@@ -657,7 +688,6 @@ impl Page {
                 self.focus.as_ref().unwrap().go(px(r, k), q * k, None, Duration::ZERO)
             }
             Place::Body(_) => {
-                let spring = cx.motion.follow();
                 let Some(b) = &mut self.body else { return Ok(()) };
                 if b.focus.is_none() {
                     let f = make(b.area.w * k, b.total * k)?;
@@ -665,16 +695,18 @@ impl Page {
                     b.focus = Some(f);
                 }
                 b.focus.as_ref().unwrap().go(px(r, k), q * k, None, Duration::ZERO)?;
-                if r.y < b.scroll {
-                    b.go(cx, w, r.y - 8.0, spring)?;
-                } else if r.bottom() > b.scroll + b.area.h {
-                    b.go(cx, w, r.bottom() + 8.0 - b.area.h, spring)?;
-                }
-                Ok(())
+                b.show(cx, w, r)
             }
         }
     }
 
+    /// Bring what is selected in the scrolled part into view.
+    pub fn reveal(&mut self, cx: &Cx, w: &What) -> Result<()> {
+        match self.body.as_mut().and_then(|b| Some((b.out.ring?.0, b))) {
+            Some((r, b)) => b.show(cx, w, r),
+            None => Ok(()),
+        }
+    }
     /// Returns whether there was anything to scroll. The pointer may be anywhere on the page.
     pub fn scroll(&mut self, cx: &Cx, w: &What, by: f32) -> Result<bool> {
         let spring = cx.motion.follow().map(|s| Spring::new(s.omega, 1.0));

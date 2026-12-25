@@ -17,6 +17,10 @@ pub const SLOT: f32 = 42.0;
 const ICON: f32 = 26.0;
 /// The sprite of the mark, among those of the apps.
 const START: &str = "start:";
+/// The picture of a screenshot in the pill.
+const SHOT_H: f32 = 34.0;
+const SHOT_GAP: f32 = 6.0;
+pub const SHOT_ROUND: f32 = 10.0;
 pub const CODE_SIZE: (f32, f32) = (400.0, 196.0);
 
 /// Lays things out from left to right. Without a painter it only measures.
@@ -71,6 +75,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
         let s = ui.spot(a, &whole.0, a.h / 2.0, whole.1);
         s.alt = Act::Open(What::Menu(Menu::Bar));
         s.detail = detail(st, i);
+        s.take = st.shot.map(|s| s.id).filter(|_| i == Island::Pill && st.pill() == Pill::Shot);
         // Without words on it, it says them when pointed at.
         s.tip = (i == Island::Ai && st.cfg.ai.detail == Detail::Rings).then(|| s.detail.clone());
     }
@@ -115,6 +120,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
                 [a] => (format!("{}: {}", a.title, doing(a.phase)), Act::Agent(a.id.clone())),
                 _ => ("T3 Code".into(), st.t3().map_or(Act::Toggle(What::Home), |a| Act::App(a.id.clone()))),
             },
+            Pill::Shot => (tr("Screenshot").into(), Act::Open(What::Shot)),
             Pill::Code => (format!("{}: {}", tr("Copy"), st.code.as_ref()?.digits), Act::CopyCode),
             Pill::Media => (st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))?, Act::Toggle(What::Home)),
             _ => (tr("Home").to_string(), Act::Toggle(What::Home)),
@@ -494,6 +500,13 @@ pub fn music_color(st: &State) -> Color {
     st.cover.as_ref().and_then(|c| c.2).filter(|_| st.cfg.look.album_colour).unwrap_or(st.pal.accent)
 }
 
+/// Where the picture of a screenshot sits in the pill.
+pub fn shot_place(st: &State) -> Option<Rect> {
+    let p = st.stash.get(st.shot?.id)?.picture?;
+    let w = (SHOT_H * p.w as f32 / p.h.max(1) as f32).clamp(SHOT_H, 64.0).round();
+    Some(rect(SHOT_GAP, (PILL_H - SHOT_H) / 2.0, w, SHOT_H))
+}
+
 fn pill(f: &mut Flow, st: &State) {
     let c = f.c;
     match st.pill() {
@@ -612,6 +625,29 @@ fn pill(f: &mut Flow, st: &State) {
                 ui.icon_button(r.center(28.0, 28.0), g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
             });
             f.gap(12.0);
+        }
+        Pill::Shot => {
+            let Some((shot, item, place)) = st.shot.and_then(|s| Some((s, st.stash.get(s.id)?, shot_place(st)?))) else { return };
+            f.gap(SHOT_GAP);
+            f.add(place.w, |ui, r| {
+                let r = r.center(place.w, place.h);
+                match item.face().and_then(|p| st.icon(&format!("{}{p}", crate::icons::BIG))) {
+                    Some(b) if !shot.away => {
+                        ui.p.image(&b, r, SHOT_ROUND, 1.0);
+                        ui.p.stroke(r, SHOT_ROUND, 1.0, c.line);
+                    }
+                    // Its place, until it is there.
+                    _ => ui.p.fill(r, SHOT_ROUND, c.track),
+                }
+            });
+            f.gap(11.0);
+            let (title, sub) = (tr("Screenshot"), tr("Drag it anywhere"));
+            let w = f.sh.measure(title, 13.0, 600, None).0.max(f.sh.measure(sub, 11.5, 400, None).0).ceil() + 2.0;
+            f.add(w, |ui, r| {
+                ui.text(title, rect(r.x, 6.0, r.w, 18.0), 13.0, 600, c.text);
+                ui.text(sub, rect(r.x, 23.0, r.w, 16.0), 11.5, 400, c.dim);
+            });
+            f.gap(20.0);
         }
         Pill::Code => {
             let Some(k) = &st.code else { return };

@@ -5,7 +5,7 @@ use crate::ui::*;
 use smooth_compose::Align;
 use smooth_core::date::{clock, countdown, minutes};
 use smooth_core::i18n::{capital, long_date, month, tr, weekday_short};
-use smooth_core::store::StashKind;
+use smooth_core::stash::StashKind;
 use smooth_core::{rect, Rect};
 
 const W: f32 = 456.0;
@@ -229,7 +229,7 @@ fn row_height(t: Tab) -> f32 {
         Tab::Notes => 62.0,
     }
 }
-fn ago(st: &State, utc: i64) -> String {
+pub fn ago(st: &State, utc: i64) -> String {
     let s = (super::bar::utc(st) - utc).max(0);
     match s {
         0..=59 => tr("now").into(),
@@ -249,24 +249,13 @@ pub fn body(ui: &mut Ui) {
             for i in &st.stash.items {
                 let mut r = a.cut_top(h);
                 let hit = rect(r.x, r.y + 1.0, r.w, h - 2.0);
-                let (title, sub, icon) = match &i.kind {
-                    StashKind::Text(t) => {
-                        let one = t.split_whitespace().take(40).collect::<Vec<_>>().join(" ");
-                        let link = one.starts_with("http") && !one.contains(' ');
-                        (one, String::new(), IconRef::Glyph(if link { g::LINK } else { g::TEXT }))
-                    }
-                    StashKind::Files(f) => {
-                        let name = |p: &String| std::path::Path::new(p).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                        let first = f.first().map(name).unwrap_or_default();
-                        (if f.len() > 1 { format!("{first} +{}", f.len() - 1) } else { first }, String::new(), IconRef::File(f.first().cloned().unwrap_or_default()))
-                    }
-                    StashKind::Image(p) => (tr("Picture").into(), String::new(), IconRef::File(format!("preview:{p}"))),
-                    StashKind::Code { code, from } => (super::bar::spaced(code), format!("{} {from}", tr("Code from")), IconRef::Glyph(g::KEY)),
-                };
-                ui.spot(hit, &format!("{}: {title}", tr("Copy")), 12.0, Act::StashCopy(i.id)).alt = Act::Open(What::Menu(Menu::Stash(i.id)));
-                r.cut_left(8.0);
-                let pic = r.cut_left(30.0);
-                ui.picture(&icon, pic.center(26.0, 26.0));
+                let title = super::clips::title(i);
+                let sub = if matches!(i.kind, StashKind::Code { .. }) { super::clips::about(i) } else { String::new() };
+                let s = ui.spot(hit, &format!("{}: {title}", tr("Copy")), 12.0, Act::StashCopy(i.id));
+                s.alt = Act::Open(What::Menu(Menu::Stash(i.id)));
+                s.take = Some(i.id);
+                r.cut_left(6.0);
+                super::clips::tile(ui, i, r.cut_left(34.0).center(34.0, 34.0), 9.0);
                 r.cut_left(10.0);
                 ui.icon_button(r.cut_right(30.0).center(28.0, 28.0), g::CLOSE, tr("Delete"), Act::StashDelete(i.id));
                 if i.pinned {
@@ -281,7 +270,9 @@ pub fn body(ui: &mut Ui) {
                     ui.text(&sub, rect(r.x, r.y + 24.0, r.w, 16.0), 11.5, 400, c.dim);
                 }
             }
-            ui.button(a.center(170.0, 28.0), None, tr("Clear everything"), Kind::Quiet, Act::StashClear);
+            let [more, clear] = a.center(a.w.min(340.0), 28.0).columns(2, 8.0)[..] else { return };
+            ui.button(more, None, tr("Show everything"), Kind::Quiet, Act::Open(What::Clips));
+            ui.button(clear, None, tr("Clear everything"), Kind::Quiet, Act::StashClear);
         }
         Tab::Todo => {
             for (i, t) in st.todos.iter().enumerate() {

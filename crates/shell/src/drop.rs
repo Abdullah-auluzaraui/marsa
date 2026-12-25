@@ -3,6 +3,7 @@ use crate::win::{push, Ev};
 use smooth_platform::clipboard;
 use smooth_platform::util::hwnd;
 use std::cell::Cell;
+use std::sync::atomic::Ordering::Relaxed;
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::ScreenToClient;
@@ -59,7 +60,7 @@ impl Target {
 impl IDropTarget_Impl for Target_Impl {
     fn DragEnter(&self, d: Ref<IDataObject>, _: MODIFIERKEYS_FLAGS, pt: &POINTL, out: *mut DROPEFFECT) -> Result<()> {
         unsafe {
-            let ok = d.as_ref().is_some_and(|d| [CF_HDROP, CF_UNICODETEXT].iter().any(|f| d.QueryGetData(&format(*f)).is_ok()));
+            let ok = !crate::take::OURS.load(Relaxed) && d.as_ref().is_some_and(|d| [CF_HDROP, CF_UNICODETEXT].iter().any(|f| d.QueryGetData(&format(*f)).is_ok()));
             self.good.set(ok);
             *out = self.effect();
             if let (Some(h), Some(d)) = (&self.helper, d.as_ref()) {
@@ -89,12 +90,14 @@ impl IDropTarget_Impl for Target_Impl {
                 let _ = h.DragLeave();
             }
         }
-        push(Ev::Drag(self.win, None));
+        if self.good.get() {
+            push(Ev::Drag(self.win, None));
+        }
         Ok(())
     }
     fn Drop(&self, d: Ref<IDataObject>, _: MODIFIERKEYS_FLAGS, pt: &POINTL, out: *mut DROPEFFECT) -> Result<()> {
         unsafe { *out = self.effect() };
-        if let Some(d) = d.as_ref() {
+        if let Some(d) = d.as_ref().filter(|_| self.good.get()) {
             if let Some(h) = &self.helper {
                 unsafe {
                     let _ = h.Drop(d, &POINT { x: pt.x, y: pt.y }, self.effect());

@@ -31,6 +31,7 @@ pub enum Grab {
         x: f32,
         y: f32,
         drag: Option<String>,
+        take: Option<u64>,
     },
     /// The slider and its box, and whether it is one of the thick ones.
     Slide(Slide, Rect, bool),
@@ -45,6 +46,7 @@ pub enum Grab {
 /// Pointer travel that turns a click into a drag.
 const APP_DRAG: f32 = 5.0;
 const ISLAND_DRAG: f32 = 9.0;
+const TAKE_DRAG: f32 = 6.0;
 /// A click on a preview may be a hurried one.
 const WINDOW_DRAG: f32 = 14.0;
 /// How far one notch of the wheel scrolls.
@@ -99,7 +101,20 @@ impl App {
         self.at_the_edge(n);
         let (x, y) = self.screens[n].point(x, y);
         match &self.grab {
-            Grab::None => self.point(n, Some((x, y))),
+            Grab::None => {
+                self.point(n, Some((x, y)));
+                self.point_clip();
+            }
+            Grab::Press { slot, place, x: px, y: py, take: Some(id), button: Button::Left, .. } => {
+                if (x - px).hypot(y - py) > TAKE_DRAG {
+                    let (id, slot, place, scale) = (*id, *slot, *place, self.screens[n].scale);
+                    self.grab = Grab::None;
+                    self.squeeze(n, slot, false);
+                    self.feel(n, slot, place, None);
+                    self.point(n, None);
+                    self.take_out(id, scale);
+                }
+            }
             Grab::Press { slot, place, x: px, y: py, drag, button, .. } => {
                 let far = (x - px).hypot(y - py);
                 if *button != Button::Left {
@@ -267,6 +282,9 @@ impl App {
             if windows.is_none() && spot.as_ref().is_some_and(|s| s.1.is_some()) {
                 self.after(Tick::Tip, rest);
             }
+        } else if self.shown.panel.is_none() && matches!(spot, Some((Act::Open(What::Shot), _))) {
+            // Long enough for a pointer that only passes by.
+            self.after(Tick::Tip, 140);
         } else if windows.is_some() && self.shown.panel.is_none() || windows.is_none() && spot.is_some_and(|s| s.1.is_some()) {
             self.after(Tick::Tip, rest);
         }
@@ -293,6 +311,9 @@ impl App {
                 }
                 return;
             }
+        }
+        if matches!(s.act, Act::Open(What::Shot)) && self.shown.panel.is_none() {
+            return self.open_soft(What::Shot, mon, r);
         }
         if let Some(t) = s.tip.filter(|t| !t.is_empty()) {
             if self.soft {
@@ -352,7 +373,7 @@ impl App {
                     self.squeeze(n, slot, true);
                 }
                 self.feel(n, slot, place, Some((x, y)));
-                Grab::Press { win: h, slot, place, label: spot.label.clone(), button, x, y, drag: spot.drag.clone() }
+                Grab::Press { win: h, slot, place, label: spot.label.clone(), button, x, y, drag: spot.drag.clone(), take: spot.take }
             }
         };
     }
@@ -575,6 +596,7 @@ impl App {
         });
         self.hover = None;
         self.point(n, Some((x, y)));
+        self.point_clip();
     }
     /// Louder or quieter, and show how much.
     pub fn volume(&mut self, steps: i32) {
@@ -594,7 +616,11 @@ impl App {
 
     /// The field that has the caret when nothing else does.
     fn home_field(&self) -> Option<Field> {
-        (self.panel() == Some(&What::Start)).then_some(Field::Search)
+        match self.panel()? {
+            What::Start => Some(Field::Search),
+            What::Clips => Some(Field::Clips),
+            _ => None,
+        }
     }
     pub fn set_field(&mut self, f: Option<Field>) {
         if self.st.field == f {
@@ -674,6 +700,7 @@ impl App {
             }
             Field::Town => self.later(Tick::Towns, 350),
             Field::Filter => self.filter_switcher(),
+            Field::Clips => self.first_clip(),
             _ => {}
         }
     }
@@ -692,7 +719,7 @@ impl App {
             VK_ESCAPE if menu => return self.close_menu(),
             VK_ESCAPE => {
                 match self.st.field {
-                    Some(f) if !self.st.draft(f).is_empty() && matches!(f, Field::Search | Field::Filter) => {
+                    Some(f) if !self.st.draft(f).is_empty() && matches!(f, Field::Search | Field::Filter | Field::Clips) => {
                         self.st.drafts.insert(f, TextBox::default());
                         self.dirty |= topic::EDIT;
                         self.edited(f);
@@ -706,6 +733,7 @@ impl App {
                 }
                 return;
             }
+            _ if self.clips_key(k, ctrl) => return,
             VK_TAB => return self.step(if shift { -1 } else { 1 }),
             VK_UP | VK_DOWN if menu => return self.step(if k == VK_UP { -1 } else { 1 }),
             VK_UP | VK_DOWN if searching && self.focus.is_none() => {
@@ -758,7 +786,7 @@ impl App {
         At { monitor, slot: Slot::Pop, from: r, x: r.cx(), y: r.y }
     }
     /// The surface that has the keyboard.
-    fn front(&self) -> Option<(usize, Slot)> {
+    pub fn front(&self) -> Option<(usize, Slot)> {
         let p = self.shown.menu.as_ref().or(self.shown.panel.as_ref())?;
         let n = self.screens.iter().position(|s| s.m.id == p.monitor)?;
         let slot = [Slot::Menu, Slot::Sheet, Slot::Pop].into_iter().find(|s| self.screens[n].surface(*s).is_some());
@@ -904,6 +932,7 @@ impl App {
                 }
             }
             Key::Search => toggle(self, What::Start),
+            Key::Clips => toggle(self, What::Clips),
             Key::Quick | Key::Tray => toggle(self, What::Quick(Quick::Main)),
             Key::App(n, new) => {
                 if let Some(id) = self.st.tasks.get(n).map(|t| t.id.clone()) {
@@ -1056,7 +1085,7 @@ impl App {
         }
     }
     pub fn dropped(&mut self, _h: isize, files: Vec<String>, text: Option<String>) {
-        use smooth_core::store::StashKind;
+        use smooth_core::stash::StashKind;
         if !files.is_empty() {
             self.keep(StashKind::Files(files));
         } else if let Some(t) = text.filter(|t| !t.trim().is_empty()) {

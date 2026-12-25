@@ -131,6 +131,8 @@ pub struct General {
     pub win_key: bool,
     pub alt_tab: bool,
     pub media_keys: bool,
+    /// Win+V opens our list of copied things.
+    pub clips_key: bool,
     pub clock: Clock,
     pub week_starts_monday: bool,
     pub welcomed: bool,
@@ -209,6 +211,8 @@ pub struct Alerts {
     pub codes: bool,
     pub seconds: u32,
     pub agents: Agents,
+    /// Screenshots wait in the pill for a moment, to be dragged somewhere.
+    pub shots: bool,
     pub muted: Vec<String>,
 }
 
@@ -253,6 +257,7 @@ impl Default for General {
             win_key: true,
             alt_tab: true,
             media_keys: true,
+            clips_key: true,
             clock: Clock::Auto,
             week_starts_monday: true,
             welcomed: false,
@@ -310,7 +315,7 @@ impl Default for SearchCfg {
 }
 impl Default for Alerts {
     fn default() -> Self {
-        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, muted: vec![] }
+        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, muted: vec![] }
     }
 }
 impl Default for Games {

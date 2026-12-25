@@ -6,7 +6,7 @@ use smooth_compose::painter::Shared;
 use smooth_core::i18n::tr;
 use smooth_core::rect;
 use smooth_core::removal::{self, Remove};
-use smooth_core::store::StashKind;
+use smooth_core::stash::StashKind;
 
 struct Item {
     glyph: char,
@@ -111,7 +111,12 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
         Menu::Tray(pid) => vec![bad(g::STOP, tr("End task"), Act::EndProcess(*pid))],
         Menu::Stash(id) => {
             let Some(x) = st.stash.items.iter().find(|i| i.id == *id) else { return vec![] };
-            let mut v = vec![i(g::COPY, tr("Copy"), Act::StashCopy(*id)), i(if x.pinned { g::UNPIN } else { g::PIN }, if x.pinned { tr("Unpin") } else { tr("Keep") }, Act::StashPin(*id))];
+            let mut v = vec![
+                i(g::PASTE, tr("Paste"), Act::Paste(*id)),
+                i(g::COPY, tr("Copy"), Act::StashCopy(*id)),
+                i(if x.pinned { g::UNPIN } else { g::PIN }, if x.pinned { tr("Unpin") } else { tr("Keep") }, Act::StashPin(*id)),
+                None,
+            ];
             match &x.kind {
                 StashKind::Files(f) => {
                     if let Some(f) = f.first() {
@@ -119,11 +124,15 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
                         v.push(i(g::FOLDER, tr("Show in folder"), Act::Reveal(f.clone())));
                     }
                 }
-                StashKind::Text(t) if t.trim().starts_with("https://") || t.trim().starts_with("http://") => v.push(i(g::GLOBE, tr("Open link"), Act::Url(t.trim().into()))),
-                StashKind::Image(p) => v.push(i(g::WINDOW, tr("Open"), Act::Url(p.clone()))),
+                StashKind::Text(_) if x.link().is_some() => v.extend(x.link().map(|l| i(g::GLOBE, tr("Open link"), Act::Url(l.into())))),
+                StashKind::Image(p) => {
+                    v.extend([i(g::WINDOW, tr("Open"), Act::Url(p.clone())), i(g::EDIT, tr("Draw on it"), Act::Edit(p.clone())), i(g::FOLDER, tr("Show in folder"), Act::Reveal(p.clone()))])
+                }
                 _ => {}
             }
-            v.push(None);
+            if v.last().is_some_and(|l| l.is_some()) {
+                v.push(None);
+            }
             v.push(bad(g::DELETE, tr("Delete"), Act::StashDelete(*id)));
             v
         }

@@ -46,7 +46,7 @@ pub struct Cargo {
 /// Which island a panel grows out of, if it does.
 pub fn grows_from(w: &What) -> Option<Island> {
     match w {
-        What::Home | What::Start | What::Code | What::Update => Some(Island::Pill),
+        What::Home | What::Start | What::Code | What::Clips | What::Shot | What::Update => Some(Island::Pill),
         What::Quick(_) => Some(Island::Status),
         _ => None,
     }
@@ -145,6 +145,8 @@ pub struct Overlay {
     cargo: Option<Surface>,
     target: Option<[Frame; 2]>,
     leaving: Vec<(Surface, Option<Carrier>)>,
+    /// Pictures on their way to the pill, and when they are there.
+    flights: Vec<(ContainerVisual, Instant)>,
     region: Vec<(i32, i32, i32, i32, i32)>,
     pub side: Side,
     /// The pill is out without the others, so it takes the middle of the screen.
@@ -203,6 +205,7 @@ impl Overlay {
             cargo: None,
             target: None,
             leaving: vec![],
+            flights: vec![],
             region: vec![],
             side: Side::Here,
             alone: false,
@@ -671,6 +674,29 @@ impl Overlay {
         let dy = if st.cfg.bar.edge == Edge::Bottom { -3.0 } else { 3.0 } * self.scale;
         let _ = s.glass.lift(if up && !motion.reduced { dy.round() } else { 0.0 }, motion.follow());
     }
+    /// The picture of a screenshot flies from the pointer into the pill. Says when it is there; `None`
+    /// if it cannot go.
+    pub fn fly(&mut self, st: &State, motion: Motion, b: &Bitmap, at: (i32, i32)) -> Option<Duration> {
+        let time = motion.flight();
+        let k = self.scale;
+        let pill = self.surface(Slot::Bar(Island::Pill)).filter(|s| !time.is_zero() && self.side.shows(Island::Pill) && matches!(s.what, What::Island(_)))?.rect;
+        let to = px(views::bar::shot_place(st)?.offset(pill.x, pill.y), k);
+        // As large as the pointer can hold, and all of it on the screen.
+        let w = (230.0 * k).min(self.m.w as f32 / 3.0);
+        let h = w * to.h / to.w;
+        let on = |at: i32, size: f32, all: i32| (at as f32 - size / 2.0).clamp(12.0 * k, (all as f32 - size - 12.0 * k).max(12.0 * k));
+        let from = rect(on(at.0 - self.m.x, w, self.m.w), on(at.1 - self.m.y, h, self.m.h), w, h);
+        let v = smooth_compose::play::fly(&self.gfx, b, k, from, to, views::bar::SHOT_ROUND * k, time).ok()?;
+        self.panels.Children().and_then(|c| c.InsertAtTop(&v)).ok()?;
+        self.flights.push((v, Instant::now() + time));
+        Some(time)
+    }
+    /// Something has landed in an island: it gives way for a moment.
+    pub fn land(&self, i: Island, motion: Motion) {
+        if let Some(s) = self.surface(Slot::Bar(i)).filter(|_| !motion.reduced && self.side.shows(i)) {
+            let _ = s.glass.press(true, None).and_then(|_| s.glass.press(false, motion.bounce()));
+        }
+    }
     /// For games: not even the thread at the edge stays.
     pub fn vanish(&self, gone: bool) {
         win::visible(self.input, !gone);
@@ -706,6 +732,14 @@ impl Overlay {
             self.thumbs.show(&list, 9.0 * self.scale);
         }
         soon(self.thumbs_at);
+        let panels = &self.panels;
+        self.flights.retain(|(v, t)| {
+            if now >= *t {
+                let _ = panels.Children().and_then(|c| c.Remove(v));
+            }
+            now < *t
+        });
+        soon(self.flights.iter().map(|f| f.1).min());
         if self.hide_at.is_some_and(|t| now >= t) {
             self.hide_at = None;
             win::visible(self.show, false);

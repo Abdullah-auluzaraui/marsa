@@ -210,6 +210,14 @@ impl Motion {
     pub fn bloom(&self) -> Duration {
         self.time(420.0)
     }
+    /// A picture on its way across the screen; not at all for those who like it calm.
+    pub fn flight(&self) -> Duration {
+        if self.style == Style::Calm {
+            Duration::ZERO
+        } else {
+            self.time(560.0)
+        }
+    }
     /// Hover and press feedback drawn by the app itself.
     pub fn feedback(&self) -> Option<Spring> {
         self.spring(32.0, 1.0)

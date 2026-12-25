@@ -254,6 +254,17 @@ pub fn preview(path: &str, px: i32) -> Option<Pixels> {
         p
     }
 }
+/// Open a picture where it can be drawn on: in the Snipping Tool, or in whatever edits pictures here.
+pub fn draw_on(path: &str) -> bool {
+    unsafe {
+        let snip = || -> Result<u32> {
+            let m: IApplicationActivationManager = CoCreateInstance(&ApplicationActivationManager, None, CLSCTX_ALL)?;
+            let one: IShellItemArray = SHCreateShellItemArrayFromShellItem(&item(path)?)?;
+            m.ActivateForFile(w!("Microsoft.ScreenSketch_8wekyb3d8bbwe!App"), &one, w!("open"))
+        };
+        snip().is_ok() || crate::util::edit(path)
+    }
+}
 /// The picture a program registered for its notifications, when it is no app Windows knows.
 pub fn sender_icon(id: &str) -> Option<Pixels> {
     let key = format!(r"Software\Classes\AppUserModelId\{id}");

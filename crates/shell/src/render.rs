@@ -14,7 +14,8 @@ use smooth_core::i18n::tr;
 use smooth_core::ics::Event;
 use smooth_core::release::{Note, Release, Version};
 use smooth_core::removal::{Entry, Remove};
-use smooth_core::store::{OwnEvent, StashKind, Todo};
+use smooth_core::stash::{Picture, Sort, StashKind};
+use smooth_core::store::{OwnEvent, Todo};
 use smooth_core::tasks::Task;
 use smooth_core::usage::{Plan, Window};
 use smooth_core::{rect, Rect};
@@ -109,6 +110,29 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             }
             What::Update
         }
+        "clips" | "clips-pictures" | "clips-search" | "clips-empty" | "shot" | "pill-shot" => {
+            copy(st);
+            if name.ends_with("pictures") {
+                st.sort = Sort::Pictures;
+            }
+            if name.ends_with("search") {
+                st.drafts.insert(Field::Clips, TextBox::new("the"));
+            }
+            if name.ends_with("empty") {
+                st.stash = Default::default();
+            }
+            st.field = Some(Field::Clips);
+            st.clips = st.stash.find(st.draft(Field::Clips), st.sort);
+            st.selected = st.newest();
+            match name {
+                "shot" => What::Shot,
+                "pill-shot" => {
+                    (st.track, st.code) = (None, None);
+                    What::Island(Island::Pill)
+                }
+                _ => What::Clips,
+            }
+        }
         "about" => {
             st.update = new_version(true);
             What::Settings(Page::About)
@@ -162,6 +186,46 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             _ => return None,
         },
     }])
+}
+
+/// Somebody has been copying for a while; the pictures are the ones Windows comes with.
+fn copy(st: &mut State) {
+    let utc = os::util::now();
+    let mut put = |k, ago, p| {
+        st.stash.push(k, utc - ago, p);
+    };
+    let mut at = 86400 * 3;
+    for (i, name) in [
+        "Screen\\img105",
+        "Wallpaper\\ThemeB\\img25",
+        "Wallpaper\\ThemeC\\img30",
+        "Screen\\img104",
+        "Wallpaper\\ThemeD\\img33",
+        "Wallpaper\\ThemeA\\img21",
+        "Wallpaper\\Windows\\img19",
+        "Screen\\img101",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let path = format!("C:\\Windows\\Web\\{name}.jpg");
+        if let Ok(Pixels { w, h, .. }) = os::image::load(&path, 4096) {
+            let bytes = std::fs::metadata(&path).map_or(0, |m| m.len());
+            put(StashKind::Image(path), at, Some(Picture { w, h, bytes, shot: i % 2 == 1 }));
+            at /= 3;
+        }
+    }
+    put(StashKind::Text("#2f7cf6".into()), 400, None);
+    put(
+        StashKind::Text("The harbour office opens at eight. Bring the blue folder and both sets of keys, and ask for the tide table at the desk.\n\nThe boat leaves from the second pier.".into()),
+        200,
+        None,
+    );
+    put(StashKind::Files(vec![r"C:\Windows\notepad.exe".into(), r"C:\Windows\win.ini".into()]), 120, None);
+    put(StashKind::Text("https://www.rust-lang.org/learn".into()), 50, None);
+    if let Some(i) = st.stash.items.iter().find(|i| i.shot()) {
+        st.shot = Some(Shot { id: i.id, until: Instant::now() + Duration::from_secs(60), away: false });
+    }
 }
 
 /// The parts of views, each in a file of its own and without the glass, for putting them together elsewhere.
@@ -318,6 +382,9 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
                 let mut ui = Ui::new(p, st, ctx);
                 views::body(&mut ui, w);
                 let o = ui.out;
+                if let Some((r, q)) = o.ring {
+                    p.stroke(r, q, 2.0, st.pal.accent);
+                }
                 if let Some(c) = o.caret {
                     p.fill(c, 0.8, st.pal.accent);
                 }
@@ -511,7 +578,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         (40, StashKind::Text("Meet at the north entrance, 13:00".into())),
         (5, StashKind::Code { code: "482913".into(), from: "Messages".into() }),
     ] {
-        st.stash.push(k, utc - t);
+        st.stash.push(k, utc - t, None);
     }
     st.stash.items[1].pinned = true;
     st.todos = [("Send the invoice", false), ("Water the plants", false), ("Book train tickets", true)].iter().map(|t| Todo { text: t.0.into(), done: t.1, day }).collect();
