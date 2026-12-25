@@ -177,6 +177,12 @@ pub struct App {
     before: isize,
     active: bool,
     passing: Option<Passing>,
+    /// The tab the last song came from: the app, the title and the tab.
+    pub heard: Option<(String, String, os::tabs::Tab)>,
+    /// The song whose tab was looked for last.
+    listened: (String, String),
+    /// Where the way to the music was asked for.
+    pub asked: Option<crate::acts::At>,
     // The world outside.
     /// Screens covered by something that is full screen, and those where a window reaches the bar.
     pub covered: Vec<isize>,
@@ -278,6 +284,9 @@ impl App {
             soft: false,
             before: 0,
             passing: None,
+            heard: None,
+            listened: Default::default(),
+            asked: None,
             active: false,
             covered: vec![],
             reached: vec![],
@@ -864,7 +873,10 @@ impl App {
                 }
                 st.track = t;
                 self.dirty |= topic::MEDIA;
+                self.hear();
             }
+            Msg::Heard(app, title, tab) => self.heard = Some((app, title, tab)),
+            Msg::Source(r) => self.found(r),
             Msg::Levels(v) => {
                 st.levels = v;
                 for s in self.screens.iter().filter(|s| s.has_wave()) {
@@ -1230,6 +1242,17 @@ impl App {
         self.set(|c| (c.bar.pins, c.bar.start_pins) = (bar, start));
     }
 
+    /// A song has begun: see which tab it comes from, once.
+    fn hear(&mut self) {
+        let Some(t) = self.st.track.as_ref().filter(|t| t.playing && (&t.app, &t.title) != (&self.listened.0, &self.listened.1)) else { return };
+        let song = (t.app.clone(), t.title.clone());
+        let Some(id) = self.st.source() else { return };
+        let windows: Vec<isize> = self.st.wins.iter().filter(|w| self.st.owner.get(&w.hwnd) == Some(&id)).map(|w| w.hwnd).collect();
+        if !windows.is_empty() {
+            self.listened = song.clone();
+            jobs::hear(&self.link, song.0, song.1, windows);
+        }
+    }
     /// Read the list of windows and match them with apps.
     pub fn windows(&mut self) {
         let list = self.lister.list();
@@ -1463,6 +1486,7 @@ impl App {
         self.shown.panel = Some(Panel { what: what.clone(), monitor, from: from.unwrap_or(rect(0.0, 0.0, 0.0, 0.0)), over: false });
         self.passing = None;
         self.shown.tip = None;
+        self.st.aim = "";
         self.st.monitor = monitor;
         self.focus = None;
         self.set_field(None);

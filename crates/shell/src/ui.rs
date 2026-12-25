@@ -164,6 +164,8 @@ pub struct Out {
     pub spots: Vec<Spot>,
     /// Where the scrolled part goes and how tall it is.
     pub body: Option<(Rect, f32)>,
+    /// A part below the rest, and what it shows: when that changes, only this part cross-fades.
+    pub under: Option<(Rect, String)>,
     pub caret: Option<Rect>,
     /// The selection frame; it glides between places.
     pub ring: Option<(Rect, f32)>,
@@ -214,6 +216,7 @@ impl<'a, 'p> Ui<'a, 'p> {
         o.thumbs.iter_mut().for_each(|t| t.1 = p.flip(t.1));
         o.edits.iter_mut().for_each(|e| e.1 = p.flip(e.1));
         o.body = o.body.map(|(r, h)| (p.flip(r), h));
+        o.under = o.under.map(|(r, k)| (p.flip(r), k));
         o.ring = o.ring.map(|(r, q)| (p.flip(r), q));
         o.wave = o.wave.map(|(r, c)| (p.flip(r), c));
         o.marquee = o.marquee.map(|(r, t, s)| (p.flip(r), t, s));

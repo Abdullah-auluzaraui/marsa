@@ -64,11 +64,18 @@ pub enum Menu {
     /// Asks first: many uninstallers do not.
     Uninstall(String),
     File(String),
-    Bar,
+    /// Of the bar: the island that was clicked, if it can be taken off, and where the settings of that place are.
+    Bar(Option<Island>, Option<Goal>),
+    /// Of an empty part of a panel.
+    Panel(Goal),
+    /// Of the Start button.
+    Start,
     Power,
     Stash(u64),
     /// A program that may have nothing but its icon in the notification area.
     Tray(u32),
+    /// Which tab the music comes from.
+    Tabs,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,6 +94,21 @@ pub enum Page {
 }
 impl Page {
     pub const ALL: [Page; 11] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
+}
+
+/// Where in the settings something is decided.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Goal {
+    pub page: Page,
+    /// The title of the row to point out; empty for the page as a whole.
+    pub row: &'static str,
+    /// What it is about.
+    pub name: &'static str,
+}
+impl Goal {
+    pub fn label(&self) -> String {
+        smooth_core::i18n::tr("{} settings").replace("{}", self.name)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -142,6 +164,7 @@ pub type Change = Rc<dyn Fn(&mut Config)>;
 pub enum Act {
     None,
     Open(What),
+    Settings(Goal),
     Toggle(What),
     Close,
     App(String),
@@ -162,6 +185,10 @@ pub enum Act {
     Window(isize),
     CloseWindow(isize),
     Media(os::media::Cmd),
+    /// Go to where the music comes from.
+    Source,
+    /// It is this tab of those in `State::tabs`.
+    SourceTab(usize),
     Timer(i64),
     Focus,
     TimerPause,
@@ -373,6 +400,10 @@ pub struct State {
     pub wanted: RefCell<HashSet<String>>,
 
     pub track: Option<os::media::Track>,
+    /// The row of the settings that somebody was sent to.
+    pub aim: &'static str,
+    /// The tabs it may come from, while that is being asked.
+    pub tabs: Vec<os::tabs::Tab>,
     pub cover: Option<(Arc<Pixels>, Rc<Bitmap>, Option<Color>)>,
     pub levels: [f32; os::audio::BANDS],
     pub sound: os::audio::Sound,
@@ -464,6 +495,8 @@ impl State {
             icons: Default::default(),
             wanted: Default::default(),
             track: None,
+            aim: "",
+            tabs: vec![],
             cover: None,
             levels: Default::default(),
             sound: Default::default(),
@@ -558,6 +591,17 @@ impl State {
         let under = |a: &str| id.strip_prefix(a).is_some_and(|r| r.starts_with('.'));
         let app = self.apps.iter().find(|a| a.id == *id).or_else(|| self.apps.iter().filter(|a| under(&a.id)).max_by_key(|a| a.id.len()));
         app.or_else(|| self.apps.iter().find(|a| !name.is_empty() && a.name == *name)).map_or(id, |a| &a.id).clone()
+    }
+    /// The app that plays the music.
+    pub fn source(&self) -> Option<String> {
+        self.player(&self.track.as_ref()?.app)
+    }
+    /// The app behind a player. What it calls itself may be an id, the one of its window, or just the program.
+    pub fn player(&self, id: &str) -> Option<String> {
+        let program = |p: &str| !p.is_empty() && os::util::file_stem(p).eq_ignore_ascii_case(id.strip_suffix(".exe").unwrap_or(id));
+        let window = self.wins.iter().find(|w| w.aumid == id).or_else(|| self.wins.iter().find(|w| program(&w.exe)));
+        let app = || self.apps.iter().find(|a| a.id == id).or_else(|| self.apps.iter().find(|a| program(&a.target)));
+        window.and_then(|w| self.owner.get(&w.hwnd).cloned()).or_else(|| Some(app()?.id.clone()))
     }
     pub fn app_name(&self, id: &str) -> String {
         if let Some(a) = self.app(id) {

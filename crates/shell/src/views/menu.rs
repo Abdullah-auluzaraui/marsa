@@ -1,4 +1,5 @@
 //! Right-click menus.
+use super::settings;
 use crate::search;
 use crate::state::*;
 use crate::ui::*;
@@ -84,13 +85,20 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
         Menu::File(path) => {
             vec![i(g::WINDOW, tr("Open"), Act::Url(path.clone())), i(g::FOLDER, tr("Show in folder"), Act::Reveal(path.clone())), i(g::COPY, tr("Copy the path"), Act::Copy(path.clone()))]
         }
-        Menu::Bar => {
+        Menu::Bar(island, goal) => {
             let mut v = vec![];
             if st.update.newer().is_some() {
                 v = vec![i(g::DOWNLOAD, tr("Update Marsa"), Act::Open(What::Update)), None];
             }
+            v.extend(goal.map(|to| i(g::SETTINGS, &to.label(), Act::Settings(to))));
+            if let Some(x) = *island {
+                v.push(i(g::HIDE, tr("Hide from the bar"), Act::Set(std::rc::Rc::new(move |c| c.bar.order.retain(|o| *o != x)))));
+            }
+            if goal.is_some() {
+                v.push(None);
+            }
             v.extend([
-                i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))),
+                i(g::SETTINGS, tr("All settings"), Act::Open(What::Settings(Page::General))),
                 i(g::APPS, tr("What is on the bar"), Act::Open(What::Settings(Page::Bar))),
                 None,
                 i(g::SPEED, tr("Task Manager"), Act::Url("taskmgr.exe".into())),
@@ -98,6 +106,13 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
                 None,
                 i(g::CLOSE, tr("Quit"), Act::Quit),
             ]);
+            v
+        }
+        Menu::Panel(to) => vec![i(g::SETTINGS, &to.label(), Act::Settings(*to)), i(g::SETTINGS, tr("All settings"), Act::Open(What::Settings(Page::General)))],
+        Menu::Start => {
+            let mut v = items(st, &Menu::Power);
+            v.push(None);
+            v.extend(settings::goal(st, &What::Start).map(|to| i(g::SETTINGS, &to.label(), Act::Settings(to))));
             v
         }
         Menu::Power => vec![
@@ -108,6 +123,11 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
             i(g::RESTART, tr("Restart"), Act::Session(Session::Restart)),
             i(g::POWER, tr("Shut down"), Act::Session(Session::ShutDown)),
         ],
+        Menu::Tabs => {
+            let mut v = vec![i(QUESTION, tr("Where is it playing?"), Act::None)];
+            v.extend(st.tabs.iter().enumerate().map(|(n, t)| i(g::GLOBE, &t.name, Act::SourceTab(n))));
+            v
+        }
         Menu::Tray(pid) => vec![bad(g::STOP, tr("End task"), Act::EndProcess(*pid))],
         Menu::Stash(id) => {
             let Some(x) = st.stash.items.iter().find(|i| i.id == *id) else { return vec![] };

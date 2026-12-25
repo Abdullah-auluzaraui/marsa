@@ -25,7 +25,7 @@ fn page(p: Page) -> (char, &'static str) {
         Page::Alerts => (g::BELL, tr("Notifications")),
         Page::Keys => (g::KEYBOARD, tr("Shortcuts")),
         Page::Ai => (g::BOLT, tr("AI limits")),
-        Page::Feeds => (g::GLOBE, tr("Weather and accounts")),
+        Page::Feeds => (g::CLOCK, tr("Clock and weather")),
         Page::Privacy => (g::SHIELD, tr("Privacy")),
         Page::About => (g::INFO, tr("About")),
     }
@@ -101,6 +101,9 @@ impl List<'_, '_, '_> {
         }
         let c = self.ui.c;
         self.ui.p.fill(r, 14.0, c.card);
+        if title == self.ui.st.aim {
+            self.ui.out.ring = Some((r, 14.0));
+        }
         let q = r.inset(16.0, 0.0);
         let w = q.w - ctl - 14.0;
         if sub.is_empty() {
@@ -180,6 +183,42 @@ pub fn island_name(i: Island) -> &'static str {
     }
 }
 
+/// Where the settings of what somebody is looking at are. `None`: there is nothing to decide about it.
+pub fn goal(st: &State, w: &What) -> Option<Goal> {
+    let (page, row, name) = match w {
+        What::Island(Island::Pill) => match st.pill() {
+            Pill::Toast => (Page::Alerts, "", tr("Notifications")),
+            Pill::Agents => (Page::Alerts, tr("Agents"), "T3 Code"),
+            Pill::Shot => return goal(st, &What::Shot),
+            Pill::Code => return goal(st, &What::Code),
+            Pill::Next(_) => return goal(st, &What::Calendar),
+            _ => return goal(st, &What::Home),
+        },
+        What::Home => (Page::Home, "", tr("Home panel")),
+        What::Shot => (Page::Alerts, tr("Screenshots"), tr("Screenshots")),
+        What::Code => (Page::Alerts, tr("Offer login codes"), tr("Login code")),
+        What::Calendar => (Page::Feeds, "", tr("Clock and calendar")),
+        What::Weather => (Page::Feeds, tr("Town"), tr("Weather")),
+        What::Start => (Page::Search, "", tr("Start and search")),
+        What::Clips => (Page::Privacy, tr("Remember what I copy"), tr("Clipboard")),
+        What::Island(Island::Status) | What::Widget(Island::Status | Island::Pill) => return None,
+        What::Island(Island::Apps) | What::Widget(Island::Apps) => (Page::Bar, tr("Magnify icons"), tr("Apps")),
+        What::Island(Island::Ai) | What::Widget(Island::Ai) => (Page::Ai, "", tr("AI limits")),
+        What::Island(i) | What::Widget(i) => (Page::Bar, island_name(*i), island_name(*i)),
+        _ => return None,
+    };
+    Some(Goal { page, row, name })
+}
+/// The menu of a place on the bar. `w`: the island, or what that part of it opens.
+pub fn bar_menu(st: &State, w: &What) -> Menu {
+    match w {
+        // Between the gauges that share an island none of them is meant.
+        What::Island(i) if st.cfg.bar.together().contains(i) => Menu::Bar(None, None),
+        What::Island(i) | What::Widget(i) => Menu::Bar(Some(*i).filter(|i| !i.fixed()), goal(st, w)),
+        _ => Menu::Bar(None, goal(st, w)),
+    }
+}
+
 fn rows(l: &mut List, p: Page) {
     let st = l.ui.st;
     let cfg = &st.cfg;
@@ -189,8 +228,6 @@ fn rows(l: &mut List, p: Page) {
             l.pick(tr("Language"), "", picks!(cfg.general.language, general.language; tr("Automatic") => Lang::Auto, "English" => Lang::En, "العربية" => Lang::Ar));
             l.field(tr("What to call you"), "", Field::Name, st.user.split(' ').next().unwrap_or(""));
             l.pick(tr("Size"), "", picks!(cfg.general.size, general.size; tr("Small") => Size::Small, tr("Normal") => Size::Normal, tr("Large") => Size::Large, tr("Larger") => Size::Larger));
-            l.pick(tr("Clock"), "", picks!(cfg.general.clock, general.clock; tr("Automatic") => Clock::Auto, &format!("24 {}", tr("h")) => Clock::H24, &format!("12 {}", tr("h")) => Clock::H12));
-            l.toggle(tr("Week starts on Monday"), "", cfg.general.week_starts_monday, |c| c.general.week_starts_monday ^= true);
             l.section("Windows");
             l.switch(tr("Start with Windows"), "", st.autostart, Act::Autostart(!st.autostart));
             l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
@@ -243,6 +280,9 @@ fn rows(l: &mut List, p: Page) {
             for i in Island::ALL.iter().copied().filter(|i| !i.fixed()) {
                 let on = cfg.bar.order.contains(&i);
                 l.switch(island_name(i), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != i) } else { c.bar.order.push(i) })));
+                if on && i == Island::Github {
+                    l.field(tr("User name"), tr("Shows public contributions of this user"), Field::Github, "GitHub");
+                }
             }
             l.section(tr("Apps"));
             l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);
@@ -393,18 +433,9 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Tell me about my limits"), tr("When one is nearly used up, and when it is back"), cfg.ai.warn, |c| c.ai.warn ^= true);
         }
         Page::Feeds => {
-            l.section(tr("Weather"));
-            match &cfg.weather.town {
-                Some(t) => l.button(&t.name, &t.region, tr("Remove"), Act::Set(Rc::new(|c| c.weather.town = None))),
-                None => {
-                    l.field(tr("Town"), tr("Weather comes from Open-Meteo once you choose one"), Field::Town, tr("Search for a town"));
-                    for t in st.towns.iter().take(6) {
-                        l.button(&t.name, &t.region, tr("Choose"), Act::Town(t.clone()));
-                    }
-                }
-            }
-            l.pick(tr("Units"), "", picks!(cfg.weather.units, weather.units; "°C" => Units::Celsius, "°F" => Units::Fahrenheit));
-            l.section(tr("Calendars"));
+            l.section(tr("Clock and calendar"));
+            l.pick(tr("Clock"), "", picks!(cfg.general.clock, general.clock; tr("Automatic") => Clock::Auto, &format!("24 {}", tr("h")) => Clock::H24, &format!("12 {}", tr("h")) => Clock::H12));
+            l.toggle(tr("Week starts on Monday"), "", cfg.general.week_starts_monday, |c| c.general.week_starts_monday ^= true);
             for (i, u) in cfg.feeds.calendars.iter().enumerate() {
                 l.button(
                     &short_url(u),
@@ -418,8 +449,22 @@ fn rows(l: &mut List, p: Page) {
                 );
             }
             l.field(tr("Add a calendar"), tr("Private .ics address from Google, Outlook or Apple"), Field::Calendar, "https://…");
-            l.section(tr("Accounts"));
-            l.field("GitHub", tr("Shows public contributions of this user"), Field::Github, tr("User name"));
+            l.section(tr("Weather"));
+            match &cfg.weather.town {
+                Some(t) => l.button(
+                    tr("Town"),
+                    &[&t.name, &t.region].map(|s| s.as_str()).into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", "),
+                    tr("Remove"),
+                    Act::Set(Rc::new(|c| c.weather.town = None)),
+                ),
+                None => {
+                    l.field(tr("Town"), tr("Weather comes from Open-Meteo once you choose one"), Field::Town, tr("Search for a town"));
+                    for t in st.towns.iter().take(6) {
+                        l.button(&t.name, &t.region, tr("Choose"), Act::Town(t.clone()));
+                    }
+                }
+            }
+            l.pick(tr("Units"), "", picks!(cfg.weather.units, weather.units; "°C" => Units::Celsius, "°F" => Units::Fahrenheit));
         }
         Page::Privacy => {
             l.section(tr("What stays here"));
@@ -479,4 +524,24 @@ fn accent(l: &mut List) {
 fn short_url(u: &str) -> String {
     let host = u.split("//").nth(1).unwrap_or(u).split('/').next().unwrap_or(u);
     format!("{host}/…")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// A renamed row would silently no longer be pointed out.
+    #[test]
+    fn goals_lead_to_rows_that_exist() {
+        let source = include_str!("settings.rs").split("fn rows(").nth(1).unwrap();
+        let st = State::new(Config::default(), smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, tongue: Default::default() });
+        let panels = [What::Home, What::Shot, What::Code, What::Calendar, What::Weather, What::Start, What::Clips];
+        for w in panels.into_iter().chain(Island::ALL.iter().map(|i| What::Widget(*i))) {
+            let Some(to) = goal(&st, &w) else { continue };
+            let island = Island::ALL.iter().any(|i| !i.fixed() && island_name(*i) == to.row);
+            assert!(to.row.is_empty() || island || source.contains(&format!("(tr(\"{}\")", to.row)) || source.contains(&format!("tr(\"{}\"),", to.row)), "{w:?}: {to:?}");
+        }
+        assert_eq!(goal(&st, &What::Home).unwrap().page, Page::Home);
+        assert_eq!(bar_menu(&st, &What::Widget(Island::Memory)), Menu::Bar(Some(Island::Memory), goal(&st, &What::Widget(Island::Memory))));
+        assert_eq!(goal(&st, &What::Switcher), None);
+    }
 }

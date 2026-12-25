@@ -1,4 +1,5 @@
 //! The bar: the islands and the pill at rest.
+use super::settings::bar_menu;
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::painter::Shared;
@@ -73,7 +74,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
     if let Some(whole) = whole(st, i) {
         let a = ui.p.area();
         let s = ui.spot(a, &whole.0, super::radius(&What::Island(i), a.h), whole.1);
-        s.alt = Act::Open(What::Menu(Menu::Bar));
+        s.alt = Act::Open(What::Menu(bar_menu(st, &What::Island(i))));
         s.detail = detail(st, i);
         s.take = st.shot.map(|s| s.id).filter(|_| i == Island::Pill && st.pill() == Pill::Shot);
         // Without words on it, it says them when pointed at.
@@ -199,8 +200,12 @@ fn chunk(f: &mut Flow, pad: f32, label: &str, detail: String, act: Act, draw: im
     f.gap(pad);
     let r = rect(from, 4.0, f.x - from, f.h - 8.0);
     if let Some(ui) = &mut f.ui {
+        let menu = match &act {
+            Act::Toggle(w) => bar_menu(ui.st, w),
+            _ => Menu::Bar(None, None),
+        };
         let s = ui.spot(r, label, 16.0, act);
-        s.alt = Act::Open(What::Menu(Menu::Bar));
+        s.alt = Act::Open(What::Menu(menu));
         s.detail = detail;
     }
 }
@@ -494,7 +499,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
         let a = r.center(36.0, 32.0);
         ui.out.sprites.push(Sprite { key: START.into(), r: a.center(ICON, ICON), draw: Drawn::Mark, magnify: true });
         let s = ui.spot(a, tr("Start"), 11.0, Act::Toggle(What::Start));
-        s.alt = Act::Open(What::Menu(Menu::Power));
+        s.alt = Act::Open(What::Menu(Menu::Start));
         s.pic = Some(START.into());
     });
     let n = st.tasks.len().min(ctx.apps);

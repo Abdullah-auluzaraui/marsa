@@ -6,7 +6,7 @@ use crate::state::*;
 use crate::surface::{Place, Poke};
 use crate::ui::Role;
 use crate::uia::Ask;
-use crate::views::topic;
+use crate::views::{settings, topic};
 use crate::win::{self, Button, Ev};
 use smooth_compose::painter::reads_rtl;
 use smooth_core::config::Island;
@@ -348,11 +348,10 @@ impl App {
         }
         let Some((slot, place)) = hit else { return };
         let Some((spot, r)) = place.and_then(|p| self.screens[n].spot(slot, p)).map(|(s, r)| (s.clone(), r)) else {
-            // On an empty part of the bar the right button still means the bar's menu.
-            if self.is_island(n, slot) && button == Button::Right {
-                self.open_menu(What::Menu(Menu::Bar), self.screens[n].m.id, x, y);
-            } else {
-                self.set_field(self.home_field());
+            // On an empty part of the bar or of a panel the right button still means its menu.
+            match self.menu_of(n, slot).filter(|_| button == Button::Right) {
+                Some(m) => self.open_menu(What::Menu(m), self.screens[n].m.id, x, y),
+                None => self.set_field(self.home_field()),
             }
             return;
         };
@@ -396,6 +395,14 @@ impl App {
     fn is_island(&self, n: usize, slot: Slot) -> bool {
         matches!(slot, Slot::Bar(_)) && matches!(self.screens[n].surface(slot).map(|s| &s.what), Some(What::Island(_)))
     }
+    /// The menu of the glass itself, not of something on it.
+    fn menu_of(&self, n: usize, slot: Slot) -> Option<Menu> {
+        let w = &self.screens[n].surface(slot)?.what;
+        if self.is_island(n, slot) {
+            return Some(settings::bar_menu(&self.st, w));
+        }
+        settings::goal(&self.st, w).map(Menu::Panel)
+    }
     /// The glass gives way a little under the finger.
     fn squeeze(&mut self, n: usize, slot: Slot, down: bool) {
         let on = if down { self.motion.feedback() } else { self.motion.bounce() };
@@ -435,7 +442,7 @@ impl App {
                             self.dirty |= topic::SEARCH;
                         }
                         let act = match (&spot.alt, slot) {
-                            (Act::None, _) if self.is_island(n, slot) => Act::Open(What::Menu(Menu::Bar)),
+                            (Act::None, _) if self.is_island(n, slot) => self.menu_of(n, slot).map_or(Act::None, |m| Act::Open(What::Menu(m))),
                             (Act::TrayMenu(i), _) if win::held(VK_SHIFT) => match self.st.tray.get(*i).map(smooth_platform::tray::owner_pid) {
                                 Some(p) if !smooth_platform::wins::is_shell(p) => Act::Open(What::Menu(Menu::Tray(p))),
                                 _ => spot.alt,

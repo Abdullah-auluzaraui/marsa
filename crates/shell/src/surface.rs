@@ -224,6 +224,7 @@ pub struct Page {
     root: ContainerVisual,
     above: ContainerVisual,
     chrome: Layer,
+    under: Option<(String, Layer)>,
     size: Rect,
     body: Option<Body>,
     hover: Option<Frame>,
@@ -253,6 +254,7 @@ impl Page {
             root,
             above,
             chrome,
+            under: None,
             size: Rect::default(),
             body: None,
             hover: None,
@@ -308,6 +310,7 @@ impl Page {
             out = ui.finish();
         })?;
         self.out = out;
+        self.under(cx, w, at)?;
         self.parts(cx)?;
         self.sprites(cx)?;
         match self.out.body {
@@ -340,6 +343,30 @@ impl Page {
             }
         }
         Ok(())
+    }
+
+    fn under(&mut self, cx: &Cx, w: &What, at: Rect) -> Result<()> {
+        let k = cx.scale;
+        let Some((r, key)) = self.out.under.clone() else {
+            if let Some((_, l)) = self.under.take() {
+                self.drop_part(&l.visual);
+            }
+            return Ok(());
+        };
+        if self.under.as_ref().is_none_or(|u| u.0 != key) {
+            let l = cx.gfx.layer()?;
+            self.root.Children()?.InsertAtBottom(&l.visual)?;
+            if let Some((_, old)) = self.under.replace((key, l)) {
+                let time = cx.motion.content_in();
+                fade(&old.visual, None, 0.0, time, Duration::ZERO)?;
+                fade(&self.under.as_ref().unwrap().1.visual, Some(0.0), 1.0, time, Duration::ZERO)?;
+                self.gone.push((self.root.clone(), old.visual.cast()?, Instant::now() + time));
+            }
+        }
+        let l = &self.under.as_ref().unwrap().1;
+        let p = px(r, k);
+        l.visual.SetOffset(Vector3 { X: p.x, Y: p.y, Z: 0.0 })?;
+        l.paint(p.w / k, p.h / k, k, |q| q.inner(rect(-p.x / k, -p.y / k, at.w, at.h), |q| views::under(&mut Ui::new(q, cx.st, cx.ctx), w)))
     }
 
     fn parts(&mut self, cx: &Cx) -> Result<()> {
@@ -723,6 +750,8 @@ impl Page {
     /// Bring what is selected in the scrolled part into view.
     pub fn reveal(&mut self, cx: &Cx, w: &What) -> Result<()> {
         match self.body.as_mut().and_then(|b| Some((b.out.ring?.0, b))) {
+            // Whoever is sent to a row of the settings sees what comes after it too.
+            Some((r, b)) if matches!(w, What::Settings(_)) => b.go(cx, w, r.y - 90.0, None),
             Some((r, b)) => b.show(cx, w, r),
             None => Ok(()),
         }

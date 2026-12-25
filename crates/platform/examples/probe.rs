@@ -63,6 +63,16 @@ fn main() {
                 let _tx = media::start(show("track"));
                 wait(900);
             }
+            "tabs" => {
+                // Only counted: the names are nobody's business.
+                for w in wins::Lister::default().list() {
+                    let t = Instant::now();
+                    let v = tabs::list(&[w.hwnd]);
+                    if !v.is_empty() {
+                        println!("[{}] {} tabs, {:?}", w.aumid, v.len(), t.elapsed());
+                    }
+                }
+            }
             "net" => {
                 let tx = net::start(show("net"));
                 let _ = tx.send(net::Cmd::Scan);

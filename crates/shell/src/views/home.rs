@@ -11,6 +11,8 @@ use smooth_core::{rect, Rect};
 const W: f32 = 456.0;
 const PAD: f32 = 18.0;
 const LIST: f32 = 186.0;
+/// The greeting and the clock, with the space below them.
+const HEAD: f32 = 62.0;
 const CALENDAR_W: f32 = 400.0;
 
 fn tabs(st: &State) -> Vec<Tab> {
@@ -41,7 +43,7 @@ fn agenda_height(st: &State) -> f32 {
 
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     let h = &st.cfg.home;
-    let mut y = PAD + 50.0 + 12.0;
+    let mut y = PAD + HEAD;
     if h.media && st.track.is_some() {
         y += 116.0 + 10.0;
     }
@@ -63,10 +65,12 @@ pub fn draw(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let h = &st.cfg.home;
     let mut a = ui.p.area().inset(PAD, PAD);
-    let mut head = a.cut_top(50.0);
-    a.cut_top(12.0);
+    let mut head = a.cut_top(HEAD);
+    head.cut_bottom(12.0);
     let set = head.cut_right(36.0);
-    ui.icon_button(set.center(34.0, 34.0), g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General)));
+    if let Some(to) = super::settings::goal(st, &What::Home) {
+        ui.icon_button(set.center(34.0, 34.0), g::SETTINGS, &to.label(), Act::Settings(to));
+    }
     if let Some(r) = st.update.newer() {
         let b = head.cut_right(36.0).center(30.0, 30.0);
         ui.p.fill(b, 15.0, c.accent.alpha(0.18));
@@ -82,7 +86,8 @@ pub fn draw(ui: &mut Ui) {
     ui.text(&long_date(st.today()), rect(head.x, head.y + 28.0, head.w, 18.0), 12.5, 400, c.dim);
 
     if h.media && st.track.is_some() {
-        media(ui, a.cut_top(116.0));
+        a.cut_top(116.0);
+        media(ui, music(ui.p.area()));
         a.cut_top(10.0);
     }
     if h.timer {
@@ -128,28 +133,79 @@ pub fn draw(ui: &mut Ui) {
     }
 }
 
-fn media(ui: &mut Ui, r: Rect) {
-    let (st, c) = (ui.st, ui.c);
-    let Some(t) = &st.track else { return };
-    let tint = music_color(st);
-    ui.p.fill_gradient(r, 18.0, &[(0.0, tint.alpha(0.26)), (1.0, tint.alpha(0.07))], true);
-    let mut a = r.inset(12.0, 12.0);
+/// Inside the card of the music: the cover, the title and the artist, the players to choose from, and the rest.
+fn places(t: &smooth_platform::media::Track, card: Rect) -> (Rect, Rect, Option<Rect>, Rect) {
+    let mut a = card.inset(12.0, 12.0);
     let cover = a.cut_left(92.0);
+    a.cut_left(14.0);
+    let mut top = a.cut_top(40.0);
+    // shortcut: four players at most, more than that would leave no room for the title.
+    let players = (t.sources.len() > 1).then(|| {
+        let r = top.cut_right(t.sources.len().min(4) as f32 * 30.0 + 4.0);
+        top.cut_right(8.0);
+        rect(r.x, r.y, r.w, 32.0)
+    });
+    (cover, top, players, a)
+}
+
+/// The song itself. It lies below the buttons, which stay as they are when another one comes.
+pub fn song(ui: &mut Ui) {
+    let (st, c) = (ui.st, ui.c);
+    let Some(t) = st.track.as_ref().filter(|_| st.cfg.home.media) else { return };
+    let card = music(ui.p.area());
+    let (cover, top, ..) = places(t, card);
+    let tint = music_color(st);
+    ui.p.fill_gradient(card, 18.0, &[(0.0, tint.alpha(0.26)), (1.0, tint.alpha(0.07))], true);
     match &st.cover {
-        Some(k) => ui.p.image(&k.1, cover, 13.0, 1.0),
+        Some(k) => {
+            ui.p.image(&k.1, cover, 13.0, 1.0);
+            if let Some(id) = st.source() {
+                ui.picture(&IconRef::App(id), rect(cover.right() - 25.0, cover.bottom() - 25.0, 30.0, 30.0));
+            }
+        }
         None => {
             ui.p.fill(cover, 13.0, c.track);
             ui.picture(&IconRef::App(t.app.clone()), cover.center(44.0, 44.0));
         }
     }
-    a.cut_left(14.0);
-    let mut top = a.cut_top(40.0);
-    if t.sources > 1 {
-        let b = top.cut_right(30.0);
-        ui.icon_button(rect(b.x, b.y, 28.0, 28.0), g::CAST, tr("Another player"), Act::Media(smooth_platform::media::Cmd::Other));
-    }
     ui.text(&t.title, rect(top.x, top.y, top.w, 21.0), 14.5, 600, c.text);
     ui.text(if t.artist.is_empty() { tr("Unknown artist") } else { &t.artist }, rect(top.x, top.y + 20.0, top.w, 18.0), 12.5, 400, c.dim);
+}
+/// The card of the music on the whole panel, right below the head.
+fn music(panel: Rect) -> Rect {
+    let mut a = panel.inset(PAD, PAD);
+    a.cut_top(HEAD);
+    a.cut_top(116.0)
+}
+
+fn media(ui: &mut Ui, r: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    let Some(t) = &st.track else { return };
+    let tint = music_color(st);
+    let (cover, top, players, mut a) = places(t, r);
+    ui.out.under = Some((r, format!("{}\n{}\n{}", t.app, t.title, t.artist)));
+    if let Some(all) = players {
+        ui.p.fill(all, 16.0, c.track);
+        for (r, id) in all.inset(2.0, 2.0).columns(t.sources.len().min(4), 2.0).into_iter().zip(&t.sources) {
+            let (on, app) = (*id == t.app, st.player(id).unwrap_or(id.clone()));
+            if on {
+                // As in `segments`, but it slides to the next one.
+                ui.out.sprites.push(Sprite { key: "playing".into(), r, draw: Drawn::Dot(c.raised), magnify: false });
+            }
+            let name = st.app_name(&app);
+            let draw = st.icon(&app).map_or_else(|| Drawn::Letter(name.clone()), |b| Drawn::Icon(b, 1.0));
+            ui.out.sprites.push(Sprite { key: format!("player:{id}"), r: r.center(18.0, 18.0), draw, magnify: false });
+            let s = ui.spot(r, &name, 14.0, Act::Media(smooth_platform::media::Cmd::Follow(id.clone())));
+            s.role = Role::Radio(on);
+            s.tip = Some(name);
+        }
+    }
+    if let Some(id) = st.source() {
+        let go = tr("Open in {}").replace("{}", &st.app_name(&id));
+        for (r, round) in [(cover, 13.0), (rect(top.x - 6.0, top.y - 2.0, top.w + 6.0, 42.0), 10.0)] {
+            ui.spot(r, &go, round, Act::Source).tip = Some(go.clone());
+        }
+    }
     let mut keys = a.cut_bottom(32.0);
     let now = t.now();
     // The keys of a player and the way a piece runs are the same in every language.

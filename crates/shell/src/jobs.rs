@@ -26,6 +26,10 @@ use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 pub enum Msg {
     Key(os::keys::Key),
     Track(Option<os::media::Track>),
+    /// The tab a song comes from, found out while it plays: the app, the title and the tab.
+    Heard(String, String, os::tabs::Tab),
+    /// Where to go for the music: a window, or some tabs to choose from.
+    Source(Result<isize, Vec<os::tabs::Tab>>),
     Levels([f32; os::audio::BANDS]),
     Sound(os::audio::Sound),
     Net(os::net::Net),
@@ -300,6 +304,52 @@ pub fn describe(link: &Link, exe: String) {
 pub fn recent(link: &Link) {
     let link = link.clone();
     thread("recent", move || link.send(Msg::Recent(os::apps::recent(6))));
+}
+/// Remember the tab while the song is playing: many pages take the title away once it is paused.
+pub fn hear(link: &Link, app: String, title: String, windows: Vec<isize>) {
+    let link = link.clone();
+    thread("hear", move || {
+        // The page needs a moment to change its title.
+        std::thread::sleep(Duration::from_millis(1500));
+        let mut all = os::tabs::list(&windows);
+        let names: Vec<&str> = all.iter().map(|t| t.name.as_str()).collect();
+        if let [i] = smooth_core::tabs::known(&names, &title, true)[..] {
+            link.send(Msg::Heard(app, title, all.swap_remove(i)));
+        }
+    });
+}
+/// Look for the music in `windows`, the last used one first. `heard`: the tab remembered for this app, and whether for this very song.
+pub fn source(link: &Link, title: String, playing: bool, windows: Vec<isize>, heard: Option<(os::tabs::Tab, bool)>) {
+    let link = link.clone();
+    thread("source", move || {
+        let all = os::tabs::list(&windows);
+        let is_heard = |t: &os::tabs::Tab| heard.as_ref().is_some_and(|h| h.0.id == t.id);
+        let known = all.iter().find(|t| is_heard(t) && heard.as_ref().is_some_and(|h| h.1)).cloned();
+        let names: Vec<&str> = all.iter().map(|t| t.name.as_str()).collect();
+        let found = match known {
+            Some(t) => vec![t],
+            None => {
+                let v: Vec<_> = smooth_core::tabs::likely(&names, &title, playing).into_iter().map(|i| all[i].clone()).collect();
+                v.iter().find(|t| is_heard(t)).cloned().map_or(v, |t| vec![t])
+            }
+        };
+        match &found[..] {
+            [t] => {
+                os::tabs::turn_to(t);
+                link.send(Msg::Source(Ok(t.window)));
+            }
+            [_, _, ..] if found.len() <= 6 => link.send(Msg::Source(Err(found))),
+            // Better the window alone than a wrong tab.
+            _ => link.send(Msg::Source(Ok(windows[0]))),
+        }
+    });
+}
+pub fn turn_to(link: &Link, tab: os::tabs::Tab) {
+    let link = link.clone();
+    thread("tab", move || {
+        os::tabs::turn_to(&tab);
+        link.send(Msg::Source(Ok(tab.window)));
+    });
 }
 pub fn wallpapers(link: &Link) {
     let link = link.clone();

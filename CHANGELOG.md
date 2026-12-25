@@ -3,10 +3,21 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the program was Smooth.
 
-## Unreleased
+## 0.7.0
+
+### New
+
+- Click the cover or the title of what is playing to go to where it plays: the app, or the very tab of the browser. The corner of the
+  cover shows which app it is. If it could be more than one tab, Marsa asks.
+- When more than one app has something to play, their icons are next to the title. Click the one you want to control.
 
 ### Better
 
+- Settings open where you are. The gear of the pill's panel leads to the settings of that panel, and a right click on the weather, the
+  clock, a notification, the memory or any other part of the bar offers the settings of just that, with its row pointed out. The same goes
+  for an empty spot in an open panel and for the Start button. What can be taken off the bar can be hidden from the same menu.
+- The format of the clock and the first day of the week are now next to the calendars and the weather, and the GitHub user name is next to
+  its island.
 - The clock now opens the calendar, and the pill opens the rest: music, timer, stash, to-dos and notifications. Before, both opened the
   same panel. A to-do with a time still becomes an event, and the calendar opens to show it.
 - The panels of the weather, memory, processor, disks, network, AI limits, GitHub, screen time and wallpaper grow out of their place on

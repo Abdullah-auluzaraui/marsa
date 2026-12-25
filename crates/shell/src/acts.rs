@@ -45,6 +45,11 @@ impl App {
                 let from = matches!(w, What::Windows(_)).then_some(at.from);
                 self.open(w, Some(at.monitor), from)
             }
+            Act::Settings(to) => {
+                self.open(What::Settings(to.page), Some(at.monitor), None);
+                self.st.aim = to.row;
+                self.reveal = true;
+            }
             Act::Toggle(w) => {
                 if self.is_open(&w, at.monitor) && !self.soft {
                     self.close(true)
@@ -126,6 +131,13 @@ impl App {
                 self.after(Tick::Windows, 200);
             }
 
+            Act::Source => self.source(at),
+            Act::SourceTab(i) => {
+                if let Some(t) = self.st.tabs.get(i).cloned() {
+                    self.close(false);
+                    jobs::turn_to(&self.link, t);
+                }
+            }
             Act::Media(c) => {
                 if c == media::Cmd::Toggle {
                     // Do not wait for the player to answer.
@@ -409,6 +421,35 @@ impl App {
 
     fn windows_of(&self, id: &str) -> Vec<isize> {
         self.st.tasks.iter().find(|t| t.id == id).map(|t| t.windows.clone()).unwrap_or_default()
+    }
+    /// Bring up what plays the music, and in a browser its tab.
+    fn source(&mut self, at: At) {
+        let (Some(id), Some(t)) = (self.st.source(), &self.st.track) else { return };
+        let windows: Vec<isize> = self.st.wins.iter().filter(|w| self.st.owner.get(&w.hwnd) == Some(&id)).map(|w| w.hwnd).collect();
+        if windows.is_empty() {
+            // It plays without a window; starting it again brings that back.
+            return self.launch(id, false);
+        }
+        let heard = self.heard.as_ref().filter(|h| h.0 == t.app).map(|h| (h.2.clone(), h.1 == t.title));
+        jobs::source(&self.link, t.title.clone(), t.playing, windows, heard);
+        self.asked = Some(at);
+    }
+    /// It has been found, or there is more than one place it could be.
+    pub fn found(&mut self, r: Result<isize, Vec<smooth_platform::tabs::Tab>>) {
+        let at = self.asked.take();
+        match r {
+            Ok(h) => {
+                self.close(false);
+                wins::activate(h);
+            }
+            Err(tabs) => {
+                // Whoever has left the panel by now does not want to be asked.
+                if let Some(at) = at.filter(|_| self.panel() == Some(&What::Home)) {
+                    self.st.tabs = tabs;
+                    self.open_menu(What::Menu(Menu::Tabs), at.monitor, at.x, at.y);
+                }
+            }
+        }
     }
     /// A click on an app: start it, bring it forward, put it away, or go to its next window.
     fn app(&mut self, id: &str) {

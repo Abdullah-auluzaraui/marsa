@@ -193,6 +193,15 @@ Windows keeps it on its screen otherwise. Everything is posted, never sent, so a
 
 The live picture is moved, not registered again, or it would blink with every step of the mouse.
 
+## Where the music comes from
+
+Windows says which app plays, but not which tab. `platform/tabs.rs` reads the names of the tabs through UI Automation, and never goes into a page:
+pages draw tabs of their own, and reading them costs the browser a lot. `core/tabs.rs` decides by the title and by what Chromium adds to a tab
+that can be heard.
+
+Many pages take the title away once they are paused. So the tab is looked up once when a song begins, and only its id is kept, in memory. If it
+could still be more than one, Marsa asks; if none fits, only the window comes forward.
+
 ## Notification-area icons
 
 Programs send their icons to the window of class `Shell_TrayWnd`. Marsa has one of the same name in front of Explorer's, reads each request, and

@@ -154,11 +154,22 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "menu" => What::Menu(Menu::App("Notes".into())),
         "menu-start" => What::Menu(Menu::StartApp("Notes".into())),
         "menu-uninstall" => What::Menu(Menu::Uninstall("Notes".into())),
+        "menu-home" => What::Menu(crate::views::settings::bar_menu(st, &What::Home)),
+        "menu-memory" => What::Menu(crate::views::settings::bar_menu(st, &What::Widget(Island::Memory))),
+        "menu-tabs" => {
+            st.tabs = ["YouTube Music", "Library | YouTube Music"].map(|n| os::tabs::Tab { window: 0, id: vec![], name: n.into() }).into();
+            What::Menu(Menu::Tabs)
+        }
         "tip" => What::Tip("Visual Studio Code".into()),
         "welcome0" => What::Welcome(0),
         "welcome1" => What::Welcome(1),
         "welcome2" => What::Welcome(2),
         _ => match name.split_once('-') {
+            Some(("goal", i)) => {
+                let to = crate::views::settings::goal(st, &What::Widget(island(i)?))?;
+                st.aim = to.row;
+                What::Settings(to.page)
+            }
             Some(("settings", p)) => What::Settings(page(p)?),
             Some(("widget", i)) => What::Widget(island(i)?),
             Some(("pill", mode)) => {
@@ -281,6 +292,7 @@ fn layers(gfx: &Rc<Gfx>, demo: impl Fn() -> State, mut icons: std::collections::
                 let bgra = gfx.offscreen(w, h, scale, |p| {
                     p.inner(rect(0.0, 0.0, r.w, r.h), |p| {
                         let mut ui = Ui::new(p, &st, ctx);
+                        views::under(&mut ui, &what);
                         views::draw(&mut ui, &what);
                         out = ui.finish();
                     });
@@ -354,6 +366,7 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
     let mut out = Out::default();
     p.inner(r, |p| {
         let mut ui = Ui::new(p, st, ctx);
+        views::under(&mut ui, w);
         views::draw(&mut ui, w);
         out = ui.finish();
         if let Some((r, q)) = out.ring {
@@ -526,7 +539,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         can_next: true,
         can_prev: true,
         can_seek: true,
-        sources: 2,
+        sources: vec!["MSEdge".into(), "Notes".into()],
     });
     let dev = |id: &str, name: &str, h| os::audio::Device { id: id.into(), name: name.into(), headphones: h };
     let ses = |exe: &str, volume, muted| os::audio::Session { exe: exe.into(), volume, muted, playing: true };
