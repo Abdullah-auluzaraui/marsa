@@ -175,8 +175,11 @@ pub fn exists(h: isize) -> bool {
 pub fn activate(h: isize) {
     unsafe {
         let w = hwnd(h);
-        if IsIconic(w).as_bool() {
-            let _ = ShowWindowAsync(w, SW_RESTORE);
+        // Windows refuses this for programs that run as administrator, but lets us switch to them,
+        // which brings them back as well.
+        if IsIconic(w).as_bool() && !ShowWindowAsync(w, SW_RESTORE).as_bool() {
+            crate::util::earn_foreground();
+            SwitchToThisWindow(w, true);
         }
     }
     front(h);
@@ -305,7 +308,10 @@ fn id_of(m: HMONITOR) -> isize {
 }
 pub fn minimize(h: isize) {
     unsafe {
-        let _ = ShowWindowAsync(hwnd(h), SW_MINIMIZE);
+        // A program that runs as administrator does not take this from us, but it does take the command of its own menu.
+        if !ShowWindowAsync(hwnd(h), SW_MINIMIZE).as_bool() {
+            let _ = PostMessageW(Some(hwnd(h)), WM_SYSCOMMAND, WPARAM(SC_MINIMIZE as usize), LPARAM(0));
+        }
     }
 }
 pub fn close(h: isize) {
@@ -420,6 +426,7 @@ thread_local! {
     static POST: RefCell<Option<Post<Change>>> = const { RefCell::new(None) };
     static FOLLOWED: Cell<Option<HWINEVENTHOOK>> = const { Cell::new(None) };
     static MOVED: Cell<Option<Instant>> = const { Cell::new(None) };
+    static SHOWN: Cell<Option<Instant>> = const { Cell::new(None) };
 }
 
 /// Watch for what the shell hook does not report. Runs on its own thread; costs nothing while nothing happens.
@@ -444,6 +451,12 @@ pub fn watch(post: Post<Change>) {
                 if !matches!(class(h).as_str(), "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
                     return;
                 }
+                // Explorer may show it as often as we hide it. Whoever hears of it looks again a little later.
+                let now = Instant::now();
+                if SHOWN.get().is_some_and(|t| now - t < MOVES) {
+                    return;
+                }
+                SHOWN.set(Some(now));
                 Change::Taskbar
             }
             _ => Change::List,

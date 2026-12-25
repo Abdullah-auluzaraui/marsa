@@ -60,6 +60,23 @@ cargo build --release
 
 بنية المشروع مشروحة في [DESIGN.md](docs/DESIGN.md)، وطريقة المساهمة في [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## التغييرات عن Smooth
+
+فورك من [fursonek/smooth](https://github.com/fursonek/smooth)، ومدموج معه حتى [`be7aef9`](https://github.com/fursonek/smooth/commit/be7aef9) (بعد 0.4.1).
+
+| | Smooth | مرسى |
+|---|---|---|
+| لغات الواجهة | الإنجليزية والبولندية | العربية (RTL) والإنجليزية |
+| التشغيل مع ويندوز | مفتاح `Run` في الريجستري | مهمة في Task Scheduler عند تسجيل الدخول |
+| شريط ويندوز عند إطفاء الجهاز | يُستعاد | يبقى مخفيًا إذا كان مرسى يبدأ مع ويندوز |
+| التطبيقات والأيقونات | تُقرأ عند كل تشغيل | كاش في `apps.json` و`icons.bin` |
+| المثبّت في ابدأ | من شريط المهام | من قائمة ابدأ في ويندوز |
+| بطاريات الأجهزة اللاسلكية | — | [`crates/gear`](crates/gear/README.md) |
+| زر لغة الكتابة | — | على الشريط |
+| حدود Claude | سطر الحالة أو T3 Code | وأيضًا `claude -p /usage` |
+| المعالج والذاكرة والأقراص | عناصر منفصلة | عنصر واحد، ويمكن فصلها |
+| التثبيت | `--install` | `Marsa-Setup.exe` |
+
 ## المصادر والترخيص
 
 مرسى نسخة معدّلة من [Smooth](https://github.com/fursonek/smooth) لـ [fursonek](https://github.com/fursonek)، بدأ تعديلها في ديسمبر 2026. قراءة البطاريات من [Wireless Battery](https://github.com/cngksy/wireless-battery) لـ [cngksy](https://github.com/cngksy)، المبني على [BatteryHub](https://github.com/ferloom/Wireless-Device-Battery-Monitor) لـ Ferloom وkrisgfx9 ([التفاصيل](crates/gear/README.md)). بيانات الطقس من [Open-Meteo](https://open-meteo.com) برخصة CC BY 4.0.
@@ -121,6 +138,23 @@ cargo build --release
 ```
 
 See [DESIGN.md](docs/DESIGN.md) for how it works and [CONTRIBUTING.md](CONTRIBUTING.md) before sending a change.
+
+## Changes from Smooth
+
+Fork of [fursonek/smooth](https://github.com/fursonek/smooth), merged up to [`be7aef9`](https://github.com/fursonek/smooth/commit/be7aef9) (after 0.4.1).
+
+| | Smooth | Marsa |
+|---|---|---|
+| Interface languages | English, Polish | Arabic (RTL), English |
+| Start with Windows | `Run` registry key | Task Scheduler task at sign-in |
+| Windows taskbar at shutdown | restored | stays hidden if Marsa starts with Windows |
+| Apps and icons | read on every start | cached in `apps.json` and `icons.bin` |
+| Pins in Start | from the taskbar | from the Windows Start menu |
+| Batteries of wireless devices | — | [`crates/gear`](crates/gear/README.md) |
+| Keyboard language button | — | on the bar |
+| Claude limits | status line or T3 Code | also `claude -p /usage` |
+| Processor, memory, disks | separate islands | one island, can be split |
+| Install | `--install` | `Marsa-Setup.exe` |
 
 ## Credits and licence
 

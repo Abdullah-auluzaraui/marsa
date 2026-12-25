@@ -3,6 +3,27 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the program was Smooth.
 
+## Unreleased
+
+Fixes from [Smooth](https://github.com/fursonek/smooth) 0.4.1, which Marsa is built on. Thank you to its author and to @sakazux, @sh-ayu,
+@pyrosensei, @pabloescobar-reborn, @sivasaiboggu and @MortezaFp!
+
+### Fixed
+
+- Marsa no longer closes right after its start on some versions of Windows when there are a few notifications.
+- The bar no longer waits for the Windows taskbar to answer, which could make it hang.
+- Turning off *On every screen* from a side screen no longer makes Marsa crash.
+- Pinned programs like Steam and Proton VPN have their icon back, and open with a click.
+- Icons of programs in the background stay in the list. Some of them, Proton VPN for one, were gone after a moment.
+- Windows of programs that run as administrator come back when you click them on the bar.
+- Pins keep the order they have on the Windows taskbar, also when some of the programs are open already.
+- Events that repeat every month show all their dates, and "the second Tuesday" or "the last working day" are understood.
+
+### Better
+
+- Win+B goes to the icons of programs in the background. The arrow keys move between them, and Shift+F10 or the menu key opens their
+  menu.
+
 ## 0.6.2
 
 ### Fixed

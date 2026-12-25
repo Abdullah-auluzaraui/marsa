@@ -44,7 +44,8 @@ pub enum Msg {
     /// The id and the name of an app that is gone, or what went wrong.
     Uninstalled(String, String, Result<(), String>),
     Apps(Vec<os::apps::App>),
-    Pins(Vec<String>),
+    /// What is pinned to the taskbar: the id and the program.
+    Pins(Vec<(String, String)>),
     StartPins(Vec<String>),
     Name(String, String),
     Recent(Vec<(String, String)>),
@@ -238,9 +239,9 @@ pub fn apps(link: &Link) {
         }
     });
 }
-/// All apps, the pins of the taskbar and those of the Start menu, as they were last time. Good enough
+/// All apps, the pins of the taskbar with their programs, and those of the Start menu, as they were last time. Good enough
 /// until Windows has been asked, which takes seconds right after signing in.
-pub fn kept_apps() -> (Vec<os::apps::App>, Vec<String>, Vec<String>) {
+pub fn kept_apps() -> (Vec<os::apps::App>, Vec<(String, String)>, Vec<String>) {
     smooth_core::store::load(&data_dir().join("apps.json"))
 }
 /// Look at the icons again, when there is nothing better to do.
