@@ -3,6 +3,13 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the program was Smooth.
 
+## Unreleased
+
+### Better
+
+- Batteries of wireless devices no longer need the Wireless Battery program. Its readers are now part of Marsa, with keyboards and
+  controllers too. If you only had it for Marsa, you can remove it.
+
 ## 0.5.0
 
 ### New

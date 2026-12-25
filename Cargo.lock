@@ -136,6 +136,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "smooth-gear"
+version = "0.5.0"
+dependencies = [
+ "serde_json",
+ "smooth-core",
+ "windows",
+ "windows-future",
+]
+
+[[package]]
 name = "smooth-motion"
 version = "0.5.0"
 
@@ -163,6 +173,7 @@ dependencies = [
  "serde_json",
  "smooth-compose",
  "smooth-core",
+ "smooth-gear",
  "smooth-motion",
  "smooth-platform",
  "windows",

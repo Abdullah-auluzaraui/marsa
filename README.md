@@ -18,7 +18,7 @@
 - **اللوحة الرئيسية:** مشغل، ومهام، وتقويم، وآخر ما نسخته.
 - **البحث:** تطبيقات وملفات وحسابات والويب من مكان واحد.
 - **لغة الكتابة على الشريط:** تتبع Alt+Shift وWin+Space، وتبدلها بضغطة.
-- **بطارية الماوس والسماعة اللاسلكية**، وتظهر على الشريط إذا قاربت الانتهاء.
+- **بطاريات الأجهزة اللاسلكية:** ماوس وكيبورد وسماعة ويد تحكم، بلا برنامج إضافي، وتظهر على الشريط إذا قاربت الانتهاء.
 - **حدود Claude وCodex** لمن يستخدمهما.
 
 <p align="center"><img src="docs/images/languages.jpg" width="100%" alt="الإعدادات السريعة بالإنجليزية من اليسار وبالعربية من اليمين"></p>
@@ -47,12 +47,14 @@
 | الزجاج والحركة ومحرك الرسم | الكتابة العربية: المؤشر والتحديد وشكل الأرقام |
 | قائمة ابدأ والبحث وAlt+Tab ومعاينة النوافذ | البحث والأوامر والتواريخ بالعربية |
 | الإعدادات السريعة والصوت والشبكة والطقس | زر لغة الكتابة على الشريط |
-| الإشعارات والحافظة ولقطات الشاشة | بطاريات الأجهزة اللاسلكية، عبر برنامج Wireless Battery إن وُجد |
+| الإشعارات والحافظة ولقطات الشاشة | بطاريات الأجهزة اللاسلكية، بكود Wireless Battery (تفاصيله تحت) |
 | حدود الذكاء الاصطناعي من T3 Code وCodex | حدود Claude من برنامج Claude Code مباشرة |
 | إخفاء شريط ويندوز وإعادته بأمان | تأكيد قبل إيقاف الجهاز من البحث |
 | التحديث من داخل البرنامج | رفع نافذة التطبيق عند سحب ملف فوق أيقونته |
 | | التثبيت بضغطتين، واختيار اللغة في أول شاشة |
 | | إصلاح النوافذ المكبرة التي كانت تنزل تحت الشريط |
+
+**قراءة البطاريات** مأخوذة من [Wireless Battery](https://github.com/cngksy/wireless-battery) لصاحبه [cngksy](https://github.com/cngksy) والمساهمين معه، وأصلها عمل [Ferloom](https://github.com/ferloom/Wireless-Device-Battery-Monitor) وkrisgfx9 في BatteryHub. الفضل في دعم كل هذه الأجهزة لهم، و[التفاصيل هنا](crates/gear/README.md).
 
 أعجبك البرنامج؟ ضع نجمة [للمشروع الأصلي](https://github.com/fursonek/smooth) أيضًا. وأخطاء هذه النسخة تُبلّغ [هنا](https://github.com/Abdullah-auluzaraui/marsa/issues)، لا عنده.
 
@@ -78,10 +80,14 @@ December 2026. The idea, the design, the logo, the drawing engine and nearly all
 
 - Arabic, with a mirrored interface and right-to-left typing, in place of Polish
 - a keyboard language button that follows Alt+Shift
-- batteries of wireless mice and headsets, through the separate Wireless Battery program
+- batteries of wireless mice, keyboards, headsets and controllers, with nothing else to install
 - the limits of Claude Code, asked from the program itself
 - a second confirmation before turning the computer off from the search; a file held over an icon raises its window
 - installing with a double click, and a fix for maximised windows going under the bar
+
+**Battery readers:** taken from [Wireless Battery](https://github.com/cngksy/wireless-battery) by [cngksy](https://github.com/cngksy) and its contributors,
+which builds on [BatteryHub](https://github.com/ferloom/Wireless-Device-Battery-Monitor) by Ferloom and krisgfx9. That so many devices are known is their work;
+[details](crates/gear/README.md).
 
 **Building:** [Rust](https://rustup.rs) and the Visual Studio C++ build tools, then `cargo build --release`. See [docs/DESIGN.md](docs/DESIGN.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 

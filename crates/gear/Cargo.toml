@@ -1,0 +1,14 @@
+[package]
+name = "smooth-gear"
+description = "Battery levels of wireless mice, keyboards, headsets and controllers, read from the devices themselves"
+version.workspace = true
+edition = "2024"
+rust-version = "1.99"
+authors = ["Wireless Battery contributors", "Ferloom and the BatteryHub contributors", "krisgfx9"]
+license = "GPL-3.0-or-later"
+
+[dependencies]
+smooth-core.workspace = true
+serde_json.workspace = true
+windows.workspace = true
+windows-future = "0.3"

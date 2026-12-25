@@ -559,7 +559,7 @@ impl App {
                 }
             }
             Tick::Gear => {
-                jobs::gear(&self.link);
+                jobs::gear(&self.link, self.st.gear.clone());
                 self.after(Tick::Gear, 5 * 60_000);
             }
             Tick::Unhover => {
@@ -978,8 +978,7 @@ impl App {
                 }
                 self.limits();
             }
-            Msg::Gear(list) => {
-                let now = smooth_core::gear::read(&list, &st.gear);
+            Msg::Gear(now) => {
                 if st.gear != now {
                     st.gear = now;
                     self.dirty |= topic::POWER;

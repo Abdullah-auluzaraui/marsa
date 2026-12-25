@@ -20,6 +20,7 @@ shapes   colours, palettes, rectangles       ├ MIT or Apache-2.0, usable on th
 compose  glass, text, small moving parts     ┘
 core     settings, dates, search, parsers, which button belongs to which window
 platform windows, keys, sound, media, network, notifications, taskbar, tray
+gear     batteries of wireless devices, from the Wireless Battery project
 shell    state, views, input, and the loop that ties them together
 ```
 

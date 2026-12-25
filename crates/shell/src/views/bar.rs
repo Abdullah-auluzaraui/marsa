@@ -225,6 +225,7 @@ pub fn gear_glyph(d: &smooth_core::gear::Gear) -> char {
         Mouse => g::MOUSE,
         Headset => g::HEADPHONES,
         Keyboard => g::KEYBOARD,
+        Gamepad => g::GAMEPAD,
     }
 }
 pub fn battery_glyph(b: &smooth_platform::power::Battery) -> char {

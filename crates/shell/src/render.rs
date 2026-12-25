@@ -553,7 +553,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     };
     st.wifi_ask = Some("Library".into());
     st.language = Some(if smooth_core::i18n::rtl() { "ع" } else { "EN" }.into());
-    let gear = |name: &str, percent, kind| smooth_core::gear::Gear { name: name.into(), percent, kind };
+    let gear = |name: &str, percent, kind| smooth_core::gear::Gear { id: name.into(), name: name.into(), percent, kind };
     st.gear = vec![gear("Mouse X11", 12, smooth_core::gear::Kind::Mouse), gear("Cloud II", 80, smooth_core::gear::Kind::Headset)];
     st.battery = Some(os::power::Battery { percent: 78, charging: false, plugged: false, saver: false, minutes: Some(312) });
     st.screens = vec![os::power::Screen { monitor: 1, level: 0.7 }];

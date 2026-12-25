@@ -111,7 +111,6 @@ fn answers_of_programs() {
     feed(&["Current week (all models): 28% used · day 3 of 7 · resets Jan 2, 6:30am (Asia/Riyadh)"], |t| {
         let _ = usage::claude_says(&serde_json::json!({ "local_command": "usage", "result": t }).to_string(), 1_798_000_000, 10_800);
     });
-    feed(&["Attack Shark X11  [2.4 GHz receiver]  62%   (xenta:FA60)", "Cloud II  [HeadsetControl]  asleep"], |t| drop(smooth_core::gear::read(t, &[])));
 }
 
 #[test]

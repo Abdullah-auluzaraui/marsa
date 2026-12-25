@@ -3,6 +3,7 @@ use smooth_core::agents::Agent;
 use smooth_core::color::Color;
 use smooth_core::date::{self, Date};
 use smooth_core::feeds::{self, Town, Weather};
+use smooth_core::gear::Gear;
 use smooth_core::i18n::tr;
 use smooth_core::i18n::Tongue;
 use smooth_core::ics::{self, Event};
@@ -52,8 +53,8 @@ pub enum Msg {
     Events(Vec<Event>),
     Github(Vec<(Date, u8, u32)>),
     Limits(Vec<Plan>, Found),
-    /// What the program for wireless devices lists.
-    Gear(String),
+    /// Batteries of wireless devices.
+    Gear(Vec<Gear>),
     Release(crate::update::Answer),
     /// How much of the new version is here, 0–1.
     Fetched(f32),
@@ -472,15 +473,13 @@ fn ask(exe: &std::path::Path, args: &[&str]) -> Option<String> {
     // Something it left running may still hold the pipe.
     rx.recv_timeout(Duration::from_secs(2)).ok().filter(|_| ok == Some(true))
 }
-/// Batteries of wireless mice and headsets, from a program of its own that knows them.
-pub fn gear(link: &Link) {
-    let exe = std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join(r"Programs\Wireless Battery\WirelessBattery.exe"));
-    let Some(exe) = exe.filter(|e| e.is_file()) else { return };
+/// Batteries of wireless devices. One reading at a time: a device that never answers holds up only itself.
+pub fn gear(link: &Link, before: Vec<Gear>) {
+    static ONE: Mutex<()> = Mutex::new(());
     let link = link.clone();
     thread("gear", move || {
-        if let Some(list) = ask(&exe, &["--list"]).filter(|l| !l.trim().is_empty()) {
-            link.send(Msg::Gear(list));
-        }
+        let Ok(_one) = ONE.try_lock() else { return };
+        link.send(Msg::Gear(smooth_gear::read(&before)));
     });
 }
 fn codex() -> Option<Plan> {

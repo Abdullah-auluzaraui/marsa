@@ -235,6 +235,10 @@ fn wifi(ui: &mut Ui, mut a: Rect) {
     }
 }
 
+/// Without what is among the wireless devices already.
+fn paired(st: &State) -> impl Iterator<Item = &smooth_platform::net::Bluetooth> {
+    st.net.devices.iter().filter(|d| st.net.bluetooth == Some(true) && !st.gear.iter().any(|g| g.name == d.name))
+}
 fn bluetooth(ui: &mut Ui, mut a: Rect) {
     let st = ui.st;
     let on = st.net.bluetooth.unwrap_or(false);
@@ -242,7 +246,7 @@ fn bluetooth(ui: &mut Ui, mut a: Rect) {
     let foot = a.cut_bottom(36.0);
     ui.button(foot, Some(g::ADD), tr("Devices"), Kind::Normal, Act::Url("ms-settings:bluetooth".into()));
     a.cut_bottom(10.0);
-    let n = st.gear.len() + if on { st.net.devices.len() } else { 0 };
+    let n = st.gear.len() + paired(st).count();
     if n > 0 {
         ui.out.body = Some((a, n as f32 * 48.0));
     } else if !on {
@@ -342,7 +346,7 @@ pub fn body(ui: &mut Ui, q: Quick) {
                 ui.text(&d.name, rect(r.x, r.y + 4.0, r.w, 20.0), 13.0, 600, c.text);
                 ui.text(tr("Wireless"), rect(r.x, r.y + 22.0, r.w, 16.0), 11.5, 400, c.dim);
             }
-            for d in st.net.devices.iter().filter(|_| st.net.bluetooth == Some(true)) {
+            for d in paired(st) {
                 let mut r = a.cut_top(48.0).inset(12.0, 2.0);
                 ui.p.icon(g::BLUETOOTH, r.cut_left(20.0), 15.0, if d.connected { c.accent } else { c.dim });
                 r.cut_left(12.0);
