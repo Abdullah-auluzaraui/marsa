@@ -9,8 +9,9 @@ const COLS: usize = 6;
 const TILE: f32 = 92.0;
 pub const ROWS: usize = 7;
 const ROW: f32 = 50.0;
-/// What the card next to the results needs for everything that can be done with an app.
-const CARD: f32 = 300.0;
+/// The card next to the results: its picture, names and button, and a line for everything else that can be done.
+const CARD: f32 = 198.0;
+const LINE: f32 = 34.0;
 
 /// What is pinned in Start: the user's choice, or else the taskbar's pins.
 pub fn pinned(st: &State) -> Vec<String> {
@@ -33,7 +34,9 @@ fn searching(st: &State) -> bool {
 
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     if searching(st) {
-        let list = (st.results.len().min(ROWS) as f32 * ROW).max(CARD);
+        let list = (st.results.len().min(ROWS) as f32 * ROW).max(CARD + 3.0 * LINE);
+        // Enough for any of them, so that it stays as it is while going through the list.
+        let list = st.results.iter().take(ROWS).map(|h| CARD + h.more.len() as f32 * LINE).fold(list, f32::max);
         return (800.0f32.min(ctx.w - 24.0), PAD + 48.0 + 12.0 + list + 12.0 + 20.0 + PAD);
     }
     let pins = pinned(st).len().div_ceil(COLS).clamp(1, 3) as f32;
@@ -193,15 +196,16 @@ fn results(ui: &mut Ui, mut a: Rect) {
     side.cut_top(12.0);
     ui.button(side.cut_top(36.0), None, tr("Open"), Kind::Primary, Act::Result(st.selected));
     for (gl, l, act) in &h.more {
-        if side.h < 34.0 {
+        if side.h < LINE {
             break;
         }
         side.cut_top(2.0);
         let mut r = side.cut_top(32.0);
+        let bad = *gl == g::DELETE;
         ui.spot(r, l, 10.0, act.clone());
         r.cut_left(10.0);
-        ui.p.icon(*gl, r.cut_left(18.0), 14.0, c.dim);
+        ui.p.icon(*gl, r.cut_left(18.0), 14.0, if bad { c.bad } else { c.dim });
         r.cut_left(10.0);
-        ui.text(l, r, 13.0, 400, c.text);
+        ui.text(l, r, 13.0, 400, if bad { c.bad } else { c.text });
     }
 }

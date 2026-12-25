@@ -1,23 +1,35 @@
 //! Right-click menus.
+use crate::search;
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::painter::Shared;
 use smooth_core::i18n::tr;
 use smooth_core::rect;
+use smooth_core::removal::{self, Remove};
 use smooth_core::store::StashKind;
 
 struct Item {
     glyph: char,
-    label: &'static str,
+    label: String,
     act: Act,
     bad: bool,
 }
 const ROW: f32 = 34.0;
 const GAP: f32 = 9.0;
+/// Marks a line that only says something.
+const QUESTION: char = ' ';
 
+/// Names what the uninstaller belongs to, which may be more than the app that was clicked.
+pub fn question(st: &State, id: &str) -> String {
+    let name = match st.app(id).map(|a| &a.remove) {
+        Some(Remove::Entry(e)) => removal::title(&st.app_name(id), e),
+        _ => st.app_name(id),
+    };
+    tr("Uninstall {}?").replace("{}", &name)
+}
 fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
-    let i = |glyph, label, act| Some(Item { glyph, label, act, bad: false });
-    let bad = |glyph, label, act| Some(Item { glyph, label, act, bad: true });
+    let i = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: false });
+    let bad = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: true });
     match m {
         Menu::App(id) => {
             let t = st.tasks.iter().find(|t| t.id == *id);
@@ -32,6 +44,7 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
             if !game {
                 v.push(i(g::SHIELD, tr("Run as administrator"), Act::Admin(id.clone())));
             }
+            v.extend(search::place(st, id).map(|(glyph, label, act)| i(glyph, label, act)));
             if t.is_some_and(|t| t.windows.len() > 1) {
                 // The way to them without a mouse to hover with.
                 v.push(i(g::APPS, tr("All windows"), Act::Windows(id.clone())));
@@ -52,16 +65,21 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
             v
         }
         Menu::StartApp(id) => {
-            let pinned = super::start::pinned(st).contains(id);
-            let bar = st.pins().contains(id);
+            let [run, pins, gone] = search::with_app(st, id);
             let mut v = vec![i(g::WINDOW, tr("Open"), Act::Launch(id.clone()))];
-            if !id.starts_with("steam:") {
-                v.push(i(g::SHIELD, tr("Run as administrator"), Act::Admin(id.clone())));
-            }
+            v.extend(run.into_iter().map(|(glyph, label, act)| i(glyph, label, act)));
             v.push(None);
-            v.push(i(if pinned { g::UNPIN } else { g::PIN }, if pinned { tr("Unpin from Start") } else { tr("Pin to Start") }, Act::StartPin(id.clone(), !pinned)));
-            v.push(if bar { i(g::UNPIN, tr("Unpin from the bar"), Act::Unpin(id.clone())) } else { i(g::PIN, tr("Pin to the bar"), Act::Pin(id.clone())) });
+            v.extend(pins.into_iter().map(|(glyph, label, act)| i(glyph, label, act)));
+            if !gone.is_empty() {
+                v.push(None);
+                v.extend(gone.into_iter().map(|(glyph, label, act)| bad(glyph, label, act)));
+            }
             v
+        }
+        Menu::Uninstall(id) => {
+            // The question comes first, right under the pointer, so a second click hits nothing.
+            let first = Item { glyph: QUESTION, label: question(st, id), act: Act::None, bad: false };
+            vec![Some(first), None, bad(g::DELETE, tr("Uninstall"), Act::Uninstall(id.clone())), i(g::CLOSE, tr("Cancel"), Act::None)]
         }
         Menu::File(path) => {
             vec![i(g::WINDOW, tr("Open"), Act::Url(path.clone())), i(g::FOLDER, tr("Show in folder"), Act::Reveal(path.clone())), i(g::COPY, tr("Copy the path"), Act::Copy(path.clone()))]
@@ -114,7 +132,8 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
 
 pub fn size(st: &State, sh: &Shared, m: &Menu) -> (f32, f32) {
     let v = items(st, m);
-    let w = v.iter().flatten().map(|i| sh.measure(i.label, 13.0, 400, None).0).fold(120.0, f32::max);
+    let w = v.iter().flatten().map(|i| sh.measure(&i.label, 13.0, if i.glyph == QUESTION { 600 } else { 400 }, None).0 - if i.glyph == QUESTION { 28.0 } else { 0.0 });
+    let w = w.fold(120.0, f32::max).min(320.0);
     (w.ceil() + 68.0, v.iter().map(|i| if i.is_some() { ROW } else { GAP }).sum::<f32>() + 14.0)
 }
 
@@ -128,11 +147,15 @@ pub fn draw(ui: &mut Ui, m: &Menu) {
             continue;
         };
         let r = a.cut_top(ROW);
-        ui.spot(r, i.label, 11.0, i.act);
+        if i.glyph == QUESTION {
+            ui.text(&i.label, r.inset(11.0, 0.0), 13.0, 600, c.text);
+            continue;
+        }
+        ui.spot(r, &i.label, 11.0, i.act);
         let mut q = r.inset(11.0, 0.0);
         let col = if i.bad { c.bad } else { c.text };
         ui.p.icon(i.glyph, q.cut_left(16.0), 14.0, if i.bad { c.bad } else { c.dim });
         q.cut_left(12.0);
-        ui.text(i.label, q, 13.0, 400, col);
+        ui.text(&i.label, q, 13.0, 400, col);
     }
 }

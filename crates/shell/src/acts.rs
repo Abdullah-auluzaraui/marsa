@@ -7,6 +7,7 @@ use crate::surface::{Poke, STEP};
 use crate::views::topic;
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
+use smooth_core::removal::Remove;
 use smooth_core::store::{OwnEvent, StashKind, Todo};
 use smooth_core::{quickadd, Rect};
 use smooth_platform::{apps, audio, clipboard, media, net, notify, power, taskbar, tray, util, wallpaper, wins};
@@ -75,6 +76,15 @@ impl App {
                     v.push(id);
                 }
                 self.set(|c| c.bar.start_pins = Some(v));
+            }
+            Act::Uninstall(id) => {
+                self.close(false);
+                if let Some(a) = self.st.app(&id).cloned() {
+                    if matches!(a.remove, Remove::Package(_)) {
+                        self.say(&tr("Uninstalling {}").replace("{}", &a.name), "");
+                    }
+                    jobs::uninstall(&self.link, a);
+                }
             }
             Act::HideApp(id) => self.set(|c| c.bar.hidden_apps.push(id)),
             Act::ChooseIcon(id) => {

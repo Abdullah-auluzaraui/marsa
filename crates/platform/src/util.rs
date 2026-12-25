@@ -79,6 +79,23 @@ pub fn reg_bytes(root: HKEY, path: &str, name: &str) -> Option<Vec<u8>> {
         Some(v)
     }
 }
+/// The names of the keys under a key.
+pub fn reg_keys(root: HKEY, path: &str) -> Vec<String> {
+    let mut out = vec![];
+    unsafe {
+        let mut k = HKEY::default();
+        if RegOpenKeyExW(root, &HSTRING::from(path), None, KEY_READ, &mut k).is_ok() {
+            // No key has a longer name.
+            let (mut b, mut n) = ([0u16; 256], 256);
+            while RegEnumKeyExW(k, out.len() as u32, Some(PWSTR(b.as_mut_ptr())), &mut n, None, None, None, None).is_ok() {
+                out.push(String::from_utf16_lossy(&b[..n as usize]));
+                n = 256;
+            }
+            let _ = RegCloseKey(k);
+        }
+    }
+    out
+}
 pub fn reg_text(root: HKEY, path: &str, name: &str) -> Option<String> {
     let b = reg_bytes(root, path, name)?;
     Some(text(&b.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect::<Vec<_>>()))

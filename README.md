@@ -31,7 +31,8 @@ notification, a volume change, a microphone or camera in use, a login code to co
 - to-do list, notifications, calendar. “Dentist at 3 pm tomorrow” is enough to add an event.
 
 **Start and search** open with the Windows key: apps, Steam games, settings, files, sums, a few words with a meaning
-of their own (`timer 10`, `yt lo-fi`, `gh rust`), and the web.
+of their own (`timer 10`, `yt lo-fi`, `gh rust`), and the web. A right click on an app pins it, runs it as administrator, shows where
+its file is, or uninstalls it.
 
 **Alt+Tab** shows live windows. Type to filter, press a number to jump, Delete to close.
 
@@ -101,7 +102,7 @@ Release build, Ryzen 7 9800X3D, Radeon RX 7900 XTX, Windows 11 build 26300, Dece
 
 | | |
 |---|---|
-| Program file | 3.0 MB, nothing beside it |
+| Program file | 3.1 MB, nothing beside it |
 | From starting it to seeing the bar | 120–150 ms |
 | Private memory, one 1080p screen | 25 MB; 36 MB after Start has shown its apps |
 | Private memory, three screens | 37 MB |

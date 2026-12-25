@@ -4,6 +4,7 @@ use smooth_core::color::Color;
 use smooth_core::date::Date;
 use smooth_core::feeds::{self, Town, Weather};
 use smooth_core::ics::{self, Event};
+use smooth_core::removal::Remove;
 use smooth_core::store::StashKind;
 use smooth_core::usage::{self, Plan};
 use smooth_platform as os;
@@ -14,7 +15,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 
@@ -33,6 +34,8 @@ pub enum Msg {
     Stats(os::stats::Stats, Option<Vec<os::stats::Process>>),
     Copied(StashKind),
     Icon(String, Option<Pixels>),
+    /// The id and the name of an app that is gone, or what went wrong.
+    Uninstalled(String, String, Result<(), String>),
     Apps(Vec<os::apps::App>),
     Pins(Vec<String>),
     Name(String, String),
@@ -177,6 +180,34 @@ pub fn apps(link: &Link) {
         }
         v.sort_by_key(|a| a.name.chars().flat_map(|c| smooth_core::search::fold(c).to_lowercase()).collect::<String>());
         link.send(Msg::Apps(v));
+    });
+}
+/// Remove an app, and tell when it is gone. An uninstaller asks questions and starts others to do the
+/// work, so what counts is the list of Windows. After ten minutes nobody waits any more.
+pub fn uninstall(link: &Link, a: os::apps::App) {
+    let link = link.clone();
+    thread("uninstall", move || {
+        let there = || match &a.remove {
+            Remove::Entry(e) => os::apps::listed(e),
+            Remove::Steam(_) => os::apps::steam().iter().any(|g| g.id == a.id),
+            _ => false,
+        };
+        let done = match os::apps::uninstall(&a.remove) {
+            Ok(false) => return,
+            Ok(true) => {
+                let mut turns = 0;
+                while there() {
+                    turns += 1;
+                    if turns > 300 {
+                        return;
+                    }
+                    std::thread::sleep(Duration::from_secs(2));
+                }
+                Ok(())
+            }
+            Err(e) => Err(e),
+        };
+        link.send(Msg::Uninstalled(a.id, a.name, done));
     });
 }
 pub fn describe(link: &Link, exe: String) {

@@ -3,6 +3,18 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## Next
+
+### New
+
+- The menu of an app in Start and in search opens the location of its file, and uninstalls it after a question. Apps from the Store
+  also have a way to their settings there.
+- The menu of an app on the bar opens the location of its file too.
+
+### Better
+
+- Menus over a panel are frosted, so that the text under them no longer shines through.
+
 ## 0.2.0
 
 The first version to download, and the first that can replace itself with the next one.

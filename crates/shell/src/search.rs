@@ -2,6 +2,7 @@
 use crate::state::*;
 use crate::ui::g;
 use smooth_core::i18n::tr;
+use smooth_core::removal::Remove;
 use smooth_core::{calc, quickadd, search};
 
 /// Pages of Windows settings people look for, with words they might type.
@@ -40,24 +41,48 @@ pub fn app_hit(st: &State, id: &str, score: i32) -> Hit {
     let key = st.cfg.bar.icons.get(id).cloned().unwrap_or(id.into());
     let game = id.starts_with("steam:");
     let mut h = hit(&st.app_name(id), "", IconRef::App(key), if game { tr("Game") } else { tr("App") }, Act::Launch(id.into()), score);
-    h.more = with_app(st, id);
+    h.more = with_app(st, id).concat();
     h
 }
-/// What else can be done with an app.
-fn with_app(st: &State, id: &str) -> Vec<(char, &'static str, Act)> {
-    let mut v = vec![];
+/// Where the program of an app is.
+pub fn place(st: &State, id: &str) -> Option<(char, &'static str, Act)> {
+    let a = st.app(id);
+    let act = match a {
+        // A pinned program goes by its path.
+        None if id.contains(":\\") => Act::Reveal(id.into()),
+        Some(a) if a.target.contains(":\\") => Act::Reveal(a.target.clone()),
+        Some(a) if !a.place.is_empty() => Act::Url(a.place.clone()),
+        _ => return None,
+    };
+    Some((g::FOLDER, tr("Open file location"), act))
+}
+/// What else can be done with an app: to run it, to have it at hand, to be rid of it.
+pub fn with_app(st: &State, id: &str) -> [Vec<(char, &'static str, Act)>; 3] {
+    let mut run = vec![];
     if !id.starts_with("steam:") {
-        v.push((g::SHIELD, tr("Run as administrator"), Act::Admin(id.into())));
+        run.push((g::SHIELD, tr("Run as administrator"), Act::Admin(id.into())));
     }
+    run.extend(place(st, id));
+    if let Some((family, _)) = id.split_once('!') {
+        run.push((g::SETTINGS, tr("App settings"), Act::Url(format!("ms-settings:appsfeatures-app?{family}"))));
+    }
+    let mut v = vec![];
     let start = crate::views::start::pinned(st).iter().any(|p| p == id);
     v.push(if start { (g::UNPIN, tr("Unpin from Start"), Act::StartPin(id.into(), false)) } else { (g::PIN, tr("Pin to Start"), Act::StartPin(id.into(), true)) });
     let bar = st.pins().iter().any(|p| p == id);
     v.push(if bar { (g::UNPIN, tr("Unpin from the bar"), Act::Unpin(id.into())) } else { (g::PIN, tr("Pin to the bar"), Act::Pin(id.into())) });
-    v
+    let gone = match st.app(id).map_or(&Remove::No, |a| &a.remove) {
+        Remove::No => vec![],
+        // Steam asks by itself, and the list of Windows has a button of its own.
+        Remove::Steam(_) => vec![(g::DELETE, tr("Uninstall…"), Act::Uninstall(id.into()))],
+        Remove::List => vec![(g::DELETE, tr("Uninstall…"), Act::Url("ms-settings:appsfeatures".into()))],
+        Remove::Package(_) | Remove::Entry(_) => vec![(g::DELETE, tr("Uninstall…"), Act::Open(What::Menu(Menu::Uninstall(id.into()))))],
+    };
+    [run, v, gone]
 }
 /// After something was pinned or unpinned, with the results still on the screen.
 pub fn pins_changed(st: &mut State) {
-    let more: Vec<_> = st.results.iter().map(|h| if let Act::Launch(id) = &h.act { Some(with_app(st, id)) } else { None }).collect();
+    let more: Vec<_> = st.results.iter().map(|h| if let Act::Launch(id) = &h.act { Some(with_app(st, id).concat()) } else { None }).collect();
     for (h, more) in st.results.iter_mut().zip(more) {
         h.more = more.unwrap_or(std::mem::take(&mut h.more));
     }
@@ -149,7 +174,7 @@ mod tests {
     fn state() -> State {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false };
         let mut st = State::new(Default::default(), look);
-        st.apps = ["Notepad", "Notion", "Steam", "Calculator"].iter().map(|n| smooth_platform::apps::App { id: n.to_lowercase(), name: n.to_string(), target: String::new() }).collect();
+        st.apps = ["Notepad", "Notion", "Steam", "Calculator"].iter().map(|n| smooth_platform::apps::App { id: n.to_lowercase(), name: n.to_string(), ..Default::default() }).collect();
         st
     }
     #[test]
@@ -175,6 +200,20 @@ mod tests {
         pins_changed(&mut st);
         assert!(can(&st, false) && !can(&st, true));
         assert!(st.results.iter().filter(|h| !matches!(h.act, Act::Launch(_))).all(|h| h.more.is_empty()));
+    }
+    #[test]
+    fn an_app_can_be_found_and_removed() {
+        let mut st = state();
+        let what = |st: &State, id: &str| with_app(st, id).concat().iter().map(|m| m.1).collect::<Vec<_>>();
+        let (at, off) = ("Open file location", "Uninstall…");
+        assert!(![at, off].iter().any(|t| what(&st, "notepad").contains(t)));
+        (st.apps[0].target, st.apps[0].remove) = (r"C:\Notes\n.exe".into(), Remove::Entry(Default::default()));
+        assert!([at, off].iter().all(|t| what(&st, "notepad").contains(t)));
+        // Nothing goes without a question.
+        assert!(with_app(&st, "notepad")[2].iter().all(|m| matches!(&m.2, Act::Open(What::Menu(Menu::Uninstall(id))) if id == "notepad")));
+        (st.apps[1].id, st.apps[1].place) = ("Notion_x!App".into(), r"C:\Apps\Notion".into());
+        assert!([at, "App settings"].iter().all(|t| what(&st, "Notion_x!App").contains(t)));
+        assert!(what(&st, r"D:\tool.exe").contains(&at));
     }
     /// Reads the sources, so that no text of the interface is forgotten.
     #[test]

@@ -46,6 +46,9 @@ changes, because none of them has a size of its own.
 Three backdrops: *live* (blurred windows behind, from the host backdrop brush), *wallpaper* (a blurred picture painted once, the
 cheapest that still looks like glass) and *solid* (also used when Windows is told to show no transparency).
 
+The live backdrop shows what is behind the *window*, never the glass below in the same window. So a menu, which opens over panels, has a second
+blur between backdrop and tint that takes care of those (`Glass::over`).
+
 ## Movement
 
 `motion` describes springs by angular frequency and damping, and keeps an exact model of each one that runs. When a movement is
@@ -176,6 +179,16 @@ understand is the same as none.
 Windows gives other programs the words of a notification but not its picture. That is in the original text, which Windows keeps in
 `wpndatabase.db`; it is opened read-only, with the SQLite that comes with Windows, and only when there is a new notification. If that ever stops working, the icon of the app
 is shown instead.
+
+## Uninstalling
+
+Windows has a list of apps and a list of uninstallers, and nothing that ties one to the other. `core/removal.rs` does, by the name without its
+version, the program the entry shows as its icon, and the folder. A folder that holds several entries proves nothing, and two entries that fit equally
+well are none. Then, and for everything without an entry, the menu leads to *Installed apps* in the settings of Windows.
+
+Packages are removed by Windows directly, games by Steam, and the rest by their own uninstaller. Quite a few of those ask nothing, so Smooth does, and
+names what the entry says: “Git”, not the “Git Bash” that was clicked. As uninstallers copy themselves elsewhere and end at once, the end of the
+process means nothing. An app counts as gone when its entry is, and only then do its pins go.
 
 ## Updating
 

@@ -55,6 +55,8 @@ pub enum Quick {
 pub enum Menu {
     App(String),
     StartApp(String),
+    /// Asks first: many uninstallers do not.
+    Uninstall(String),
     File(String),
     Bar,
     Power,
@@ -142,6 +144,7 @@ pub enum Act {
     Pin(String),
     Unpin(String),
     StartPin(String, bool),
+    Uninstall(String),
     HideApp(String),
     ChooseIcon(String),
     ResetIcon(String),
@@ -493,10 +496,13 @@ impl State {
         app.or_else(|| self.apps.iter().find(|a| !name.is_empty() && a.name == *name)).map_or(id, |a| &a.id).clone()
     }
     pub fn app_name(&self, id: &str) -> String {
-        if let Some(a) = self.apps.iter().find(|a| a.id == id) {
+        if let Some(a) = self.app(id) {
             return a.name.clone();
         }
         self.names.get(id).cloned().unwrap_or_else(|| os::util::file_stem(id))
+    }
+    pub fn app(&self, id: &str) -> Option<&os::apps::App> {
+        self.apps.iter().find(|a| a.id == id)
     }
     pub fn pins(&self) -> &[String] {
         self.cfg.bar.pins.as_deref().unwrap_or(&self.taskbar_pins)
