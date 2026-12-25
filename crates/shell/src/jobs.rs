@@ -108,6 +108,7 @@ impl Loader {
     pub fn new(link: &Link) -> Loader {
         let (tx, rx) = channel::<String>();
         let rx = Arc::new(Mutex::new(rx));
+        crate::icons::open();
         for _ in 0..4 {
             let (rx, link) = (rx.clone(), link.clone());
             thread("pictures", move || loop {
@@ -213,7 +214,9 @@ pub fn stats(link: &Link) -> Sender<Option<bool>> {
 pub fn apps(link: &Link) {
     let link = link.clone();
     thread("apps", move || {
-        link.send(Msg::Pins(os::apps::taskbar_pins()));
+        let was = kept_apps();
+        let bar = os::apps::taskbar_pins();
+        link.send(Msg::Pins(bar.clone()));
         let mut v = os::apps::installed();
         for g in os::apps::steam() {
             // Steam puts shortcuts of its own into the Start menu.
@@ -225,9 +228,27 @@ pub fn apps(link: &Link) {
         link.send(Msg::Apps(v.clone()));
         let pins = ask("powershell.exe".as_ref(), &["-NoProfile", "-NonInteractive", "-Command", START_PINS]).map(|l| os::apps::start_pins(&l, &v));
         // An older Windows cannot tell.
-        if let Some(p) = pins.filter(|p| !p.is_empty()) {
-            link.send(Msg::StartPins(p));
+        let pins = pins.filter(|p| !p.is_empty());
+        if let Some(p) = &pins {
+            link.send(Msg::StartPins(p.clone()));
         }
+        let now = (v, bar, pins.unwrap_or_else(|| was.2.clone()));
+        if now != was {
+            let _ = smooth_core::store::save(&data_dir().join("apps.json"), &now);
+        }
+    });
+}
+/// All apps, the pins of the taskbar and those of the Start menu, as they were last time. Good enough
+/// until Windows has been asked, which takes seconds right after signing in.
+pub fn kept_apps() -> (Vec<os::apps::App>, Vec<String>, Vec<String>) {
+    smooth_core::store::load(&data_dir().join("apps.json"))
+}
+/// Look at the icons again, when there is nothing better to do.
+pub fn icons(link: &Link, keys: Vec<String>) {
+    let link = link.clone();
+    thread("icons", move || {
+        os::util::step_back();
+        crate::icons::renew(keys, |k, p| link.send(Msg::Icon(k, Some(p))));
     });
 }
 /// Windows gives the pins of its Start menu to nothing but this command, and only into a file.

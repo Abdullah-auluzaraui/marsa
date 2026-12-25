@@ -1,9 +1,10 @@
 //! How an app is taken off the computer. Windows keeps a list of uninstallers and a list of apps, and
 //! nothing that ties them together. A wrong guess removes the wrong program, so in doubt there is none.
 use crate::search::fold;
+use serde::{Deserialize, Serialize};
 
 /// One line of the list behind "Installed apps".
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Entry {
     /// Its place in the registry, to see later whether it is still there.
     pub key: String,
@@ -14,7 +15,7 @@ pub struct Entry {
     pub command: String,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub enum Remove {
     /// A part of Windows, or not a program at all.
     #[default]

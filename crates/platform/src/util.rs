@@ -244,6 +244,12 @@ pub fn earn_foreground() {
     }
 }
 
+/// This thread is in no hurry, neither for the processor nor for the disk.
+pub fn step_back() {
+    unsafe {
+        let _ = SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN);
+    }
+}
 pub fn thread(name: &str, f: impl FnOnce() + Send + 'static) {
     let r = std::thread::Builder::new().name(name.into()).stack_size(512 * 1024).spawn(move || unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);

@@ -4,11 +4,12 @@ use crate::win::{call, Call};
 use smooth_core::i18n::tr;
 use smooth_core::store::write_atomic;
 use smooth_core::APP;
-use smooth_platform::{apps, taskbar, util};
+use smooth_platform::{apps, startup, taskbar, util};
 use std::io::{Read, Write};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::Duration;
 use windows::core::{Error, HSTRING};
 use windows::Win32::Foundation::E_FAIL;
@@ -19,6 +20,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 type Done = windows::core::Result<()>;
 
+/// Where it was until 0.6.1, and still is where Windows allows no task.
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 /// Task Manager's switch for it.
 const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
@@ -31,18 +33,32 @@ fn wrong(m: impl std::fmt::Display) -> Error {
     Error::new(E_FAIL, m.to_string())
 }
 
+/// What `autostart` said last. When Windows shuts down it is too late to ask.
+pub static STARTS: AtomicBool = AtomicBool::new(false);
+
 pub fn autostart() -> bool {
     let off = util::reg_bytes(HKEY_CURRENT_USER, APPROVED, APP).is_some_and(|b| b.first().is_some_and(|b| b & 1 != 0));
-    !off && util::reg_text(HKEY_CURRENT_USER, RUN, APP).is_some()
+    let on = startup::on(APP) || !off && util::reg_text(HKEY_CURRENT_USER, RUN, APP).is_some();
+    STARTS.store(on, Relaxed);
+    on
 }
 pub fn set_autostart(on: bool) -> Done {
-    util::reg_delete(HKEY_CURRENT_USER, APPROVED, APP);
     if on {
-        util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{}\"", exe().display()))
-    } else {
-        util::reg_delete(HKEY_CURRENT_USER, RUN, APP);
-        Ok(())
+        return start_at_sign_in(&exe());
     }
+    util::reg_delete(HKEY_CURRENT_USER, APPROVED, APP);
+    util::reg_delete(HKEY_CURRENT_USER, RUN, APP);
+    startup::remove(APP)
+}
+fn start_at_sign_in(exe: &Path) -> Done {
+    let task = startup::add(APP, &exe.to_string_lossy());
+    util::reg_delete(HKEY_CURRENT_USER, APPROVED, APP);
+    if task.is_err() {
+        return util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{}\"", exe.display()));
+    }
+    // Not both: a second start opens the settings.
+    util::reg_delete(HKEY_CURRENT_USER, RUN, APP);
+    Ok(())
 }
 
 fn folder(var: &str, rest: &str) -> PathBuf {
@@ -101,15 +117,16 @@ pub fn install() -> Done {
     }
     if from != to {
         // From now on Windows starts the installed copy, not the downloaded one.
-        if util::reg_text(HKEY_CURRENT_USER, RUN, APP).is_some() {
-            util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{path}\""))?;
+        if autostart() {
+            start_at_sign_in(&to)?;
         }
         Command::new(&to).spawn().map_err(wrong)?;
     }
     Ok(())
 }
 
-/// After an update: *Installed apps* in Windows should show the version that is there now.
+/// After an update: *Installed apps* in Windows should show the version that is there now, and a start with
+/// Windows from before 0.6.2 leaves the queue.
 pub fn refresh() {
     let to = home().join("marsa.exe");
     if exe() != to || util::reg_text(HKEY_CURRENT_USER, REMOVE, "DisplayVersion").is_none() {
@@ -118,6 +135,9 @@ pub fn refresh() {
     let size = to.metadata().map(|m| m.len() / 1024).unwrap_or(0) as u32;
     let _ = util::reg_set_text(HKEY_CURRENT_USER, REMOVE, "DisplayVersion", env!("CARGO_PKG_VERSION"));
     let _ = util::reg_set_u32(HKEY_CURRENT_USER, REMOVE, "EstimatedSize", size);
+    if autostart() {
+        let _ = start_at_sign_in(&to);
+    }
 }
 
 /// Undo all of it. Settings and lists are deleted only when the user says so.

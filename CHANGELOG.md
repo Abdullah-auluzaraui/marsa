@@ -3,6 +3,20 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the program was Smooth.
 
+## 0.6.2
+
+### Fixed
+
+- With *Start with Windows* on, Marsa is there right after signing in. Before, it waited for its turn behind the other programs
+  that start with Windows, which could take minutes.
+- The light under the pointer has the shape of what it lights: whole rows in the settings, notifications in the pill, and a few
+  smaller buttons. The keyboard language sits in the middle of its button, in Arabic too.
+
+### Better
+
+- Marsa remembers your apps and their icons, so Start is complete the moment it opens, right after signing in too.
+- With *Start with Windows* on, the Windows taskbar stays hidden between two sessions, and no longer shows up before Marsa.
+
 ## 0.6.1
 
 ### Better

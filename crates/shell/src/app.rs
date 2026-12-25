@@ -46,6 +46,9 @@ pub enum Tick {
     /// Is anything covering a screen?
     Look,
     Cover,
+    /// Whatever is known from last time may have changed.
+    Apps,
+    Icons,
     Tip,
     /// Something from another program rests on an app.
     Raise,
@@ -295,6 +298,7 @@ impl App {
             memory: store::load(&crate::update::memory_file()),
             quit: false,
         };
+        (a.st.apps, a.st.taskbar_pins, a.st.start_pins) = jobs::kept_apps();
         a.tidy();
         a.look();
         a.windows();
@@ -303,7 +307,9 @@ impl App {
         // Everything else arrives while the bar is already there.
         wins::watch(a.link.post(Msg::Windows));
         os::privacy::watch(a.link.post(Msg::InUse));
-        a.refresh_apps();
+        // With the list from last time there is no hurry, and everything else that starts now has less to wait for.
+        a.after(Tick::Apps, if a.st.apps.is_empty() { 0 } else { 8000 });
+        a.after(Tick::Icons, 60_000);
         a.wallpaper();
         a.power();
         let now = Instant::now();
@@ -552,6 +558,16 @@ impl App {
                 self.after(Tick::Look, 2000);
             }
             Tick::Cover => taskbar::cover(),
+            Tick::Apps => self.refresh_apps(),
+            Tick::Icons => {
+                let st = &self.st;
+                let mut keys: Vec<String> = st.apps.iter().map(|a| a.id.clone()).chain(st.recent.iter().map(|r| r.1.clone())).collect();
+                // Programs that are in no list, but on the bar.
+                keys.extend(st.tasks.iter().map(|t| t.id.clone()).chain(crate::views::start::pinned(st)));
+                keys.sort();
+                keys.dedup();
+                jobs::icons(&self.link, keys);
+            }
             Tick::Tip => self.show_tip(),
             Tick::Raise => {
                 if let Some(w) = self.over.as_ref().and_then(|id| self.st.tasks.iter().find(|t| t.id == *id)?.windows.first()) {
@@ -909,9 +925,13 @@ impl App {
                 self.dirty |= topic::ICONS;
             }
             Msg::Apps(v) => {
+                if st.apps == v {
+                    return;
+                }
                 st.apps = v;
                 self.windows();
                 self.dirty |= topic::APPS | topic::SEARCH;
+                self.after(Tick::Icons, 60_000);
             }
             Msg::Uninstalled(_, name, Err(e)) => self.say(&format!("{}: {name}", tr("That did not work")), &e),
             Msg::Uninstalled(id, name, Ok(())) => {

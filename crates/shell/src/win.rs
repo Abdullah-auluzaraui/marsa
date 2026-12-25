@@ -200,7 +200,8 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 push(Ev::Ending);
                 return LRESULT(1);
             }
-            WM_ENDSESSION if w.0 != 0 => smooth_platform::taskbar::restore(),
+            // If we are back at the next sign-in, the taskbar stays away. Otherwise it would be the first thing to be seen there.
+            WM_ENDSESSION if w.0 != 0 && (l.0 as u32 & ENDSESSION_CLOSEAPP != 0 || !crate::install::STARTS.load(std::sync::atomic::Ordering::Relaxed)) => smooth_platform::taskbar::restore(),
             WM_GETOBJECT => {
                 if let Some(r) = crate::uia::answer(h, w, l) {
                     return r;

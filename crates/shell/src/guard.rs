@@ -7,6 +7,7 @@ use std::time::Duration;
 use windows::core::HSTRING;
 use windows::Win32::Foundation::*;
 use windows::Win32::System::Threading::*;
+use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_SHUTTINGDOWN};
 
 /// What a program that has panicked ends with.
 pub const PANIC: u32 = 101;
@@ -41,6 +42,10 @@ pub fn watch(pid: u32) {
         let _ = CloseHandle(p);
         (code, util::now() - started)
     };
+    // The main one has decided whether the taskbar should be there at the next sign-in.
+    if unsafe { GetSystemMetrics(SM_SHUTTINGDOWN) } != 0 {
+        return;
+    }
     // The next copy may be there already. It looks after the taskbar itself.
     if !running() {
         taskbar::restore();

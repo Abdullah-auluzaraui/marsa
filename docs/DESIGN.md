@@ -152,6 +152,8 @@ goes, and a screenshot that nobody took flies back into the pill.
    so it does not belong to the process tree of the main one and “End process tree” does not reach it.
    If Explorer is down at that moment, the guard keeps trying for ten minutes.
 3. If both die, the next start (or `marsa --restore`) finds the file.
+   When Windows shuts down and Marsa starts with it, this is done on purpose: Explorer remembers that its taskbar hides itself, so it is not the first
+   thing to be seen at the next sign-in.
 4. If Explorer restarts, it broadcasts `TaskbarCreated`. The new taskbar is hidden again.
 
 The bar reserves its strip as an ordinary app bar, so maximised windows end above it. A bar that hides by itself reserves nothing.
@@ -252,6 +254,7 @@ In `%LOCALAPPDATA%\Marsa` (or the folder in `SMOOTH_HOME`):
 | `todos.json`, `events.json`, `stash.json`, `screen.json` | your data |
 | `stash` | the pictures that were copied |
 | `taskbar.txt` | there only while the taskbar is hidden |
+| `apps.json`, `icons.bin` | all apps, pins and icons as they were last time, to begin with; read anew 8 and 60 seconds after the start |
 | `timer.json` | there only during an update: the timer that was running |
 | `update.json` | which version ran last, and which one you have been told about |
 | `claude.json` | the last plan limits Claude Code reported |
