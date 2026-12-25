@@ -935,6 +935,11 @@ impl App {
                 st.taskbar_pins = v;
                 self.windows();
             }
+            Msg::StartPins(v) => {
+                st.start_pins = v;
+                crate::search::pins_changed(st);
+                self.dirty |= topic::SEARCH;
+            }
             Msg::Name(exe, name) => {
                 st.names.insert(exe, name);
                 self.dirty |= topic::APPS | topic::STATS;

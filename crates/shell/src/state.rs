@@ -364,6 +364,8 @@ pub struct State {
     pub tasks: Vec<Task>,
     pub order: Vec<String>,
     pub taskbar_pins: Vec<String>,
+    /// Those of the Start menu of Windows; empty if it does not tell.
+    pub start_pins: Vec<String>,
     pub icons: RefCell<HashMap<String, Option<Rc<Bitmap>>>>,
     pub wanted: RefCell<HashSet<String>>,
 
@@ -454,6 +456,7 @@ impl State {
             tasks: vec![],
             order: vec![],
             taskbar_pins: vec![],
+            start_pins: vec![],
             icons: Default::default(),
             wanted: Default::default(),
             track: None,

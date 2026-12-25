@@ -45,6 +45,7 @@ pub enum Msg {
     Uninstalled(String, String, Result<(), String>),
     Apps(Vec<os::apps::App>),
     Pins(Vec<String>),
+    StartPins(Vec<String>),
     Name(String, String),
     Recent(Vec<(String, String)>),
     Files(String, Vec<os::files::Hit>),
@@ -221,9 +222,24 @@ pub fn apps(link: &Link) {
             }
         }
         v.sort_by_key(|a| a.name.chars().flat_map(|c| smooth_core::search::fold(c).to_lowercase()).collect::<String>());
-        link.send(Msg::Apps(v));
+        link.send(Msg::Apps(v.clone()));
+        let pins = ask("powershell.exe".as_ref(), &["-NoProfile", "-NonInteractive", "-Command", START_PINS]).map(|l| os::apps::start_pins(&l, &v));
+        // An older Windows cannot tell.
+        if let Some(p) = pins.filter(|p| !p.is_empty()) {
+            link.send(Msg::StartPins(p));
+        }
     });
 }
+/// Windows gives the pins of its Start menu to nothing but this command, and only into a file.
+const START_PINS: &str = "$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$f = Join-Path $env:TEMP \"marsa-start-$PID.json\"
+try {
+    Export-StartLayout -Path $f
+    foreach ($p in (Get-Content -LiteralPath $f -Raw -Encoding UTF8 | ConvertFrom-Json).pinnedList) {
+        [Environment]::ExpandEnvironmentVariables([string]$p.packagedAppId + $p.desktopAppId + $p.desktopAppLink)
+    }
+} finally { Remove-Item -LiteralPath $f -ErrorAction Ignore }";
 /// Remove an app, and tell when it is gone. An uninstaller asks questions and starts others to do the
 /// work, so what counts is the list of Windows. After ten minutes nobody waits any more.
 pub fn uninstall(link: &Link, a: os::apps::App) {

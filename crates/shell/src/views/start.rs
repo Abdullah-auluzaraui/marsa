@@ -13,10 +13,11 @@ const ROW: f32 = 50.0;
 const CARD: f32 = 198.0;
 const LINE: f32 = 34.0;
 
-/// What is pinned in Start: the user's choice, or else the taskbar's pins.
+/// What is pinned in Start: the user's choice, or else the pins of the Start menu, or else the taskbar's.
 pub fn pinned(st: &State) -> Vec<String> {
     match &st.cfg.bar.start_pins {
         Some(p) => p.clone(),
+        None if !st.start_pins.is_empty() => st.start_pins.clone(),
         None => st.pins().to_vec(),
     }
 }

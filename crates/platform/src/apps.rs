@@ -346,6 +346,27 @@ fn pin_id(list: &[u8]) -> Option<String> {
     }
 }
 
+/// Ids of what is pinned in the Start menu, from its own list: ids of apps and paths of shortcuts.
+pub fn start_pins(list: &str, apps: &[App]) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for l in list.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        let id = if l.contains(":\\") { link_id(l, apps) } else { apps.iter().find(|a| a.id.eq_ignore_ascii_case(l)).map(|a| a.id.clone()) };
+        // Windows also lists apps that are only offered, not installed.
+        if let Some(id) = id.filter(|id| !out.contains(id)) {
+            out.push(id);
+        }
+    }
+    out
+}
+fn link_id(lnk: &str, apps: &[App]) -> Option<String> {
+    let i: IShellItem2 = unsafe { SHCreateItemFromParsingName(&HSTRING::from(lnk), None).ok()? };
+    let (id, target) = (prop(&i, &PKEY_AppUserModel_ID), prop(&i, &PKEY_Link_TargetParsingPath));
+    let name = unsafe { i.GetDisplayName(SIGDN_NORMALDISPLAY).map(take).unwrap_or_default() };
+    let app = apps.iter().find(|a| a.id == id).or_else(|| apps.iter().find(|a| a.name == name && (a.target.is_empty() || a.target.eq_ignore_ascii_case(&target))));
+    // The shortcut itself still starts the right thing, arguments included.
+    Some(app.map_or(lnk.into(), |a| a.id.clone()))
+}
+
 /// Recently used documents, newest first: name and full path.
 pub fn recent(max: usize) -> Vec<(String, String)> {
     let Some(dir) = std::env::var_os("APPDATA") else { return vec![] };
@@ -394,6 +415,12 @@ pub fn write_link(at: &Path, exe: &str, args: &str, about: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn start_pins_keep_their_order_and_leave_out_what_is_not_installed() {
+        let a = |id: &str| App { id: id.into(), ..Default::default() };
+        let v = start_pins("B!App\r\nOffered!App\r\n\r\nC:\\nowhere\\gone.lnk\r\na!app\r\nB!App\r\n", &[a("A!App"), a("B!App")]);
+        assert_eq!(v, ["B!App", "A!App"]);
+    }
     #[test]
     fn a_shortcut_with_arguments_does_not_own_the_program() {
         let a = |n: &str, t: &str| App { id: n.into(), name: n.into(), target: t.into(), ..Default::default() };

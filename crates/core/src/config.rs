@@ -180,6 +180,7 @@ pub struct Bar {
     pub pins: Option<Vec<String>>,
     pub hidden_apps: Vec<String>,
     pub icons: BTreeMap<String, String>,
+    /// The same for Start, which begins with the pins of the Start menu.
     pub start_pins: Option<Vec<String>>,
 }
 
