@@ -1405,6 +1405,7 @@ impl App {
             s.island(island).or_else(|| s.island(Island::Pill))
         });
         let fresh = self.panel() != Some(&what);
+        let flows = self.panel().is_some_and(|p| crate::views::flows(&self.st, p, &what));
         let was = std::mem::take(&mut self.soft);
         self.shown.panel = Some(Panel { what: what.clone(), monitor, from: from.unwrap_or(rect(0.0, 0.0, 0.0, 0.0)) });
         self.passing = None;
@@ -1413,7 +1414,16 @@ impl App {
         self.focus = None;
         self.set_field(None);
         if fresh || was {
+            let mut top = std::mem::take(&mut self.st.top);
             self.prepare(&what);
+            if flows {
+                // Good enough until the next look, and better than an empty list for a moment.
+                match what {
+                    What::Widget(Island::Cpu) => top.sort_by(|a, b| b.cpu.total_cmp(&a.cpu)),
+                    _ => top.sort_by_key(|p| std::cmp::Reverse(p.memory)),
+                }
+                self.st.top = top;
+            }
         }
         self.dirty |= topic::VIEW;
         if what != What::Switcher && !self.run.hands_off {

@@ -46,6 +46,7 @@ pub enum Place {
 
 /// The scrolled part. It is painted in strips, and only the ones near the view exist.
 struct Body {
+    of: What,
     clip: ContainerVisual,
     scroller: ContainerVisual,
     strips: BTreeMap<i32, Layer>,
@@ -61,7 +62,7 @@ struct Body {
 }
 
 impl Body {
-    fn new(cx: &Cx, host: &ContainerVisual, area: Rect, total: f32) -> Result<Body> {
+    fn new(cx: &Cx, host: &ContainerVisual, of: &What, area: Rect, total: f32) -> Result<Body> {
         let c = &cx.gfx.compositor;
         let k = cx.scale;
         let a = px(area, k);
@@ -78,7 +79,7 @@ impl Body {
         thumb.SetOpacity(0.0)?;
         clip.Children()?.InsertAtTop(&thumb)?;
         host.Children()?.InsertAtTop(&clip)?;
-        Ok(Body { clip, scroller, strips: BTreeMap::new(), hover, ring: None, focus: None, caret: None, thumb, area, total, scroll: 0.0, out: Out::default() })
+        Ok(Body { of: of.clone(), clip, scroller, strips: BTreeMap::new(), hover, ring: None, focus: None, caret: None, thumb, area, total, scroll: 0.0, out: Out::default() })
     }
     fn paint(&mut self, cx: &Cx, w: &What, again: bool) -> Result<()> {
         let k = cx.scale;
@@ -274,6 +275,15 @@ impl Page {
         }
     }
 
+    /// The selection frame sets out from here.
+    fn ring_at(&mut self, cx: &Cx, at: Rect) -> Result<()> {
+        let f = Frame::new(cx.gfx, (self.size.w, self.size.h), (2.0 * cx.scale).round(), cx.st.pal.accent)?;
+        f.go(at, 12.0 * cx.scale, None, Duration::ZERO)?;
+        self.root.Children()?.InsertAtTop(&f.visual)?;
+        self.ring = Some(f);
+        Ok(())
+    }
+
     /// `at`: the glass' target in units of the interface.
     fn paint(&mut self, cx: &Cx, glass: &Glass, w: &What, at: Rect) -> Result<()> {
         let k = cx.scale;
@@ -283,8 +293,12 @@ impl Page {
             glass.pin(&self.root, p.w, p.h)?;
             glass.pin(&self.above, p.w, p.h)?;
             // These are as large as the page.
+            let ring = self.ring.as_ref().and_then(|f| f.at());
             for f in [self.hover.take(), self.ring.take(), self.focus.take()].into_iter().flatten() {
                 self.drop_part(&f.visual);
+            }
+            if let Some(at) = ring {
+                self.ring_at(cx, at)?;
             }
         }
         let mut out = Out::default();
@@ -298,13 +312,18 @@ impl Page {
         self.sprites(cx)?;
         match self.out.body {
             Some((area, total)) => {
-                if self.body.as_ref().is_none_or(|b| b.area != area || b.total != total) {
-                    let was = self.body.take();
-                    if let Some(b) = &was {
-                        self.drop_part(&b.clip);
+                if self.body.as_ref().is_none_or(|b| b.area != area || b.total != total || b.of != *w) {
+                    let mut was = self.body.take();
+                    let mut b = Body::new(cx, &self.root, w, area, total)?;
+                    if let Some(old) = was.take_if(|b| b.of != *w) {
+                        // Something else in the same place: one fades into the other.
+                        let out = cx.motion.content_out();
+                        fade(&old.clip, None, 0.0, out, Duration::ZERO)?;
+                        fade(&b.clip, Some(0.0), 1.0, cx.motion.content_in(), Duration::ZERO)?;
+                        self.gone.push((self.root.clone(), old.clip.cast()?, Instant::now() + out));
                     }
-                    let mut b = Body::new(cx, &self.root, area, total)?;
                     if let Some(old) = was {
+                        self.drop_part(&old.clip);
                         b.scroll = old.scroll.clamp(0.0, b.limit());
                         glide(&b.scroller, 0.0, -(b.scroll * k).round(), None)?;
                     }
@@ -767,7 +786,7 @@ impl Surface {
     /// Show `what` at `r`. Paints only when `dirty` touches what is shown.
     pub fn update(&mut self, cx: &Cx, what: &What, r: Rect, dirty: u32, spring: Option<Spring>) -> Result<()> {
         let key = views::key(cx.st, what);
-        let same = self.key == key && (self.what == *what || views::flows(&self.what, what));
+        let same = self.key == key && (self.what == *what || views::flows(cx.st, &self.what, what));
         let other = self.what != *what;
         self.what = what.clone();
         let sized = (px(r, cx.scale).w, px(r, cx.scale).h) != (self.page.size.w, self.page.size.h);
@@ -777,13 +796,10 @@ impl Surface {
             let mut next = Page::new(cx, &self.glass)?;
             // The selection frame crosses over from the old page.
             if let Some(at) = ring {
-                let f = Frame::new(cx.gfx, (px(r, cx.scale).w, px(r, cx.scale).h), (2.0 * cx.scale).round(), cx.st.pal.accent)?;
-                f.go(at, 12.0 * cx.scale, None, Duration::ZERO)?;
-                next.root.Children()?.InsertAtTop(&f.visual)?;
                 next.size = px(r, cx.scale);
                 self.glass.pin(&next.root, next.size.w, next.size.h)?;
                 self.glass.pin(&next.above, next.size.w, next.size.h)?;
-                next.ring = Some(f);
+                next.ring_at(cx, at)?;
             }
             next.paint(cx, &self.glass, what, r)?;
             let (out, into) = (cx.motion.content_out(), cx.motion.content_in());

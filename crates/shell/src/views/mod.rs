@@ -112,6 +112,7 @@ pub fn key(st: &State, w: &What) -> String {
         },
         What::Island(i) if st.cfg.bar.together().contains(i) => "gauges".into(),
         What::Island(i) => format!("{i:?}"),
+        What::Widget(i) if st.cfg.bar.together().contains(i) => "gauges".into(),
         What::Home => format!("home{:?}{}", st.tab, st.month),
         What::Clips => format!("clips{:?}", st.sort),
         What::Start => format!("start{}", st.draft(Field::Search).is_empty()),
@@ -141,8 +142,15 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
     }
 }
 
+/// One of the gauges that share an island is open: the cards stay where they are at the top, and the rest follows the choice.
+pub fn gauges(st: &State, w: &What) -> bool {
+    matches!(w, What::Widget(i) if st.cfg.bar.together().contains(i))
+}
 /// Whether one simply takes the place of the other, as colours under a moving pointer do.
-pub fn flows(a: &What, b: &What) -> bool {
+pub fn flows(st: &State, a: &What, b: &What) -> bool {
+    if gauges(st, a) && gauges(st, b) {
+        return true;
+    }
     matches!((a, b), (What::Tip(a), What::Tip(b)) if swatch(a).is_some() && swatch(b).is_some())
 }
 /// A tip that names a colour shows it too.

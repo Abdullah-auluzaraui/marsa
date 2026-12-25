@@ -370,11 +370,28 @@ impl Overlay {
         };
         let slots = [(&mut self.pop, floating(&panel, false), edge), (&mut self.sheet, floating(&panel, true), (0.5, 0.5)), (&mut self.menu, menu, (0.0, 0.0)), (&mut self.tip, tip, edge)];
         for (slot, want, anchor) in slots {
+            // The cards of the gauges go along with the upper edge.
+            let anchor = if want.as_ref().is_some_and(|p| views::gauges(st, &p.what)) { (0.5, 0.0) } else { anchor };
             match (slot.as_mut(), want) {
                 (Some(s), Some(p)) => {
                     let r = rect_of(&p);
+                    s.glass.set_anchor(anchor.0, anchor.1)?;
                     let jump = matches!(p.what, What::Menu(_)) && s.what != p.what;
-                    s.update(&cx, &p.what, r, dirty, if jump { None } else { motion.follow().filter(|_| s.what == p.what).or(motion.panel()) })?;
+                    // Only a part of it changes, so nothing swings.
+                    let calm = s.what != p.what && views::flows(st, &s.what, &p.what);
+                    s.update(
+                        &cx,
+                        &p.what,
+                        r,
+                        dirty,
+                        if jump {
+                            None
+                        } else if calm {
+                            motion.retreat()
+                        } else {
+                            motion.follow().filter(|_| s.what == p.what).or(motion.panel())
+                        },
+                    )?;
                 }
                 (None, Some(p)) => {
                     let r = rect_of(&p);
