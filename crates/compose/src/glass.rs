@@ -104,6 +104,8 @@ pub struct Glass {
     pressed: Cell<bool>,
     lifted: Cell<f32>,
     fade_until: Cell<Option<Instant>>,
+    /// Blurs what other glass of the same window shows underneath.
+    frost: RefCell<Option<SpriteVisual>>,
 }
 
 const NAMES: [&HSTRING; 5] = [h!("px"), h!("py"), h!("w"), h!("h"), h!("r")];
@@ -178,7 +180,25 @@ impl Glass {
             pressed: Cell::new(false),
             lifted: Cell::new(0.0),
             fade_until: Cell::new(None),
+            frost: RefCell::new(None),
         })
+    }
+
+    /// For glass that lies on other glass. The live backdrop only knows what is behind the window, so
+    /// without this the text underneath would shine through. Call it before `style`.
+    pub fn over(&self) -> Result<()> {
+        let v = self.gfx.compositor.CreateSpriteVisual()?;
+        v.StartAnimation(h!("Offset"), &self.expr(h!("Vector3(g.px - g.w * g.ax, g.py - g.h * g.ay, 0)"))?)?;
+        v.StartAnimation(h!("Size"), &self.expr(h!("Vector2(g.w, g.h)"))?)?;
+        self.backdrop.Parent()?.Children()?.InsertAbove(&v, &self.backdrop)?;
+        self.frost.replace(Some(v));
+        Ok(())
+    }
+    /// A formula in which `g` is the shape.
+    fn expr(&self, e: &HSTRING) -> Result<ExpressionAnimation> {
+        let x = self.gfx.compositor.CreateExpressionAnimationWithExpression(e)?;
+        x.SetReferenceParameter(h!("g"), &self.props)?;
+        Ok(x)
     }
 
     pub fn style(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
@@ -195,12 +215,18 @@ impl Glass {
             Backdrop::Wallpaper(b) => self.backdrop.SetBrush(b)?,
             Backdrop::Solid => self.backdrop.SetBrush(&c.CreateColorBrushWithColor(ui_color(p.solid))?)?,
         }
+        if let Some(f) = &*self.frost.borrow() {
+            let live = matches!(s.backdrop, Backdrop::Live);
+            if live {
+                let src = CompositionEffectSourceParameter::Create(h!("below"))?;
+                let brush = c.CreateEffectFactory(&Effect::blur(src.cast::<IGraphicsEffectSource>()?, s.shadow_reach * 0.6))?.CreateBrush()?;
+                brush.SetSourceParameter(h!("below"), &c.CreateBackdropBrush()?)?;
+                f.SetBrush(&brush)?;
+            }
+            f.SetIsVisible(live)?;
+        }
         // The wallpaper is drawn as if the sprite were the whole screen.
-        let expr = |e: &HSTRING| -> Result<ExpressionAnimation> {
-            let x = c.CreateExpressionAnimationWithExpression(e)?;
-            x.SetReferenceParameter(h!("g"), &self.props)?;
-            Ok(x)
-        };
+        let expr = |e: &HSTRING| self.expr(e);
         if let Backdrop::Wallpaper(_) = s.backdrop {
             self.backdrop.StopAnimation(h!("Offset"))?;
             self.backdrop.StopAnimation(h!("Size"))?;
