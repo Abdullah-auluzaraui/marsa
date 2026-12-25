@@ -325,7 +325,7 @@ fn new_version(newer: bool) -> Update {
     let item = |t: &str| Note::Item(t.into());
     let notes = vec![
         Note::Head("New".into()),
-        item("Smooth updates itself: the pill tells when there is a new version, one click brings it."),
+        item("Marsa updates itself: the pill tells when there is a new version, one click brings it."),
         item("Windows can be moved to another screen by dragging their preview."),
         Note::Head("Better".into()),
         item("Alt+Tab lays windows out wider than tall."),

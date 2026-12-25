@@ -1,7 +1,20 @@
 # Changes
 
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
-those who use Smooth: what they will notice, in plain words.
+those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the program was Smooth.
+
+## 0.5.0
+
+### New
+
+- The program is called Marsa, and speaks Arabic from right to left. Polish is gone.
+- A button on the bar shows the language you type in and changes it. It follows Alt+Shift too.
+- Batteries of wireless mice and headsets, and the limits of Claude Code without connecting anything.
+- Restart, shut down and sign out from the search ask once more. A file held over an icon brings its window up.
+
+### Better
+
+- Maximised windows stay off the bar.
 
 ## 0.4.0
 

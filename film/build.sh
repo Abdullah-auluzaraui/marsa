@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds the film from nothing. Run it in the root of the repository, in Git Bash.
 set -e
-smooth=./target/release/smooth.exe
+smooth=./target/release/marsa.exe
 mkdir -p film/art film/audio film/layers film/out
 [ -f film/audio/kv-pool.mp3 ] || { echo "The music is missing: see film/README.md"; exit 1; }
 
