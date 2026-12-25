@@ -1374,7 +1374,8 @@ impl App {
     pub fn open(&mut self, what: What, monitor: Option<isize>, from: Option<Rect>) {
         self.close_menu();
         self.cancel(Tick::Unhover);
-        let monitor = monitor.unwrap_or_else(|| match &self.shown.panel {
+        // A screen that has just lost its bar cannot show anything.
+        let monitor = monitor.filter(|m| self.screen(*m).is_some()).unwrap_or_else(|| match &self.shown.panel {
             Some(p) => p.monitor,
             None => self.here(),
         });

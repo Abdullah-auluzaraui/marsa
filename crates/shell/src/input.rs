@@ -407,6 +407,7 @@ impl App {
             self.moved(h, x, y);
         }
         let (x, y) = self.screens[n].point(x, y);
+        let monitor = self.screens[n].m.id;
         let grab = std::mem::replace(&mut self.grab, Grab::None);
         win::capture(None);
         match grab {
@@ -419,7 +420,7 @@ impl App {
                 if hit != Some((slot, Some(place))) || spot.label != label {
                     return;
                 }
-                let at = At { monitor: self.screens[n].m.id, slot, from, x, y };
+                let at = At { monitor, slot, from, x, y };
                 match button {
                     Button::Left => self.act(spot.act, at),
                     Button::Right => {
@@ -458,7 +459,10 @@ impl App {
             Grab::Window => self.drop_window(),
             _ => {}
         }
-        self.point(n, Some((x, y)));
+        // What was pressed may have taken the bar off this screen.
+        if let Some(n) = self.screens.iter().position(|s| s.m.id == monitor) {
+            self.point(n, Some((x, y)));
+        }
     }
     /// The button was released where we could not see it.
     pub fn let_go(&mut self) {
