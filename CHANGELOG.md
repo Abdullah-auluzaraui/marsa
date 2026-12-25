@@ -3,6 +3,13 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the program was Smooth.
 
+## 0.6.1
+
+### Better
+
+- Start shows the apps you pinned in the Start menu of Windows, in the same order. Before, it showed those of the taskbar. If you
+  already changed the pins of Start in Marsa, yours stay.
+
 ## 0.6.0
 
 ### Better
