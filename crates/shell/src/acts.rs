@@ -78,6 +78,7 @@ impl App {
                 self.set(|c| c.bar.start_pins = Some(v));
             }
             Act::Uninstall(id) => {
+                self.expect();
                 self.close(false);
                 if let Some(a) = self.st.app(&id).cloned() {
                     if matches!(a.remove, Remove::Package(_)) {
@@ -332,6 +333,7 @@ impl App {
                 self.dirty |= topic::VIEW | topic::SCREEN;
             }
             Act::Url(u) => {
+                self.expect();
                 self.close(false);
                 let shot = u.starts_with("ms-screenclip:");
                 util::thread("open", move || {
@@ -343,6 +345,7 @@ impl App {
                 });
             }
             Act::Reveal(p) => {
+                self.expect();
                 self.close(false);
                 util::thread("open", move || util::reveal(&p));
             }
@@ -432,6 +435,7 @@ impl App {
         }
     }
     fn launch(&mut self, id: String, admin: bool) {
+        self.expect();
         self.close(false);
         self.starts(&id);
         util::thread("launch", move || {

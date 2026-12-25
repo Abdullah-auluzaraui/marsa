@@ -116,6 +116,14 @@ not return within the time Windows allows, it would be removed without notice, s
 its idea of the held keys with the real one, since key releases disappear behind the lock screen and administrator prompts. And a release always
 goes where its press went: if Windows saw Ctrl go down and not come up, it would stay down for every program.
 
+## Handing on the keyboard
+
+Start needs the keyboard, so its window is the one in front when something is launched from it. Windows lets a program we start take over from there,
+but takes that right back at the next key, and the release of Enter is one. A browser that is running already never had it. The new window would then
+lie on top without the keyboard. So whoever starts something says so (`App::expect`), and the first window that is new, or that flashes because it may
+not come forward, is brought to the front by us. If the keyboard has moved on in the meantime, nothing happens. If no window comes, the keyboard
+goes back to where it was before Start.
+
 ## Taskbar
 
 1. `hide` writes the current state of the taskbar to `taskbar.txt`, then sets it to hide itself and hides its windows. While the file

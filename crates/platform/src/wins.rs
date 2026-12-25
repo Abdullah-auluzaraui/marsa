@@ -177,6 +177,13 @@ pub fn front(h: isize) {
     }
 }
 
+/// Let whoever wants to come to the front, as far as this is ours to give.
+pub fn let_forward() {
+    unsafe {
+        let _ = AllowSetForegroundWindow(ASFW_ANY);
+    }
+}
+
 /// Where a window ends up when it is dropped somewhere.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Landing {

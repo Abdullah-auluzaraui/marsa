@@ -46,6 +46,8 @@ pub enum Tick {
     Tip,
     /// The pointer left a preview.
     Unhover,
+    /// Nothing has come of what was started.
+    Passing,
     Reveal,
     /// Is the window on the pointer still wanted there?
     Haul,
@@ -87,6 +89,17 @@ pub struct Unsaved {
     pub own: bool,
     pub stash: bool,
     pub screen: bool,
+}
+
+/// Something is being started. Until its window comes, the keyboard stays where it was, and that may be
+/// with us. Windows lets the new window have it only sometimes: not after the next key, and that is
+/// already the release of Enter; and not if a program hands the work to a copy that is running, as browsers do.
+struct Passing {
+    /// Who had the keyboard at the start, and who gets it back if nothing comes.
+    holder: isize,
+    before: isize,
+    /// The windows that were open then.
+    known: Vec<isize>,
 }
 
 pub struct Services {
@@ -146,6 +159,7 @@ pub struct App {
     /// Whose keyboard it was before a panel took it.
     before: isize,
     active: bool,
+    passing: Option<Passing>,
     // The world outside.
     /// Screens covered by something that is full screen, and those where a window reaches the bar.
     pub covered: Vec<isize>,
@@ -229,6 +243,7 @@ impl App {
             focus: None,
             soft: false,
             before: 0,
+            passing: None,
             active: false,
             covered: vec![],
             reached: vec![],
@@ -471,6 +486,14 @@ impl App {
                 self.windows();
                 self.look_around();
             }
+            Tick::Passing => {
+                if let Some(p) = self.passing.take() {
+                    let ours = self.screens.iter().any(|s| s.input == p.holder);
+                    if ours && wins::foreground() == p.holder && self.shown.panel.is_none() && wins::exists(p.before) {
+                        wins::activate(p.before);
+                    }
+                }
+            }
             Tick::Haul => self.haul(),
             Tick::Look => {
                 self.look_around();
@@ -643,6 +666,9 @@ impl App {
     fn shell(&mut self, code: u32, h: isize) {
         const ACTIVATED: [u32; 2] = [4, 0x8004];
         const FLASH: u32 = 0x8006;
+        if code == FLASH && self.pass_to(h) {
+            return;
+        }
         if code == FLASH {
             if h != self.st.active && self.st.attention.insert(h) {
                 self.dirty |= topic::APPS;
@@ -659,6 +685,27 @@ impl App {
             }
         }
         self.after(Tick::Windows, 40);
+    }
+    /// Something is about to be started: its window is to have the keyboard.
+    pub fn expect(&mut self) {
+        let known = self.st.wins.iter().filter(|w| !w.minimized).map(|w| w.hwnd).collect();
+        let holder = wins::foreground();
+        self.passing = Some(Passing { holder, before: self.before, known });
+        // Started from the bar, the keyboard is with another program, where somebody may go on typing.
+        let ours = self.screens.iter().any(|s| s.input == holder);
+        self.later(Tick::Passing, if ours { 15_000 } else { 5000 });
+        wins::let_forward();
+    }
+    /// This is the window that was started, or one that wants to come forward and may not.
+    fn pass_to(&mut self, h: isize) -> bool {
+        let Some(p) = self.passing.take() else { return false };
+        self.cancel(Tick::Passing);
+        // Somebody else has the keyboard by now, most likely the right one.
+        let still = wins::foreground() == p.holder && h != p.holder;
+        if still {
+            wins::activate(h);
+        }
+        still
     }
     /// Let the icon of an app feel something, wherever it can be seen.
     pub fn poke(&mut self, id: &str, p: Poke) {
@@ -1089,6 +1136,11 @@ impl App {
         st.attention.retain(|h| owner.contains_key(h));
         (st.wins, st.owner, st.tasks) = (list, owner, tasks);
         self.activated();
+        if let Some(p) = &self.passing {
+            if let Some(h) = self.st.wins.iter().find(|w| !w.minimized && !p.known.contains(&w.hwnd)).map(|w| w.hwnd) {
+                self.pass_to(h);
+            }
+        }
     }
 
     /// Step aside on screens where something covers everything; let go of the keys during games.
@@ -1257,6 +1309,7 @@ impl App {
         let fresh = self.panel() != Some(&what);
         let was = std::mem::take(&mut self.soft);
         self.shown.panel = Some(Panel { what: what.clone(), monitor, from: from.unwrap_or(rect(0.0, 0.0, 0.0, 0.0)) });
+        self.passing = None;
         self.shown.tip = None;
         self.st.monitor = monitor;
         self.focus = None;
