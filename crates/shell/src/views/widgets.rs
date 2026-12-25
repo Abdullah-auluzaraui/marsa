@@ -477,7 +477,8 @@ fn screen(ui: &mut Ui, mut a: Rect) {
             if d == day { c.text } else { c.faint },
         );
         if d <= today {
-            ui.spot(r, &format!("{}: {}", weekday(d.weekday()), span(st.screen.total(d))), 9.0, Act::ScreenDay(d.days() - today.days())).role = Role::Radio(d == day);
+            ui.spot(rect(r.x, r.y - 4.0, r.w, r.h + 4.0), &format!("{}: {}", weekday(d.weekday()), span(st.screen.total(d))), 12.0, Act::ScreenDay(d.days() - today.days())).role =
+                Role::Radio(d == day);
         }
     }
     let top = st.screen.top(day, 6);

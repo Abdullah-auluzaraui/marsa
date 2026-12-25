@@ -72,7 +72,8 @@ pub fn draw(ui: &mut Ui) {
     let initial: String = name.chars().next().unwrap_or('S').to_uppercase().collect();
     ui.center(&initial, pic, 13.5, 600, c.on_accent);
     ui.text(name, rect(pic.right() + 10.0, me.y, me.w - 40.0, me.h), 13.0, 600, c.text);
-    ui.spot(me.inset(-4.0, 1.0), tr("Account settings"), 16.0, Act::Url("ms-settings:yourinfo".into()));
+    let w = (ui.p.measure(name, 13.0, 600) + 52.0).min(me.w);
+    ui.spot(rect(me.x, me.y, w, me.h).inset(-4.0, 1.0), tr("Account settings"), 19.0, Act::Url("ms-settings:yourinfo".into()));
     for (gl, l, act) in [
         // Behind a menu, so that no single click turns the computer off.
         (g::POWER, tr("Power"), Act::Open(What::Menu(Menu::Power))),

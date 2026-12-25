@@ -72,7 +72,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
     let sh = ui.p.shared();
     if let Some(whole) = whole(st, i) {
         let a = ui.p.area();
-        let s = ui.spot(a, &whole.0, a.h / 2.0, whole.1);
+        let s = ui.spot(a, &whole.0, super::radius(&What::Island(i), a.h), whole.1);
         s.alt = Act::Open(What::Menu(Menu::Bar));
         s.detail = detail(st, i);
         s.take = st.shot.map(|s| s.id).filter(|_| i == Island::Pill && st.pill() == Pill::Shot);
@@ -339,7 +339,12 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 }
             });
             if let Some(l) = &st.language {
-                chunk(f, 9.0, tr("Keyboard language"), l.clone(), Act::NextLanguage, |f| f.sized(l, "EN", 13.0, 600, c.text));
+                chunk(f, 9.0, tr("Keyboard language"), l.clone(), Act::NextLanguage, |f| {
+                    let w = ["EN", l].map(|s| f.sh.measure(s, 13.0, 600, None).0).into_iter().fold(0.0, f32::max).ceil() + 1.0;
+                    // The tail of the letter hangs below the line and would pull it out of the middle.
+                    let up = if l == "ع" { 3.0 } else { 0.0 };
+                    f.add(w, |ui, r| ui.center(l, r.offset(0.0, -up), 13.0, 600, c.text));
+                });
             }
             let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
             chunk(f, 9.0, tr("Home"), now, Act::Toggle(What::Home), |f| {
@@ -775,7 +780,7 @@ pub fn code(ui: &mut Ui) {
     let c = ui.c;
     let mut a = ui.p.area().inset(22.0, 20.0);
     let mut head = a.cut_top(22.0);
-    ui.icon_button(head.cut_right(24.0), g::CLOSE, tr("Close"), Act::Close);
+    ui.icon_button(head.cut_right(24.0).center(24.0, 24.0), g::CLOSE, tr("Close"), Act::Close);
     ui.p.icon(g::KEY, head.cut_left(18.0), 14.0, c.dim);
     head.cut_left(8.0);
     ui.text(&format!("{} {}", tr("Code from"), k.from), head, 13.0, 400, c.dim);
