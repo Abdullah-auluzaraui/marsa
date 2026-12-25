@@ -47,10 +47,12 @@ pub struct Cargo {
 }
 
 /// Which island a panel grows out of, if it does.
-pub fn grows_from(w: &What) -> Option<Island> {
+pub fn grows_from(st: &State, w: &What) -> Option<Island> {
     match w {
         What::Home | What::Start | What::Code | What::Clips | What::Shot | What::Update => Some(Island::Pill),
-        What::Quick(_) => Some(Island::Status),
+        What::Quick(_) | What::Calendar | What::Weather => Some(Island::Status),
+        // The apps have to stay in sight below their windows.
+        What::Widget(i) if *i != Island::Apps => Some(st.cfg.bar.host(*i)),
         _ => None,
     }
 }
@@ -284,8 +286,10 @@ impl Overlay {
         let sh = self.gfx.shared.clone();
         let mine = |p: &Option<Panel>| p.clone().filter(|p| p.monitor == self.m.id);
         let (panel, menu, tip) = (mine(&shown.panel), mine(&shown.menu), mine(&shown.tip));
-        let grown = panel.as_ref().and_then(|p| Some((grows_from(&p.what)?, views::size(st, &sh, self.ctx, &p.what))));
+        let grown = panel.as_ref().and_then(|p| Some((grows_from(st, &p.what)?, views::size(st, &sh, self.ctx, &p.what))));
         let mut places = layout::islands(st, &sh, &mut self.ctx, grown);
+        // An island there is no room for cannot grow, so its panel floats.
+        let host = panel.as_ref().and_then(|p| grows_from(st, &p.what)).filter(|i| places.iter().any(|p| p.0 == *i));
         if self.alone {
             if let Some(p) = places.iter_mut().find(|p| p.0 == Island::Pill) {
                 p.1.x = ((self.ctx.w - p.1.w) / 2.0).round();
@@ -305,15 +309,21 @@ impl Overlay {
 
         let mut old = std::mem::take(&mut self.bar);
         for (i, r) in &places {
-            let what = panel.as_ref().map(|p| &p.what).filter(|w| grows_from(w) == Some(*i)).cloned().unwrap_or(What::Island(*i));
+            let what = panel.as_ref().filter(|_| host == Some(*i)).map(|p| p.what.clone()).unwrap_or(What::Island(*i));
             match old.iter().position(|b| b.0 == *i) {
                 Some(k) => {
                     let (_, mut s) = old.remove(k);
                     let held = shown.held.is_some_and(|h| h.0 == *i);
                     let opens = matches!(s.what, What::Island(_)) && !matches!(what, What::Island(_));
+                    // Only a part of it changes, so nothing swings.
+                    let calm = s.what != what && views::flows(st, &s.what, &what);
+                    // The cards of the gauges go along with the upper edge.
+                    let anchor = if views::gauges(st, &what) { (0.5, 0.0) } else { edge };
+                    s.glass.set_anchor(anchor.0, anchor.1)?;
                     // Growing swings a little, going back does not.
                     let spring = match panel {
                         _ if held || unseen => None,
+                        _ if calm => motion.retreat(),
                         None if r.w <= s.rect.w && r.h <= s.rect.h => motion.retreat(),
                         _ => motion.panel(),
                     };
@@ -358,7 +368,7 @@ impl Overlay {
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
 
         // What floats: at most one popover, one sheet, one menu, one tooltip.
-        let floating = |p: &Option<Panel>, sheet: bool| p.clone().filter(|p| grows_from(&p.what).is_none() && in_the_middle(&p.what) == sheet);
+        let floating = |p: &Option<Panel>, sheet: bool| p.clone().filter(|p| host.is_none() && in_the_middle(&p.what) == sheet);
         let apps = places.iter().find(|i| i.0 == Island::Apps && st.cfg.bar.magnify).map(|i| i.1);
         let rect_of = |p: &Panel| {
             let s = views::size(st, &sh, cx.ctx, &p.what);

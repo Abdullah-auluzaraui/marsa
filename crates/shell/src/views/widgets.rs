@@ -1,4 +1,4 @@
-//! The panels that open above the smaller islands.
+//! The panels that the smaller islands turn into.
 use super::bar::*;
 use crate::state::*;
 use crate::ui::*;

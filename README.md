@@ -10,7 +10,7 @@
 
 ## وش فيه
 
-- كبسولة وسط الشريط للموسيقى والمؤقت والإشعارات ورموز التحقق. اضغطها تفتح لك المهام والتقويم.
+- كبسولة وسط الشريط للموسيقى والمؤقت والإشعارات ورموز التحقق. اضغطها تفتح لك المهام، واضغط الساعة تفتح لك التقويم.
 - بحث في التطبيقات والملفات والويب، وفيه آلة حاسبة.
 - سجل للحافظة على <kbd>Win</kbd>+<kbd>V</kbd>: نصوص وصور وملفات.
 - المعالج والذاكرة والأقراص، ومين أكثر برنامج يستهلك.
@@ -80,7 +80,7 @@ A replacement taskbar for Windows 11, built for Arabic and right-to-left, and it
 
 ## What's in it
 
-- A pill in the middle of the bar for music, timers, notifications and login codes. Click it for your tasks and calendar.
+- A pill in the middle of the bar for music, timers, notifications and login codes. Click it for your tasks, and click the clock for your calendar.
 - Search for apps, files and the web, with a calculator.
 - Clipboard history on <kbd>Win</kbd>+<kbd>V</kbd>: text, images and files.
 - Processor, memory and disks, and which programs are using them.

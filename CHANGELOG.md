@@ -3,6 +3,15 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the program was Smooth.
 
+## Unreleased
+
+### Better
+
+- The clock now opens the calendar, and the pill opens the rest: music, timer, stash, to-dos and notifications. Before, both opened the
+  same panel. A to-do with a time still becomes an event, and the calendar opens to show it.
+- The panels of the weather, memory, processor, disks, network, AI limits, GitHub, screen time and wallpaper grow out of their place on
+  the bar, as quick settings always did. Before, they appeared above it, and off to the side when another panel was open.
+
 ## 0.6.3
 
 Fixes from [Smooth](https://github.com/fursonek/smooth) 0.4.1, which Marsa is built on. Thank you to its author and to sakazux, sh-ayu,

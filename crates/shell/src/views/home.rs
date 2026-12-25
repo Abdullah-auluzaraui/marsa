@@ -1,4 +1,4 @@
-//! The pill's main panel: music, timer, things kept, the day.
+//! The pill's main panel: music, timer, things kept. And the clock's: the calendar.
 use super::bar::{greeting, music_color};
 use crate::state::*;
 use crate::ui::*;
@@ -11,6 +11,7 @@ use smooth_core::{rect, Rect};
 const W: f32 = 456.0;
 const PAD: f32 = 18.0;
 const LIST: f32 = 186.0;
+const CALENDAR_W: f32 = 400.0;
 
 fn tabs(st: &State) -> Vec<Tab> {
     let h = &st.cfg.home;
@@ -50,10 +51,12 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     if tab(st).is_some() {
         y += 36.0 + 10.0 + LIST + 10.0;
     }
-    if h.calendar {
-        y += 34.0 + 22.0 + weeks(st) as f32 * 40.0 + 8.0 + agenda_height(st) + 8.0 + 40.0 + PAD - 4.0;
-    }
-    (W, y.min(ctx.h - 24.0))
+    // Below the last part there is the margin instead of the gap.
+    (W, (y - 10.0 + PAD).min(ctx.h - 24.0))
+}
+pub fn calendar_size(st: &State, ctx: Ctx) -> (f32, f32) {
+    let y = PAD + 28.0 + 8.0 + 34.0 + 22.0 + weeks(st) as f32 * 40.0 + 8.0 + agenda_height(st) + 8.0 + 40.0 + PAD - 4.0;
+    (CALENDAR_W, y.min(ctx.h - 24.0))
 }
 
 pub fn draw(ui: &mut Ui) {
@@ -122,9 +125,6 @@ pub fn draw(ui: &mut Ui) {
             let extra = if on == Tab::Todo { 0.0 } else { 34.0 };
             ui.out.body = Some((list, rows as f32 * row_height(on) + extra));
         }
-    }
-    if h.calendar {
-        calendar(ui, a);
     }
 }
 
@@ -322,8 +322,16 @@ pub fn body(ui: &mut Ui) {
     }
 }
 
-fn calendar(ui: &mut Ui, mut a: Rect) {
+pub fn calendar(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
+    let mut a = ui.p.area().inset(PAD, PAD);
+    let mut top = a.cut_top(28.0);
+    a.cut_top(8.0);
+    let time = st.clock(minutes(st.now));
+    let w = ui.p.measure(&time, 22.0, 600) + 6.0;
+    ui.right(&time, top.cut_right(w), 22.0, 600, c.text);
+    top.cut_right(10.0);
+    ui.text(&long_date(st.today()), top, 15.0, 600, c.text);
     let monday = st.cfg.general.week_starts_monday;
     let today = st.today();
     let mut head = a.cut_top(34.0);
