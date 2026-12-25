@@ -143,7 +143,7 @@ impl Strip {
         }
         unsafe {
             // No ABM_QUERYPOS: the bar's place is fixed, only the reservation matters.
-            SHAppBarMessage(ABM_SETPOS, &mut d);
+            crate::tray::aside(|| SHAppBarMessage(ABM_SETPOS, &mut d));
         }
     }
 }

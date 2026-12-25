@@ -291,7 +291,6 @@ pub fn weather(link: &Link, t: &Town) {
 pub fn towns(link: &Link, name: &str) {
     let lang = match smooth_core::i18n::tongue() {
         Tongue::English => "en",
-        Tongue::Polish => "pl",
         Tongue::Arabic => "ar",
     };
     let url = format!("https://geocoding-api.open-meteo.com/v1/search?count=6&language={lang}&name={}", smooth_core::search::encode(name));

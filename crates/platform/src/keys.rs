@@ -29,6 +29,8 @@ pub enum Key {
     VolumeUp,
     VolumeDown,
     Mute,
+    /// Alt+Shift or Ctrl+Shift let go: Windows may have changed the keyboard language, and tells nobody.
+    Language,
 }
 
 pub static WIN: AtomicBool = AtomicBool::new(false);
@@ -272,6 +274,16 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                     let v = VIRTUAL_KEY(k.vkCode as u16);
                     if v == VK_SNAPSHOT || down && v == VK_S && held(VK_SHIFT) && (held(VK_LWIN) || held(VK_RWIN)) {
                         SNIP.store(GetTickCount64(), Relaxed);
+                    }
+                    // The key let go still counts as held here.
+                    if !down
+                        && matches!(v, VK_SHIFT | VK_LSHIFT | VK_RSHIFT | VK_MENU | VK_LMENU | VK_RMENU | VK_CONTROL | VK_LCONTROL | VK_RCONTROL)
+                        && held(VK_SHIFT)
+                        && (held(VK_MENU) || held(VK_CONTROL))
+                    {
+                        if let Some(p) = post.as_ref() {
+                            p(Key::Language);
+                        }
                     }
                     m.agree(k.vkCode as u16, Held { win: held(VK_LWIN) || held(VK_RWIN), alt: held(VK_MENU), shift: held(VK_SHIFT), ctrl: held(VK_CONTROL) });
                     if on.switching && !m.alt && !held(VK_MENU) {

@@ -4,7 +4,7 @@ use crate::state::*;
 use crate::ui::*;
 use smooth_core::config::{Count, Island, Seat};
 use smooth_core::date::{span, Date, DAY};
-use smooth_core::i18n::{capital, plural, tr, weekday, weekday_short};
+use smooth_core::i18n::{plural, tr, weekday, weekday_short};
 use smooth_core::usage::{seats, Plan, Window};
 use smooth_core::{rect, Rect};
 use smooth_platform::wins::Win;
@@ -176,11 +176,10 @@ fn big(ui: &mut Ui, a: &mut Rect, v: f32, what: &str) {
 /// Small loads with a digit after the point, or everything would be 0%.
 fn share(v: f32) -> String {
     let p = v * 100.0;
-    let s = if p < 9.95 { format!("{p:.1}%") } else { format!("{p:.0}%") };
-    if smooth_core::i18n::polish() {
-        s.replace('.', ",")
+    if p < 9.95 {
+        format!("{p:.1}%")
     } else {
-        s
+        format!("{p:.0}%")
     }
 }
 fn top(ui: &mut Ui, mut a: Rect, memory: bool) {
@@ -226,7 +225,7 @@ fn weather(ui: &mut Ui, mut a: Rect) {
     let (lo, hi) = w.days.iter().take(5).fold((f32::MAX, f32::MIN), |m, d| (m.0.min(d.1), m.1.max(d.2)));
     for (n, (d, l, h, s)) in w.days.iter().take(5).enumerate() {
         let mut r = a.cut_top(27.0);
-        let name = if n == 0 { tr("Today").to_string() } else { capital(weekday(d.weekday())) };
+        let name = if n == 0 { tr("Today").to_string() } else { weekday(d.weekday()).to_string() };
         ui.text(&name, r.cut_left(108.0), 13.0, 400, c.text);
         ui.p.text(sky_glyph(*s, true), r.cut_left(34.0), Ui::style(15.0, 400, c.text, smooth_compose::Align::Center));
         ui.right(&degrees(st, *l), r.cut_left(38.0), 12.5, 400, c.dim);
@@ -353,19 +352,7 @@ fn plan(ui: &mut Ui, r: Rect, p: &Plan) {
         ui.text(&t, q.cut_top(LINE), 12.0, 400, c.warn);
     }
     if p.spare > 0 {
-        ui.text(
-            &plural(
-                p.spare as u64,
-                "reset left to use",
-                "resets left to use",
-                ["reset do wykorzystania", "resety do wykorzystania", "resetów do wykorzystania"],
-                ["تجديد واحد متبقٍ", "تجديدان متبقيان", "تجديدات متبقية", "تجديدًا متبقيًا"],
-            ),
-            q.cut_top(LINE),
-            12.0,
-            400,
-            c.dim,
-        );
+        ui.text(&plural(p.spare as u64, "reset left to use", "resets left to use", ["تجديد واحد متبقٍ", "تجديدان متبقيان", "تجديدات متبقية", "تجديدًا متبقيًا"]), q.cut_top(LINE), 12.0, 400, c.dim);
     }
 }
 

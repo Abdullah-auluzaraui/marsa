@@ -180,7 +180,6 @@ pub fn sort(v: &mut [Hit]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use smooth_core::i18n::Tongue;
     fn state() -> State {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, tongue: Default::default() };
         let mut st = State::new(Default::default(), look);
@@ -254,10 +253,8 @@ mod tests {
         walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut all);
         all.retain(|t| !t.contains("\").skip"));
         assert!(all.len() > 300);
-        for t in [Tongue::Polish, Tongue::Arabic] {
-            let missing: Vec<_> = all.iter().filter(|s| !smooth_core::i18n::known(s, t)).collect();
-            assert!(missing.is_empty(), "{t:?} {missing:?}");
-        }
+        let missing: Vec<_> = all.iter().filter(|s| !smooth_core::i18n::known(s)).collect();
+        assert!(missing.is_empty(), "{missing:?}");
     }
     #[test]
     fn the_web_is_always_an_option() {

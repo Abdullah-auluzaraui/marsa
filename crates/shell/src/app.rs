@@ -1042,7 +1042,6 @@ impl App {
         smooth_core::i18n::speak(match cfg.general.language {
             Lang::Auto => sys.tongue,
             Lang::En => Tongue::English,
-            Lang::Pl => Tongue::Polish,
             Lang::Ar => Tongue::Arabic,
         });
         let dark = match cfg.look.theme {

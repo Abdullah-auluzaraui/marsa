@@ -155,6 +155,21 @@ fn forward(m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     LRESULT(out as isize)
 }
 
+/// Do something with the real taskbar behind ours. What this process asks of a taskbar finds our window
+/// first, and an app bar's place does not survive being passed on from there.
+pub fn aside<T>(f: impl FnOnce() -> T) -> T {
+    let h = hwnd(WINDOW.load(Relaxed));
+    let put = |after| unsafe {
+        if !h.is_invalid() {
+            let _ = SetWindowPos(h, Some(after), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
+    };
+    put(HWND_BOTTOM);
+    let out = f();
+    put(HWND_TOPMOST);
+    out
+}
+
 const RAISE: usize = 1;
 
 unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {

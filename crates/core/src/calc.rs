@@ -5,7 +5,7 @@ pub fn eval(src: &str) -> Option<f64> {
     if not_a_sum(&s) {
         return None;
     }
-    let s = s.trim().trim_end_matches('=').replace(',', ".").replace('×', "*").replace('÷', "/").replace(" of ", "*").replace(" z ", "*").replace(" من ", "*");
+    let s = s.trim().trim_end_matches('=').replace(',', ".").replace('×', "*").replace('÷', "/").replace(" of ", "*").replace(" من ", "*");
     if !s.chars().any(|c| c.is_ascii_digit()) && !s.contains("pi") {
         return None;
     }
@@ -18,11 +18,8 @@ pub fn eval(src: &str) -> Option<f64> {
     (p.i == p.c.len() && v.is_finite()).then_some(v)
 }
 
-/// "1,500" is one and a half thousand, except in Polish.
+/// "1,500" is one and a half thousand.
 fn thousands(s: &str) -> String {
-    if crate::i18n::polish() {
-        return s.into();
-    }
     let c: Vec<char> = s.chars().collect();
     let run = |it: &mut dyn Iterator<Item = &char>| it.take_while(|c| c.is_ascii_digit()).count();
     let groups = |i: usize| c[i] == ',' && run(&mut c[i + 1..].iter()) == 3 && (1..=3).contains(&run(&mut c[..i].iter().rev())) && !(c[i - 1] == '0' && run(&mut c[..i].iter().rev()) == 1);
