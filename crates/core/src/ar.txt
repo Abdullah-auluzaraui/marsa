@@ -183,6 +183,7 @@ Power and sleep = الطاقة والسكون
 Storage = التخزين
 Mouse = الماوس
 Keyboard = لوحة المفاتيح
+Keyboard language = لغة الكتابة
 Language and region = اللغة والمنطقة
 Date and time = التاريخ والوقت
 Printers and scanners = الطابعات والماسحات

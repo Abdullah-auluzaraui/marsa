@@ -235,6 +235,26 @@ pub fn paste() {
         SendInput(&[press(VK_CONTROL, false), press(VK_V, false), press(VK_V, true), press(VK_CONTROL, true)], size_of::<INPUT>() as i32);
     }
 }
+/// Press Win+Space for the user: the next keyboard language, in whatever window is in front.
+pub fn next_language() {
+    unsafe {
+        SendInput(&[press(VK_LWIN, false), press(VK_SPACE, false), press(VK_SPACE, true), press(VK_LWIN, true)], size_of::<INPUT>() as i32);
+    }
+}
+/// The keyboard language of the window in front, like "EN", when there is more than one to choose from.
+pub fn language() -> Option<String> {
+    use windows::Win32::Globalization::{GetLocaleInfoW, LOCALE_SISO639LANGNAME};
+    unsafe {
+        if GetKeyboardLayoutList(None) < 2 {
+            return None;
+        }
+        let layout = GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), None));
+        let mut b = [0u16; 9];
+        // The lower half of a layout is its language.
+        let n = GetLocaleInfoW(layout.0 as usize as u32 & 0xffff, LOCALE_SISO639LANGNAME, Some(&mut b));
+        (n > 0).then(|| crate::util::text(&b).to_uppercase()).map(|s| if s == "AR" { "ع".into() } else { s })
+    }
+}
 /// Is something held down that would turn Ctrl+V into something else, or Enter, which would repeat?
 pub fn busy() -> bool {
     [VK_LWIN, VK_RWIN, VK_SHIFT, VK_CONTROL, VK_MENU, VK_RETURN, VK_V].iter().any(|k| unsafe { GetAsyncKeyState(k.0 as i32) } < 0)

@@ -215,6 +215,7 @@ pub enum Act {
     LookForUpdate,
     Update,
     ColorPicker,
+    NextLanguage,
     Quit,
     RestartExplorer,
 }
@@ -358,6 +359,8 @@ pub struct State {
     pub sound: os::audio::Sound,
     pub net: os::net::Net,
     pub battery: Option<os::power::Battery>,
+    /// What the keyboard writes, if it can write more than one language.
+    pub language: Option<String>,
     pub screens: Vec<os::power::Screen>,
     pub mode: Option<os::power::Mode>,
     pub plans: Vec<os::power::Plan>,
@@ -443,6 +446,7 @@ impl State {
             sound: Default::default(),
             net: Default::default(),
             battery: None,
+            language: None,
             screens: vec![],
             mode: None,
             plans: vec![],

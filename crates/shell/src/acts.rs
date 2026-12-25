@@ -378,6 +378,7 @@ impl App {
                     crate::update::fetch(&self.link, r, self.run.trial);
                 }
             }
+            Act::NextLanguage => smooth_platform::keys::next_language(),
             Act::ColorPicker => {
                 self.close(false);
                 crate::pick::colour(&self.link);

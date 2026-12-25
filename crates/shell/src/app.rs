@@ -40,6 +40,7 @@ pub enum Tick {
     Minute,
     Second,
     Stats,
+    Language,
     /// Something the pill shows has run out.
     Pill,
     Windows,
@@ -225,6 +226,7 @@ impl App {
         st.stash = store::load(&file("stash.json"));
         st.screen = store::load(&file("screen.json"));
         st.battery = power::battery();
+        st.language = keys::language();
         st.claude_ready = crate::install::claude_ready();
         st.autostart = crate::install::autostart();
         let to = Services {
@@ -490,6 +492,7 @@ impl App {
                 self.st.now = util::local_now();
                 self.dirty |= topic::CLOCK | topic::AGENDA;
                 self.power();
+                self.language();
                 self.screen_time();
                 self.after(Tick::Minute, (60 - self.st.now.rem_euclid(60)) as u64 * 1000 + 20);
             }
@@ -499,6 +502,7 @@ impl App {
                 }
                 self.dirty |= topic::TIMER | if self.shown.panel.as_ref().is_some_and(|p| p.what == What::Home) { topic::MEDIA } else { 0 };
             }
+            Tick::Language => self.language(),
             Tick::Stats => {
                 let top = match self.shown.panel.as_ref().map(|p| &p.what) {
                     Some(What::Widget(Island::Memory)) => Some(true),
@@ -709,6 +713,12 @@ impl App {
     fn shell(&mut self, code: u32, h: isize) {
         const ACTIVATED: [u32; 2] = [4, 0x8004];
         const FLASH: u32 = 0x8006;
+        // The second is not documented, and is the one Windows 11 sends.
+        const LANGUAGE: [u32; 2] = [8, 56];
+        if LANGUAGE.contains(&code) {
+            // Windows says so before the window has the new one.
+            return self.later(Tick::Language, 150);
+        }
         if code == FLASH && self.pass_to(h) {
             return;
         }
@@ -723,6 +733,7 @@ impl App {
         }
         if ACTIVATED.contains(&code) {
             self.activated();
+            self.language();
             for s in &self.screens {
                 s.raise();
             }
@@ -1313,6 +1324,13 @@ impl App {
         if b != self.st.battery {
             self.st.battery = b;
             self.dirty |= topic::POWER;
+        }
+    }
+    fn language(&mut self) {
+        let l = keys::language();
+        if l != self.st.language {
+            self.st.language = l;
+            self.dirty |= topic::KEYS;
         }
     }
     /// Give the time since the last look to the app that was in front, unless nobody was there.
