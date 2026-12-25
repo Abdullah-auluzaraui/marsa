@@ -151,7 +151,10 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             }
             WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
             WM_KEYDOWN | WM_SYSKEYDOWN => {
-                push(Ev::Key(w.0 as u16));
+                // Enter held down is still one Enter, or it would confirm its own question.
+                if w.0 as u16 != VK_RETURN.0 || l.0 & 1 << 30 == 0 {
+                    push(Ev::Key(w.0 as u16));
+                }
                 // Alt+F4 must reach nobody, F10 must not open a menu.
                 if m == WM_KEYDOWN {
                     return LRESULT(0);

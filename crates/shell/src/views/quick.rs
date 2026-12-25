@@ -1,5 +1,5 @@
 //! Quick settings: what the status island grows into.
-use super::bar::{battery_glyph, net_glyph, percent, volume_glyph};
+use super::bar::{battery_glyph, gear_glyph, net_glyph, percent, volume_glyph};
 use crate::state::*;
 use crate::ui::*;
 use smooth_core::i18n::tr;
@@ -196,6 +196,13 @@ fn main(ui: &mut Ui, mut a: Rect) {
     ui.icon_button(foot.cut_right(36.0), g::POWER, tr("Power"), Act::Open(What::Menu(Menu::Power)));
     ui.icon_button(foot.cut_right(36.0), g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General)));
     ui.icon_button(foot.cut_right(36.0), g::LOCK, tr("Lock"), Act::Session(Session::Lock));
+    for d in st.gear.iter().take(2) {
+        let col = if d.low() { c.bad } else { c.dim };
+        let r = foot.cut_right(58.0);
+        ui.spot(r, &format!("{}, {}%", d.name, d.percent), 10.0, Act::Open(What::Quick(Quick::Bluetooth))).tip = Some(d.name.clone());
+        ui.p.icon(gear_glyph(d), rect(r.x + 6.0, r.y, 16.0, r.h), 14.0, col);
+        ui.text(&format!("{}%", d.percent), rect(r.x + 25.0, r.y, r.w - 25.0, r.h), 12.0, 400, col);
+    }
     if let Some(b) = &st.battery {
         ui.p.icon(battery_glyph(b), foot.cut_left(24.0), 18.0, c.text);
         foot.cut_left(6.0);
@@ -235,12 +242,13 @@ fn bluetooth(ui: &mut Ui, mut a: Rect) {
     let foot = a.cut_bottom(36.0);
     ui.button(foot, Some(g::ADD), tr("Devices"), Kind::Normal, Act::Url("ms-settings:bluetooth".into()));
     a.cut_bottom(10.0);
-    if !on {
+    let n = st.gear.len() + if on { st.net.devices.len() } else { 0 };
+    if n > 0 {
+        ui.out.body = Some((a, n as f32 * 48.0));
+    } else if !on {
         ui.empty(a, g::BLUETOOTH, tr("Bluetooth is off"), "");
-    } else if st.net.devices.is_empty() {
-        ui.empty(a, g::BLUETOOTH, tr("No paired devices"), "");
     } else {
-        ui.out.body = Some((a, st.net.devices.len() as f32 * 48.0));
+        ui.empty(a, g::BLUETOOTH, tr("No paired devices"), "");
     }
 }
 
@@ -325,7 +333,16 @@ pub fn body(ui: &mut Ui, q: Quick) {
             }
         }
         Quick::Bluetooth => {
-            for d in &st.net.devices {
+            for d in &st.gear {
+                let mut r = a.cut_top(48.0).inset(12.0, 2.0);
+                let col = if d.low() { c.bad } else { c.text };
+                ui.p.icon(gear_glyph(d), r.cut_left(20.0), 15.0, col);
+                r.cut_left(12.0);
+                ui.right(&format!("{}%", d.percent), r.cut_right(44.0), 12.5, 600, col);
+                ui.text(&d.name, rect(r.x, r.y + 4.0, r.w, 20.0), 13.0, 600, c.text);
+                ui.text(tr("Wireless"), rect(r.x, r.y + 22.0, r.w, 16.0), 11.5, 400, c.dim);
+            }
+            for d in st.net.devices.iter().filter(|_| st.net.bluetooth == Some(true)) {
                 let mut r = a.cut_top(48.0).inset(12.0, 2.0);
                 ui.p.icon(g::BLUETOOTH, r.cut_left(20.0), 15.0, if d.connected { c.accent } else { c.dim });
                 r.cut_left(12.0);

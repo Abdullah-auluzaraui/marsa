@@ -34,7 +34,7 @@ const PAGES: &[(&str, &str, char)] = &[
 ];
 
 fn hit(title: &str, sub: &str, icon: IconRef, kind: &'static str, act: Act, score: i32) -> Hit {
-    Hit { title: title.into(), sub: sub.into(), icon, act, kind, more: vec![], score }
+    Hit { title: title.into(), sub: sub.into(), icon, act, kind, more: vec![], score, asked: None }
 }
 
 pub fn app_hit(st: &State, id: &str, score: i32) -> Hit {
@@ -202,6 +202,15 @@ mod tests {
         assert_eq!(first("shut"), "Shut down");
         assert_eq!(first("how tall is the eiffel tower"), "how tall is the eiffel tower");
         assert!(results(&st, "  ").is_empty());
+    }
+    #[test]
+    fn turning_off_asks_first() {
+        let st = state();
+        let mut off = results(&st, "shut").remove(0);
+        assert!(!off.sure() && off.sub == "Once more to confirm" && !off.sure(), "a double click is one choice");
+        off.asked = std::time::Instant::now().checked_sub(std::time::Duration::from_secs(1));
+        assert!(off.sure());
+        assert!(results(&st, "lock").remove(0).sure() && results(&st, "notep").remove(0).sure());
     }
     #[test]
     fn pinning_from_the_results_can_be_taken_back() {

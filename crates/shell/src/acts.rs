@@ -239,14 +239,22 @@ impl App {
             Act::Field(f) => self.set_field(Some(f)),
             Act::Submit(f) => self.submit(f),
             Act::Result(i) => {
-                if let Some(h) = self.st.results.get(i).cloned() {
-                    self.act(h.act, at);
+                if let Some(h) = self.st.results.get_mut(i) {
+                    let act = h.sure().then(|| h.act.clone());
+                    self.dirty |= topic::SEARCH;
+                    if let Some(a) = act {
+                        self.act(a, at);
+                    }
                 }
             }
 
             Act::Session(s) => {
                 self.close(false);
                 self.save();
+                // A test never turns the computer off.
+                if self.run.hands_off {
+                    return;
+                }
                 match s {
                     Session::Lock => util::session::lock(),
                     Session::Sleep => util::session::sleep(),

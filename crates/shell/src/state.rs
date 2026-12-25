@@ -237,6 +237,20 @@ pub struct Hit {
     /// Further things to do: glyph, name, action.
     pub more: Vec<(char, &'static str, Act)>,
     pub score: i32,
+    /// When it was chosen the first time, if it has to be chosen twice.
+    pub asked: Option<Instant>,
+}
+impl Hit {
+    /// What closes everything happens the second time, and not with a double click.
+    pub fn sure(&mut self) -> bool {
+        if !matches!(self.act, Act::Session(Session::Restart | Session::ShutDown | Session::SignOut)) {
+            return true;
+        }
+        if self.asked.is_none() {
+            self.sub = smooth_core::i18n::tr("Once more to confirm").into();
+        }
+        self.asked.get_or_insert_with(Instant::now).elapsed() > Duration::from_millis(600)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -361,6 +375,8 @@ pub struct State {
     pub battery: Option<os::power::Battery>,
     /// What the keyboard writes, if it can write more than one language.
     pub language: Option<String>,
+    /// Wireless mice and headsets.
+    pub gear: Vec<smooth_core::gear::Gear>,
     pub screens: Vec<os::power::Screen>,
     pub mode: Option<os::power::Mode>,
     pub plans: Vec<os::power::Plan>,
@@ -447,6 +463,7 @@ impl State {
             net: Default::default(),
             battery: None,
             language: None,
+            gear: vec![],
             screens: vec![],
             mode: None,
             plans: vec![],

@@ -487,3 +487,6 @@ min = min
 h = h
 s = s
 km/h = km/h
+Once more to confirm = Jeszcze raz, aby potwierdzić
+Wireless = Bezprzewodowe
+Asks the program itself, which costs nothing = Pyta sam program, bez żadnych kosztów

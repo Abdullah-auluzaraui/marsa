@@ -48,6 +48,10 @@ pub enum Tick {
     Look,
     Cover,
     Tip,
+    /// Something from another program rests on an app.
+    Raise,
+    /// Batteries of wireless devices.
+    Gear,
     /// The pointer left a preview.
     Unhover,
     /// Nothing has come of what was started.
@@ -188,6 +192,8 @@ pub struct App {
     /// Apps being started, how many windows each had before, and how many hops are left.
     starting: Vec<(String, usize, u32)>,
     pub switch_all: Vec<isize>,
+    /// The app something is being dragged over.
+    pub over: Option<String>,
     // What was copied; see `clips`.
     pub pasting: Option<crate::clips::Pasting>,
     pub flight: Option<crate::clips::Flight>,
@@ -279,6 +285,7 @@ impl App {
             tray_click: None,
             starting: vec![],
             switch_all: vec![],
+            over: None,
             pasting: None,
             flight: None,
             shot_at: None,
@@ -301,7 +308,7 @@ impl App {
         a.wallpaper();
         a.power();
         let now = Instant::now();
-        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
+        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Gear, Tick::Agents, Tick::Look] {
             a.at(t, now);
         }
         a.arrived();
@@ -547,6 +554,15 @@ impl App {
             }
             Tick::Cover => taskbar::cover(),
             Tick::Tip => self.show_tip(),
+            Tick::Raise => {
+                if let Some(w) = self.over.as_ref().and_then(|id| self.st.tasks.iter().find(|t| t.id == *id)?.windows.first()) {
+                    wins::raise(*w);
+                }
+            }
+            Tick::Gear => {
+                jobs::gear(&self.link);
+                self.after(Tick::Gear, 5 * 60_000);
+            }
             Tick::Unhover => {
                 if self.soft {
                     self.close(false);
@@ -962,6 +978,13 @@ impl App {
                     self.dirty |= topic::LIMITS;
                 }
                 self.limits();
+            }
+            Msg::Gear(list) => {
+                let now = smooth_core::gear::read(&list, &st.gear);
+                if st.gear != now {
+                    st.gear = now;
+                    self.dirty |= topic::POWER;
+                }
             }
             Msg::Release(a) => self.newest(a),
             Msg::Fetched(v) => {

@@ -32,7 +32,7 @@ const HINTS: &[&str] = &[
     "مرور مؤقت",
     "السري المؤقت",
 ];
-/// A number after one of these is something else. Arabic words also count with their endings.
+/// A number after one of these is something else. Only the bare word: "حسابك 604418" is the code for "your account".
 const BEFORE: &[&str] = &[
     "sar",
     "sr",
@@ -62,6 +62,7 @@ const BEFORE: &[&str] = &[
     "room",
     "amount",
     "ريال",
+    "ريالا",
     "دولار",
     "مبلغ",
     "بمبلغ",
@@ -81,8 +82,9 @@ const BEFORE: &[&str] = &[
     "اتصل",
     "خصم",
     "منتهية",
+    "رقم",
 ];
-const MONEY: &[&str] = &["sar", "sr", "usd", "eur", "gbp", "aed", "kwd", "qar", "bhd", "omr", "egp", "pln", "zł", "ر", "ريال", "دولار", "درهم", "دينار", "جنيه"];
+const MONEY: &[&str] = &["sar", "sr", "usd", "eur", "gbp", "aed", "kwd", "qar", "bhd", "omr", "egp", "pln", "zł", "ر", "ريال", "ريالا", "دولار", "درهم", "دينار", "جنيه"];
 /// "Promo code", "كود الخصم": codes nobody logs in with.
 const OTHER: &[&str] = &[
     "promo",
@@ -113,9 +115,15 @@ const OTHER: &[&str] = &[
     "طلب",
 ];
 
+fn bare(word: &str) -> &str {
+    word.strip_prefix("ال").unwrap_or(word)
+}
 fn listed(list: &[&str], word: &str) -> bool {
-    let bare = word.strip_prefix("ال").unwrap_or(word);
-    list.iter().any(|l| *l == word || !l.is_ascii() && l.chars().count() > 2 && bare.starts_with(l))
+    list.contains(&bare(word))
+}
+/// Arabic words also count with their endings.
+fn begins(list: &[&str], word: &str) -> bool {
+    listed(list, word) || list.iter().any(|l| !l.is_ascii() && bare(word).starts_with(l))
 }
 
 /// Where the words are, and the words in small letters.
@@ -141,7 +149,7 @@ fn without_others(c: &mut [char]) {
     for i in 1..w.len() {
         let code = |s: &str| s == "code" || s == "codes";
         let arabic = |s: &str| s.starts_with("كود") || s.starts_with("رمز");
-        if !(code(&w[i].2) && listed(OTHER, &w[i - 1].2) || arabic(&w[i - 1].2) && listed(OTHER, &w[i].2)) {
+        if !(code(&w[i].2) && listed(OTHER, &w[i - 1].2) || arabic(&w[i - 1].2) && begins(OTHER, &w[i].2)) {
             continue;
         }
         let is = w.get(i + 1).is_some_and(|n| ["is", "هو"].contains(&n.2.as_str())) as usize;
@@ -236,6 +244,8 @@ mod tests {
             ("Bank\nرمز:4417\nمبلغ:SAR 129.00\nبطاقة:*8812", "4417"),
             ("OTP Code:5582 For:Online Purchase Card:1234;Visa Amount:SAR 249", "5582"),
             ("كلمة المرور المؤقتة 55120 لتسجيل الدخول 25/12/2026", "55120"),
+            ("رمز تفعيل حسابك 604418", "604418"),
+            ("كود التحقق لطلبك رقم 88213 هو 7391", "7391"),
         ] {
             assert_eq!(find(t).as_deref(), Some(code), "{t}");
         }
@@ -255,6 +265,8 @@ mod tests {
             "Code review meeting, December 2026",
             "The code for ticket 48213 is merged",
             "كود جديد بسعر 1999 ريال",
+            "كود خصمك 5050 على كل الطلبات",
+            "رمز الطلب: 88213",
             "Meeting room 4821",
             "The verification will be on 2026-12-25 at 10:30",
             "Meeting at 14:30 in room 204512",

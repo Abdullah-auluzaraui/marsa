@@ -158,6 +158,54 @@ pub fn claude(json: &str, seen: i64) -> Option<Plan> {
     (!windows.is_empty()).then(|| Plan { id: "claude".into(), name: "Claude".into(), maker: "Claude".into(), windows, seen, spare: 0 })
 }
 
+#[derive(Debug, PartialEq)]
+pub struct NotTheProgram;
+/// What `claude -p /usage --output-format json` answers, at the moment `now`, `away` seconds from UTC.
+/// `Err` when it was not the program that answered: an older version sends the question to the model, which costs.
+pub fn claude_says(json: &str, now: i64, away: i64) -> Result<Option<Plan>, NotTheProgram> {
+    let v: Value = serde_json::from_str(json).map_err(|_| NotTheProgram)?;
+    if v.get("local_command").and_then(Value::as_str) != Some("usage") {
+        return Err(NotTheProgram);
+    }
+    let windows: Vec<_> = v.get("result").and_then(Value::as_str).unwrap_or_default().lines().filter_map(|l| said(l, now + away)).collect();
+    let windows: Vec<_> = windows.into_iter().map(|w| Window { resets_at: if w.resets_at > 0 { w.resets_at - away } else { 0 }, ..w }).collect();
+    Ok((!windows.is_empty()).then(|| Plan { id: "claude".into(), name: "Claude".into(), maker: "Claude".into(), windows, seen: now, spare: 0 }))
+}
+/// `Current week (all models): 28% used · day 3 of 7 · resets Dec 29, 6am (Asia/Riyadh)`, in local time.
+fn said(line: &str, now: i64) -> Option<Window> {
+    let (what, rest) = line.trim().strip_prefix("Current ")?.split_once(": ")?;
+    let (kind, label) = what.split_once(" (").map_or((what, ""), |(k, l)| (k, l.trim_end_matches(')')));
+    let length = match kind {
+        "session" => 5 * 3600,
+        "week" => 7 * DAY,
+        _ => return None,
+    };
+    let (used, rest) = rest.split_once("% used")?;
+    let resets_at = rest.split_once("resets ").and_then(|(_, t)| written(t.split(" (").next()?.trim(), now)).unwrap_or(0);
+    Some(Window { label: if label == "all models" { "" } else { label }.into(), used: used.parse::<f32>().ok()?.clamp(0.0, 100.0), resets_at, length })
+}
+/// `Dec 29, 6am` or `4:20pm`: the next such moment, as there is no year and sometimes no day.
+fn written(t: &str, now: i64) -> Option<i64> {
+    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    let (day, clock) = t.split_once(", ").map_or((None, t), |(d, c)| (Some(d), c));
+    let (clock, pm) = clock.strip_suffix("pm").map(|c| (c, true)).or_else(|| Some((clock.strip_suffix("am")?, false)))?;
+    let (h, m) = clock.split_once(':').unwrap_or((clock, "0"));
+    let (h, m): (i64, i64) = (h.parse().ok()?, m.parse().ok()?);
+    if !(1..=12).contains(&h) || !(0..60).contains(&m) {
+        return None;
+    }
+    let minutes = (h % 12 + if pm { 12 } else { 0 }) * 60 + m;
+    let today = Date::of(now);
+    let Some(day) = day else {
+        let t = today.at(minutes);
+        return Some(if t < now { t + DAY } else { t });
+    };
+    let (month, d) = day.split_once(' ')?;
+    let (month, d) = (MONTHS.iter().position(|x| *x == month)? as u8 + 1, d.parse().ok().filter(|d| (1..=31).contains(d))?);
+    let t = Date::new(today.y, month, d).at(minutes);
+    Some(if t < now - 182 * DAY { Date::new(today.y + 1, month, d).at(minutes) } else { t })
+}
+
 /// The last limits recorded in a Codex session file (one JSON object per line).
 pub fn codex(jsonl: &str, seen: i64) -> Option<Plan> {
     jsonl.lines().rev().filter(|l| l.contains("rate_limits")).find_map(|l| {
@@ -261,6 +309,20 @@ mod tests {
         assert_eq!(p.windows, [win(34.0, 1000, 18000), win(58.5, 2000, 7 * DAY)]);
         assert_eq!(claude(r#"{"rate_limits":{}}"#, 0), None);
         assert_eq!(claude("nope", 0), None);
+    }
+    #[test]
+    fn reads_what_claude_says() {
+        let (away, day) = (3 * 3600, |y, m, d, min| Date::new(y, m, d).at(min) - 3 * 3600);
+        let now = day(2026, 12, 25, 90);
+        let answer = |t: &str| serde_json::json!({ "local_command": "usage", "result": t }).to_string();
+        let t = "You are currently using your subscription\n\nCurrent session: 29% used · 2h 6m of 5h · resets Dec 25, 4:20am (Asia/Riyadh)\nCurrent week (all models): 28% used · day 3 of 7 · resets Jan 2, 6am (Asia/Riyadh)\nCurrent week (Opus): 7% used\n\nLast 24h · 260 requests\n  63%  Start fresh\n";
+        let p = claude_says(&answer(t), now, away).unwrap().unwrap();
+        assert_eq!((p.id.as_str(), p.seen), ("claude", now));
+        assert_eq!(p.windows, [win(29.0, day(2026, 12, 25, 260), 18000), win(28.0, day(2027, 1, 2, 360), 7 * DAY), Window { label: "Opus".into(), ..win(7.0, 0, 7 * DAY) }]);
+        let p = claude_says(&answer("Current session: 5% used · resets 12:30am (Asia/Riyadh)"), now, away).unwrap().unwrap();
+        assert_eq!(p.windows[0].resets_at, day(2026, 12, 26, 30));
+        assert_eq!(claude_says(&answer("Session usage is 29 percent"), now, away), Ok(None));
+        assert_eq!((claude_says(r#"{"result":"Current session: 5% used"}"#, now, away), claude_says("", now, away)), (Err(NotTheProgram), Err(NotTheProgram)));
     }
     #[test]
     fn reads_the_last_codex_line() {

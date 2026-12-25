@@ -761,7 +761,7 @@ impl App {
                     let hit = self.st.results.get(self.st.selected).cloned();
                     if let Some(h) = hit {
                         let admin = h.more.iter().find(|m| ctrl && matches!(m.2, Act::Admin(_))).map(|m| m.2.clone());
-                        self.act(admin.unwrap_or(h.act), self.keyboard());
+                        self.act(admin.unwrap_or(Act::Result(self.st.selected)), self.keyboard());
                     }
                 } else if let Some(f) = self.st.field {
                     self.submit(f);
@@ -1085,7 +1085,13 @@ impl App {
             Some((x, y)) => {
                 self.at_the_edge(n);
                 let (x, y) = self.screens[n].point(x, y);
-                let on_pill = matches!(self.screens[n].hit(&self.st, x, y), Some((Slot::Bar(Island::Pill), _)));
+                let hit = self.screens[n].hit(&self.st, x, y);
+                let on_pill = matches!(hit, Some((Slot::Bar(Island::Pill), _)));
+                let app = match hit {
+                    Some((slot @ Slot::Bar(Island::Apps), Some(p))) => self.screens[n].spot(slot, p).and_then(|(s, _)| if let Act::App(id) = &s.act { Some(id.clone()) } else { None }),
+                    _ => None,
+                };
+                self.carry_over(app);
                 if on_pill && self.shown.panel.is_none() && self.st.cfg.home.stash {
                     (self.st.tab, self.st.day) = (Tab::Stash, self.st.today());
                     if let (m, Some(r)) = (self.screens[n].m.id, self.screens[n].island(Island::Pill)) {
@@ -1094,11 +1100,25 @@ impl App {
                 }
                 self.cancel(Tick::Unhover);
             }
-            None => self.after(Tick::Unhover, 350),
+            None => {
+                self.carry_over(None);
+                self.after(Tick::Unhover, 350)
+            }
+        }
+    }
+    /// Something is held over the icon of an app: after a moment its window comes up, to drop it there.
+    fn carry_over(&mut self, app: Option<String>) {
+        if self.over != app {
+            self.cancel(Tick::Raise);
+            if app.is_some() {
+                self.after(Tick::Raise, 500);
+            }
+            self.over = app;
         }
     }
     pub fn dropped(&mut self, _h: isize, files: Vec<String>, text: Option<String>) {
         use smooth_core::stash::StashKind;
+        self.carry_over(None);
         if !files.is_empty() {
             self.keep(StashKind::Files(files));
         } else if let Some(t) = text.filter(|t| !t.trim().is_empty()) {

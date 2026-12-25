@@ -107,6 +107,14 @@ fn plan_limits() {
 }
 
 #[test]
+fn answers_of_programs() {
+    feed(&["Current week (all models): 28% used · day 3 of 7 · resets Jan 2, 6:30am (Asia/Riyadh)"], |t| {
+        let _ = usage::claude_says(&serde_json::json!({ "local_command": "usage", "result": t }).to_string(), 1_798_000_000, 10_800);
+    });
+    feed(&["Attack Shark X11  [2.4 GHz receiver]  62%   (xenta:FA60)", "Cloud II  [HeadsetControl]  asleep"], |t| drop(smooth_core::gear::read(t, &[])));
+}
+
+#[test]
 fn typed_text() {
     let today = Date::new(2026, 12, 24);
     feed(&["Dentist at 3 pm tomorrow", "Dentysta jutro o 15:30", "Obiad w czwartek 12.00", "1h 30m", "موعد بعد بكرة الساعة ٣:٣٠ م", "1 ساعة و 30 دقيقة"], |t| {

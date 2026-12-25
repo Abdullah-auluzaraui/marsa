@@ -219,6 +219,14 @@ pub fn volume_glyph(st: &State) -> char {
         _ => g::VOLUME[3],
     }
 }
+pub fn gear_glyph(d: &smooth_core::gear::Gear) -> char {
+    use smooth_core::gear::Kind::*;
+    match d.kind {
+        Mouse => g::MOUSE,
+        Headset => g::HEADPHONES,
+        Keyboard => g::KEYBOARD,
+    }
+}
 pub fn battery_glyph(b: &smooth_platform::power::Battery) -> char {
     let i = (b.percent as usize + 5) / 10;
     if b.plugged {
@@ -269,6 +277,12 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 f.icon(net_glyph(st), 15.0, if st.net.online { c.text } else { c.dim });
                 f.gap(8.0);
                 f.icon(volume_glyph(st), 15.0, if st.sound.muted { c.dim } else { c.text });
+                for d in st.gear.iter().filter(|d| d.low()) {
+                    f.gap(8.0);
+                    f.icon(gear_glyph(d), 14.0, c.bad);
+                    f.gap(3.0);
+                    f.text(&format!("{}%", d.percent), 12.5, 600, c.bad);
+                }
                 if let Some(b) = &st.battery {
                     f.gap(8.0);
                     f.icon(battery_glyph(b), 17.0, if b.percent <= 10 && !b.plugged { c.bad } else { c.text });

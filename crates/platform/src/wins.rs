@@ -13,6 +13,7 @@ use windows::Win32::Graphics::Dwm::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::Storage::EnhancedStorage::*;
 use windows::Win32::Storage::Packaging::Appx::GetApplicationUserModelId;
+use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows::Win32::System::Threading::*;
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::HiDpi::*;
@@ -99,7 +100,19 @@ fn process_aumid(pid: u32) -> Option<String> {
         r.is_ok().then(|| text(&b))
     }
 }
+/// In place of a window that hangs Windows shows a picture of it, which belongs to nobody.
+fn behind_ghost(h: HWND) -> HWND {
+    if class(h) != "Ghost" {
+        return h;
+    }
+    unsafe {
+        let find = GetModuleHandleW(w!("user32.dll")).ok().and_then(|m| GetProcAddress(m, s!("HungWindowFromGhostWindow")));
+        let real = find.map(|f| std::mem::transmute::<unsafe extern "system" fn() -> isize, unsafe extern "system" fn(HWND) -> HWND>(f)(h));
+        real.filter(|r| !r.is_invalid()).unwrap_or(h)
+    }
+}
 fn owner_of(h: HWND) -> Owner {
+    let h = behind_ghost(h);
     unsafe {
         let mut pid = 0;
         GetWindowThreadProcessId(h, Some(&mut pid));
@@ -167,6 +180,21 @@ pub fn activate(h: isize) {
         }
     }
     front(h);
+}
+/// Above the others, while the keyboard stays where it is.
+pub fn raise(h: isize) {
+    unsafe {
+        let w = hwnd(h);
+        if IsIconic(w).as_bool() {
+            let _ = ShowWindowAsync(w, SW_RESTORE);
+        }
+        let how = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
+        let top = GetWindowLongPtrW(w, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0;
+        let _ = SetWindowPos(w, Some(HWND_TOPMOST), 0, 0, 0, 0, how);
+        if !top {
+            let _ = SetWindowPos(w, Some(HWND_NOTOPMOST), 0, 0, 0, 0, how);
+        }
+    }
 }
 /// Give it the keyboard, whatever state it is in.
 pub fn front(h: isize) {

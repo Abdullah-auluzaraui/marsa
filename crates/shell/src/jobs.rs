@@ -52,6 +52,8 @@ pub enum Msg {
     Events(Vec<Event>),
     Github(Vec<(Date, u8, u32)>),
     Limits(Vec<Plan>, Found),
+    /// What the program for wireless devices lists.
+    Gear(String),
     Release(crate::update::Answer),
     /// How much of the new version is here, 0–1.
     Fetched(f32),
@@ -383,6 +385,10 @@ pub fn limits(link: &Link, cfg: &smooth_core::config::Ai) {
         if cfg.t3 {
             all.extend(t3);
         }
+        // Starting a program for it is worth it only when nobody else has just looked.
+        if cfg.claude && !all.iter().any(|p| p.id == "claude" && p.seen > os::util::now() - 600) {
+            all.extend(claude());
+        }
         for s in &cfg.sources {
             let own = match s.starts_with("https://") {
                 true => usage::own(&fetched(s), s, os::util::now()),
@@ -413,6 +419,70 @@ fn fetched(url: &str) -> String {
     kept.retain(|k| k.0 != url);
     kept.push((url.into(), Instant::now(), text.clone()));
     text
+}
+/// Claude Code answers this one without the model; the other switches keep it light and leave no trace.
+fn claude() -> Option<Plan> {
+    struct Kept {
+        at: Option<Instant>,
+        plan: Option<Plan>,
+        never: bool,
+    }
+    static KEPT: Mutex<Kept> = Mutex::new(Kept { at: None, plan: None, never: false });
+    let mut kept = KEPT.lock().unwrap();
+    if kept.never || kept.at.is_some_and(|t| t.elapsed().as_secs() < 290) {
+        return kept.plan.clone();
+    }
+    kept.at = Some(Instant::now());
+    let exe = std::env::split_paths(&std::env::var_os("PATH")?).filter(|d| d.is_absolute()).flat_map(|d| [d.join("claude.exe"), d.join("claude.cmd")]).find(|p| p.is_file())?;
+    let args = ["-p", "/usage", "--output-format", "json", "--safe-mode", "--no-session-persistence", "--strict-mcp-config", "--model", "haiku", "--max-budget-usd", "0.01"];
+    // Without an answer the last one stays; it says how old it is.
+    if let Some(json) = ask(&exe, &args) {
+        let now = os::util::now();
+        match usage::claude_says(&json, now, to_local(now) - now) {
+            Ok(Some(p)) => kept.plan = Some(p),
+            Ok(None) => {}
+            Err(usage::NotTheProgram) => kept.never = true,
+        }
+    }
+    kept.plan.clone()
+}
+/// What a program prints, if it ends well within half a minute.
+fn ask(exe: &std::path::Path, args: &[&str]) -> Option<String> {
+    use std::io::Read;
+    use std::os::windows::process::CommandExt;
+    use std::process::{Command, Stdio};
+    use windows::Win32::System::Threading::CREATE_NO_WINDOW;
+    let quiet = |c: &mut Command| c.current_dir(std::env::temp_dir()).stdin(Stdio::null()).stderr(Stdio::null()).creation_flags(CREATE_NO_WINDOW.0).stdout(Stdio::piped()).spawn();
+    let mut p = quiet(Command::new(exe).args(args)).ok()?;
+    let mut out = p.stdout.take()?;
+    // Read while it runs: with a full pipe it would wait for ever.
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut b = vec![];
+        if out.read_to_end(&mut b).is_ok() {
+            let _ = tx.send(String::from_utf8_lossy(&b).into_owned());
+        }
+    });
+    let ok = crate::update::wait(&mut p, Duration::from_secs(30));
+    if ok.is_none() {
+        // It may have started others, which hold the pipe.
+        let _ = quiet(Command::new("taskkill.exe").args(["/T", "/F", "/PID", &p.id().to_string()])).and_then(|mut k| k.wait());
+        let _ = (p.kill(), p.wait());
+        return None;
+    }
+    // Something it left running may still hold the pipe.
+    rx.recv_timeout(Duration::from_secs(2)).ok().filter(|_| ok == Some(true))
+}
+/// Batteries of wireless mice and headsets, from a program of its own that knows them.
+pub fn gear(link: &Link) {
+    let exe = std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join(r"Programs\Wireless Battery\WirelessBattery.exe"));
+    let Some(exe) = exe.filter(|e| e.is_file()) else { return };
+    let link = link.clone();
+    thread("gear", move || {
+        if let Some(list) = ask(&exe, &["--list"]).filter(|l| !l.trim().is_empty()) {
+            link.send(Msg::Gear(list));
+        }
+    });
 }
 fn codex() -> Option<Plan> {
     use std::io::{Read, Seek, SeekFrom};
@@ -464,4 +534,18 @@ pub fn choose_icon(link: &Link, id: String) {
             link.send(Msg::ChosenIcon(id, p));
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_program_left_behind_holds_nothing_up() {
+        let cmd = std::path::Path::new("cmd.exe");
+        assert_eq!(ask(cmd, &["/c", "echo", "hi"]).as_deref().map(str::trim), Some("hi"));
+        assert_eq!(ask(cmd, &["/c", "exit", "3"]), None);
+        let t = Instant::now();
+        ask(cmd, &["/c", "start", "/b", "ping", "-n", "9", "127.0.0.1"]);
+        assert!(t.elapsed() < Duration::from_secs(6));
+    }
 }
