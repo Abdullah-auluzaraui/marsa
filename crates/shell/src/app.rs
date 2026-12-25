@@ -53,6 +53,8 @@ pub enum Tick {
     Paste,
     /// The picture of a screenshot reaches the pill.
     Land,
+    /// What is being dragged hangs straight again.
+    Level,
     Reveal,
     /// Is the window on the pointer still wanted there?
     Haul,
@@ -191,7 +193,7 @@ pub struct App {
     /// The last version of a screenshot that is being drawn on.
     pub sketch: Option<u64>,
     /// What is being dragged into another program.
-    pub taking: Option<u64>,
+    pub taking: Option<crate::clips::Taking>,
     /// Bring what is selected into view after the next painting.
     pub reveal: bool,
     apps_at: Option<Instant>,
@@ -519,6 +521,7 @@ impl App {
             }
             Tick::Paste => self.go_on_pasting(),
             Tick::Land => self.land(),
+            Tick::Level => self.level(),
             Tick::Windows => {
                 self.windows();
                 self.look_around();
@@ -867,6 +870,7 @@ impl App {
                 self.dirty |= topic::STATS;
             }
             Msg::Copied(c) => self.copied(c),
+            Msg::Dragged => self.drag_on(),
             Msg::Taken(yes) => self.taken(yes),
             Msg::Icon(k, p) => {
                 // Whatever is still in use will be asked for again.
@@ -1247,7 +1251,7 @@ impl App {
             }
             let s = &self.screens[n];
             let panel = self.shown.panel.as_ref().filter(|p| p.monitor == id).map(|p| in_the_middle(&p.what));
-            let cargo = self.shown.cargo.as_ref().is_some_and(|c| s.concerns(c));
+            let cargo = self.shown.cargo.as_ref().is_some_and(|c| s.concerns(c)) || self.taking.as_ref().is_some_and(|t| s.touches(t.size, t.at));
             let menu = self.shown.menu.as_ref().is_some_and(|p| p.monitor == id);
             // The card of a screenshot is the pill still, and the rest of the bar stays away.
             let shot = panel.is_some() && self.panel() == Some(&What::Shot);
@@ -1279,15 +1283,22 @@ impl App {
         let shot = st.shot.is_some_and(|s| s.until > now);
         st.volume_until.is_some_and(|t| t > now) || !full && (shot || st.toast.as_ref().is_some_and(|t| t.until > now) || code)
     }
+    /// Where the pointer is on the desktop. Automatic checks only pretend to have one.
+    pub fn pointer(&self) -> (i32, i32) {
+        if self.run.hands_off {
+            self.last
+        } else {
+            util::cursor()
+        }
+    }
     /// How far the pointer is from the edge the bar is at, if it is on that screen.
     pub fn depth(&self, s: &Overlay) -> Option<i32> {
-        // Automatic checks only pretend to have a pointer.
-        let (x, y) = if self.run.hands_off { self.last } else { util::cursor() };
+        let (x, y) = self.pointer();
         (util::monitor_at(x, y) == s.m.id).then_some(if self.st.cfg.bar.edge == Edge::Bottom { s.m.y + s.m.h - y } else { y - s.m.y })
     }
     /// Where along the bar the pointer is, if it is on that screen.
     fn along(&self, s: &Overlay) -> Option<f32> {
-        let (x, y) = if self.run.hands_off { self.last } else { util::cursor() };
+        let (x, y) = self.pointer();
         (util::monitor_at(x, y) == s.m.id).then(|| s.point(x - s.m.x, 0).0)
     }
     fn near(&self, s: &Overlay) -> bool {

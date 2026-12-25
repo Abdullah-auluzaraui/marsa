@@ -1,7 +1,7 @@
 //! What makes the bar feel alive: coming out from under the pointer, icons that give way and hop,
 //! light spreading from a click. All of it runs in the compositor. Sizes are physical pixels.
 use crate::glass::{fade, go, scale, single, span, ui_color, Glass};
-use crate::{Bitmap, Gfx};
+use crate::{Bitmap, Gfx, Painter};
 use smooth_motion::Spring;
 use smooth_shapes::color::Color;
 use smooth_shapes::Rect;
@@ -102,18 +102,11 @@ fn light(c: &Compositor, col: Color) -> Result<CompositionRadialGradientBrush> {
     Ok(b)
 }
 
-/// A picture that flies from one place to another and shrinks on the way. `from` and `to` have the
-/// same shape. It pops up where it starts, and is gone when `time` is over.
-pub fn fly(gfx: &Rc<Gfx>, b: &Bitmap, k: f32, from: Rect, to: Rect, radius: f32, time: Duration) -> Result<ContainerVisual> {
+/// Something in the air above everything else, with its shadow. `w` and `h` as they are on the screen.
+fn afloat(gfx: &Rc<Gfx>, w: f32, h: f32, k: f32, draw: impl Fn(&mut Painter)) -> Result<ContainerVisual> {
     let c = &gfx.compositor;
     let l = gfx.layer()?;
-    // It lands with the corners of the place it lands on.
-    let q = radius * from.w / to.w.max(1.0);
-    l.paint(from.w / k, from.h / k, k, |p| {
-        let a = p.area();
-        p.image(b, a, q / k, 1.0);
-        p.stroke(a, q / k, 1.0, Color::WHITE.alpha(0.28));
-    })?;
+    l.paint(w / k, h / k, k, draw)?;
     let shadow = c.CreateDropShadow()?;
     shadow.SetMask(l.brush())?;
     shadow.SetBlurRadius(26.0 * k)?;
@@ -122,15 +115,67 @@ pub fn fly(gfx: &Rc<Gfx>, b: &Bitmap, k: f32, from: Rect, to: Rect, radius: f32,
     l.visual.SetShadow(&shadow)?;
     let v = c.CreateContainerVisual()?;
     v.Children()?.InsertAtTop(&l.visual)?;
+    Ok(v)
+}
+
+/// What hangs on the pointer while it is dragged. It leans back from the way it goes.
+pub struct Held {
+    /// Its origin is the pointer.
+    pub root: ContainerVisual,
+    body: ContainerVisual,
+}
+impl Held {
+    /// `grip` is the place in the picture the pointer has it by.
+    pub fn new(gfx: &Rc<Gfx>, b: &Bitmap, (w, h): (f32, f32), grip: (f32, f32), k: f32, spring: Option<Spring>) -> Result<Held> {
+        let body = afloat(gfx, w, h, k, |p| p.image(b, p.area(), 0.0, 1.0))?;
+        body.SetCenterPoint(Vector3 { X: grip.0, Y: grip.1, Z: 0.0 })?;
+        body.SetOffset(Vector3 { X: -grip.0, Y: -grip.1, Z: 0.0 })?;
+        // The place below it can still be made out.
+        body.SetOpacity(0.92)?;
+        if spring.is_some() {
+            scale(&body, Some(1.18), 1.0, spring, Duration::ZERO)?;
+        }
+        let root = gfx.compositor.CreateContainerVisual()?;
+        root.Children()?.InsertAtTop(&body)?;
+        Ok(Held { root, body })
+    }
+    pub fn at(&self, x: f32, y: f32) -> Result<()> {
+        self.root.SetOffset(Vector3 { X: x, Y: y, Z: 0.0 })
+    }
+    pub fn lean(&self, degrees: f32, spring: Option<Spring>) -> Result<()> {
+        go(&self.body, h!("RotationAngleInDegrees"), None, degrees, spring, Duration::ZERO)
+    }
+    /// It goes into what it was dropped on.
+    pub fn leave(&self, spring: Option<Spring>, time: Duration) -> Result<()> {
+        scale(&self.body, None, 0.35, spring, Duration::ZERO)?;
+        fade(&self.body, None, 0.0, time, Duration::ZERO)
+    }
+}
+
+/// A picture that flies from one place to another and shrinks on the way. `from` and `to` have the
+/// same shape. A `fresh` one pops up where it starts. It is gone when `time` is over.
+#[allow(clippy::too_many_arguments)]
+pub fn fly(gfx: &Rc<Gfx>, b: &Bitmap, k: f32, from: Rect, to: Rect, radius: f32, fresh: bool, time: Duration) -> Result<ContainerVisual> {
+    let c = &gfx.compositor;
+    // It lands with the corners of the place it lands on.
+    let q = radius * from.w / to.w.max(1.0);
+    let v = afloat(gfx, from.w, from.h, k, |p| {
+        let a = p.area();
+        p.image(b, a, q / k, 1.0);
+        p.stroke(a, q / k, 1.0, Color::WHITE.alpha(0.28));
+    })?;
     // The way starts slowly and ends fast on one axis, the other way round on the other: a curve.
     let ease = |a: (f32, f32), b: (f32, f32)| c.CreateCubicBezierEasingFunction(Vector2 { X: a.0, Y: a.1 }, Vector2 { X: b.0, Y: b.1 });
     let (pop, side, down) = (ease((0.2, 0.9), (0.3, 1.0))?, ease((0.5, 0.0), (0.3, 1.0))?, ease((0.6, -0.12), (0.45, 1.0))?);
     let small = to.w / from.w.max(1.0);
-    const UP: f32 = 0.24;
     let keys = |name: &HSTRING, start: f32, there: f32, end: f32, on: &CubicBezierEasingFunction| -> Result<()> {
         let a = c.CreateScalarKeyFrameAnimation()?;
-        a.InsertKeyFrame(0.0, start)?;
-        a.InsertKeyFrameWithEasingFunction(UP, there, &pop)?;
+        if fresh {
+            a.InsertKeyFrame(0.0, start)?;
+            a.InsertKeyFrameWithEasingFunction(0.24, there, &pop)?;
+        } else {
+            a.InsertKeyFrame(0.0, there)?;
+        }
         a.InsertKeyFrameWithEasingFunction(1.0, end, on)?;
         a.SetDuration(span(time))?;
         v.StartAnimation(name, &a)
@@ -140,10 +185,12 @@ pub fn fly(gfx: &Rc<Gfx>, b: &Bitmap, k: f32, from: Rect, to: Rect, radius: f32,
     keys(h!("Offset.Y"), y, from.y, to.y, &down)?;
     keys(h!("Scale.X"), 0.7, 1.0, small, &side)?;
     keys(h!("Scale.Y"), 0.7, 1.0, small, &side)?;
-    let a = c.CreateScalarKeyFrameAnimation()?;
-    [(0.0, 0.0), (0.12, 1.0), (1.0, 1.0)].iter().try_for_each(|(t, o)| a.InsertKeyFrame(*t, *o))?;
-    a.SetDuration(span(time))?;
-    v.StartAnimation(h!("Opacity"), &a)?;
+    if fresh {
+        let a = c.CreateScalarKeyFrameAnimation()?;
+        [(0.0, 0.0), (0.12, 1.0), (1.0, 1.0)].iter().try_for_each(|(t, o)| a.InsertKeyFrame(*t, *o))?;
+        a.SetDuration(span(time))?;
+        v.StartAnimation(h!("Opacity"), &a)?;
+    }
     Ok(v)
 }
 

@@ -30,6 +30,28 @@ pub struct Pasting {
     /// Since when that window has the keyboard.
     there: Option<Instant>,
 }
+/// On the pointer, on its way into another program.
+pub struct Taking {
+    id: u64,
+    /// What hangs on the pointer, and how large.
+    look: Rc<Bitmap>,
+    pub size: (f32, f32),
+    /// The picture itself, if it is one.
+    face: Option<Rc<Bitmap>>,
+    pub at: (i32, i32),
+    when: Instant,
+    /// How fast it goes to the right, in pixels a second, and how far it leans for that.
+    speed: f32,
+    lean: f32,
+}
+/// A picture that is about to fly into the pill, and from where.
+pub struct Flight {
+    pub picture: Rc<Bitmap>,
+    pub at: (i32, i32),
+    pub width: f32,
+    /// It has not been seen yet.
+    pub fresh: bool,
+}
 /// How long a screenshot stays after somebody looked at it, and after a drag that came to nothing.
 const LINGER: Duration = Duration::from_millis(2500);
 const AGAIN: Duration = Duration::from_secs(5);
@@ -290,15 +312,15 @@ impl App {
         let away = !self.motion.flight().is_zero();
         let until = Instant::now() + Duration::from_secs(self.st.cfg.alerts.seconds as u64) + self.motion.flight();
         self.st.shot = Some(Shot { id, until, away });
-        self.flight = away.then(|| (b, if self.run.hands_off { self.last } else { util::cursor() }));
+        self.flight = away.then(|| Flight { picture: b, at: self.pointer(), width: 230.0, fresh: true });
         self.dirty |= topic::PILL | topic::NOTES;
     }
     /// The pill knows where the picture goes, so off it flies.
     pub fn take_off(&mut self) {
-        let Some((b, at)) = self.flight.take() else { return };
-        let m = util::monitor_at(at.0, at.1);
+        let Some(f) = self.flight.take() else { return };
+        let m = util::monitor_at(f.at.0, f.at.1);
         let (st, motion) = (&self.st, self.motion);
-        let time = self.screens.iter_mut().find(|s| s.m.id == m).and_then(|s| s.fly(st, motion, &b, at));
+        let time = self.screens.iter_mut().find(|s| s.m.id == m).and_then(|s| s.fly(st, motion, &f));
         self.later(Tick::Land, time.map_or(0, |t| t.as_millis() as u64 - 30));
     }
     pub fn land(&mut self) {
@@ -381,29 +403,74 @@ impl App {
                 }
             }
         });
-        let picture = drawn.ok().map(|bgra| Pixels { w: pw, h: ph, bgra });
+        let Ok(bgra) = drawn else { return };
         win::capture(None);
         // Back to the program the user came from, which is often where it goes.
         self.close(true);
-        self.taking = Some(id);
-        if self.run.hands_off {
-            return self.taken(false);
+        // It is on the pointer now, and no longer in the pill.
+        if let Some(s) = self.st.shot.as_mut().filter(|s| s.id == id) {
+            s.away = true;
+            self.dirty |= topic::PILL;
         }
-        take::start(&self.link, load, picture);
+        self.taking = Some(Taking { id, look: Bitmap::new(pw, ph, bgra), size: (w, h), face, at: self.pointer(), when: Instant::now(), speed: 0.0, lean: 0.0 });
+        self.aside();
+        self.hang();
+        if self.run.hands_off || !take::start(&self.link, load) {
+            self.taken(false);
+        }
+    }
+    /// The pointer goes somewhere with it.
+    pub fn drag_on(&mut self) {
+        let (at, calm) = (self.pointer(), self.motion.flight().is_zero());
+        let Some(t) = self.taking.as_mut().filter(|t| t.at != at) else { return };
+        let secs = t.when.elapsed().as_secs_f32().max(0.001);
+        // Smoothed over some 50 ms, because single steps of a mouse say little.
+        t.speed += ((at.0 - t.at.0) as f32 / secs - t.speed) * (secs / 0.05).min(1.0);
+        let lean = if calm { 0.0 } else { (t.speed * -0.006).clamp(-10.0, 10.0) };
+        // Small differences are not worth a new start of the spring.
+        if (lean - t.lean).abs() > 1.0 {
+            t.lean = lean;
+        }
+        let other = util::monitor_at(at.0, at.1) != util::monitor_at(t.at.0, t.at.1);
+        (t.at, t.when) = (at, Instant::now());
+        self.later(Tick::Level, 70);
+        if other {
+            self.aside();
+        }
+        self.hang();
+    }
+    /// The pointer has stopped.
+    pub fn level(&mut self) {
+        if let Some(t) = &mut self.taking {
+            (t.speed, t.lean) = (0.0, 0.0);
+            self.hang();
+        }
+    }
+    fn hang(&mut self) {
+        let Some(t) = &self.taking else { return };
+        for s in &mut self.screens {
+            let _ = s.hold(self.motion, &t.look, t.size, t.at, t.lean);
+        }
     }
     /// It was let go of, over a program that took it or not.
     pub fn taken(&mut self, yes: bool) {
-        let id = self.taking.take();
-        if let Some(s) = self.st.shot.filter(|s| Some(s.id) == id) {
+        let Some(t) = self.taking.take() else { return };
+        self.cancel(Tick::Level);
+        let shot = self.st.shot.filter(|s| s.id == t.id);
+        // A screenshot nobody wanted returns to the pill.
+        let back = t.face.filter(|_| shot.is_some() && !yes && !self.motion.flight().is_zero());
+        for s in &mut self.screens {
+            s.let_go(self.motion, back.is_none());
+        }
+        if let Some(s) = shot {
             if yes {
                 self.drop_shot();
             } else {
-                self.st.shot = Some(Shot { until: Instant::now() + AGAIN, ..s });
-                self.dirty |= topic::PILL;
+                self.st.shot = Some(Shot { until: Instant::now() + AGAIN, away: back.is_some(), ..s });
+                self.flight = back.map(|picture| Flight { picture, at: self.pointer(), width: t.size.0, fresh: false });
+                self.dirty |= topic::PILL | topic::NOTES;
             }
         }
+        self.aside();
     }
 }
-
-/// A picture that is about to fly, and from where.
-pub type Flight = (Rc<Bitmap>, (i32, i32));

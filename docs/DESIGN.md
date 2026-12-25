@@ -140,6 +140,8 @@ only the last version is worth keeping, so it replaces the one before.
 
 Windows runs a drag in a loop of its own until the button is let go. That loop has a thread for itself (`shell/take.rs`), which borrows the state of the
 mouse from ours, or the bar would stand still for as long. Only copying is offered, so no program can take the file out of the list.
+The picture on the pointer is ours: Windows draws one only over programs that ask for it, and none on the way there. It leans back from the way it
+goes, and a screenshot that nobody took flies back into the pill.
 
 ## Taskbar
 

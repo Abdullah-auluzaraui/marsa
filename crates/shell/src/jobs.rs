@@ -34,7 +34,9 @@ pub enum Msg {
     Windows(os::wins::Change),
     Stats(os::stats::Stats, Option<Vec<os::stats::Process>>),
     Copied(Copied),
-    /// What was dragged out has been let go; `true` when somebody took it.
+    /// The pointer moves with something dragged out of the stash.
+    Dragged,
+    /// It has been let go; `true` when somebody took it.
     Taken(bool),
     Icon(String, Option<Pixels>),
     /// The id and the name of an app that is gone, or what went wrong.

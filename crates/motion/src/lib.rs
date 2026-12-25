@@ -198,6 +198,10 @@ impl Motion {
     pub fn bounce(&self) -> Option<Spring> {
         self.spring(25.0, 0.42)
     }
+    /// What hangs on the pointer swings back.
+    pub fn swing(&self) -> Option<Spring> {
+        self.spring(13.0, 0.5)
+    }
     /// One hop of an icon, from the ground to the ground.
     pub fn hop(&self) -> Duration {
         if self.style == Style::Calm {

@@ -1,4 +1,5 @@
 //! One screen: its two windows, the islands and whatever is open above them.
+use crate::clips::Flight;
 use crate::layout;
 use crate::state::*;
 use crate::surface::{px, Cx, Place, Surface};
@@ -6,7 +7,7 @@ use crate::ui::{Ctx, Spot};
 use crate::views;
 use crate::win;
 use smooth_compose::parts::{Frame, Lens};
-use smooth_compose::play::{Away, Carrier, Touch};
+use smooth_compose::play::{Away, Carrier, Held, Touch};
 use smooth_compose::{Backdrop, Bitmap, Gfx, GlassStyle, Layer, Thumbs};
 use smooth_core::config::{Edge, Island};
 use smooth_core::{rect, Rect};
@@ -145,8 +146,10 @@ pub struct Overlay {
     cargo: Option<Surface>,
     target: Option<[Frame; 2]>,
     leaving: Vec<(Surface, Option<Carrier>)>,
-    /// Pictures on their way to the pill, and when they are there.
+    /// Pictures on their way to the pill or into a program, and when they are there.
     flights: Vec<(ContainerVisual, Instant)>,
+    /// What is being dragged out of the stash.
+    held: Option<Held>,
     region: Vec<(i32, i32, i32, i32, i32)>,
     pub side: Side,
     /// The pill is out without the others, so it takes the middle of the screen.
@@ -206,6 +209,7 @@ impl Overlay {
             target: None,
             leaving: vec![],
             flights: vec![],
+            held: None,
             region: vec![],
             side: Side::Here,
             alone: false,
@@ -674,19 +678,54 @@ impl Overlay {
         let dy = if st.cfg.bar.edge == Edge::Bottom { -3.0 } else { 3.0 } * self.scale;
         let _ = s.glass.lift(if up && !motion.reduced { dy.round() } else { 0.0 }, motion.follow());
     }
+    /// Would something of this size show here, with the pointer there on the desktop?
+    pub fn touches(&self, (w, h): (f32, f32), at: (i32, i32)) -> bool {
+        // As it leans, it takes a little more.
+        let (x, y, r) = (at.0 - self.m.x, at.1 - self.m.y, (w.max(h) * self.scale) as i32 + 40);
+        x > -r && x < self.m.w + r && y > -r && y < self.m.h + r
+    }
+    /// Something of the stash hangs on the pointer. Screens next to each other show their part of it.
+    pub fn hold(&mut self, motion: Motion, b: &Bitmap, size: (f32, f32), at: (i32, i32), lean: f32) -> Result<()> {
+        let k = self.scale;
+        if self.held.is_none() {
+            if !self.touches(size, at) {
+                return Ok(());
+            }
+            let (w, h) = ((size.0 * k).round(), (size.1 * k).round());
+            // By its lower part, so that the place it goes to can be seen.
+            let v = Held::new(&self.gfx, b, (w, h), (w / 2.0, h * 0.86), k, motion.follow())?;
+            self.panels.Children()?.InsertAtTop(&v.root)?;
+            self.held = Some(v);
+            // Over windows that stay on top as well.
+            self.raise();
+        }
+        let v = self.held.as_ref().unwrap();
+        v.at((at.0 - self.m.x) as f32, (at.1 - self.m.y) as f32)?;
+        v.lean(lean, motion.swing())
+    }
+    /// The button is up. What was held goes into the program below, or is gone at once.
+    pub fn let_go(&mut self, motion: Motion, gently: bool) {
+        let Some(v) = self.held.take() else { return };
+        let time = if gently { motion.popover() } else { Duration::ZERO };
+        if !time.is_zero() {
+            let _ = v.leave(motion.retreat(), time);
+        }
+        self.flights.push((v.root, Instant::now() + time));
+    }
     /// The picture of a screenshot flies from the pointer into the pill. Says when it is there; `None`
     /// if it cannot go.
-    pub fn fly(&mut self, st: &State, motion: Motion, b: &Bitmap, at: (i32, i32)) -> Option<Duration> {
+    pub fn fly(&mut self, st: &State, motion: Motion, f: &Flight) -> Option<Duration> {
+        let (b, at) = (&f.picture, f.at);
         let time = motion.flight();
         let k = self.scale;
         let pill = self.surface(Slot::Bar(Island::Pill)).filter(|s| !time.is_zero() && self.side.shows(Island::Pill) && matches!(s.what, What::Island(_)))?.rect;
         let to = px(views::bar::shot_place(st)?.offset(pill.x, pill.y), k);
         // As large as the pointer can hold, and all of it on the screen.
-        let w = (230.0 * k).min(self.m.w as f32 / 3.0);
+        let w = (f.width * k).min(self.m.w as f32 / 3.0);
         let h = w * to.h / to.w;
         let on = |at: i32, size: f32, all: i32| (at as f32 - size / 2.0).clamp(12.0 * k, (all as f32 - size - 12.0 * k).max(12.0 * k));
         let from = rect(on(at.0 - self.m.x, w, self.m.w), on(at.1 - self.m.y, h, self.m.h), w, h);
-        let v = smooth_compose::play::fly(&self.gfx, b, k, from, to, views::bar::SHOT_ROUND * k, time).ok()?;
+        let v = smooth_compose::play::fly(&self.gfx, b, k, from, to, views::bar::SHOT_ROUND * k, f.fresh, time).ok()?;
         self.panels.Children().and_then(|c| c.InsertAtTop(&v)).ok()?;
         self.flights.push((v, Instant::now() + time));
         Some(time)
