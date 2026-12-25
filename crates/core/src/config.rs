@@ -193,6 +193,8 @@ pub struct Home {
     pub todo: bool,
     pub notifications: bool,
     pub focus_minutes: i64,
+    /// Ring when the time is up.
+    pub timer_sound: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -344,7 +346,7 @@ impl Bar {
 }
 impl Default for Home {
     fn default() -> Self {
-        Self { media: true, timer: true, stash: true, todo: true, notifications: true, focus_minutes: 25 }
+        Self { media: true, timer: true, stash: true, todo: true, notifications: true, focus_minutes: 25, timer_sound: true }
     }
 }
 impl Default for WeatherCfg {

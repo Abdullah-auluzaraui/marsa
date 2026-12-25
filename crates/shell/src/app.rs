@@ -84,6 +84,7 @@ pub enum Tick {
     Clean,
     Save,
     Restyle,
+    Wallpaper,
     Display,
     Trim,
     /// The second click of a double click on a tray icon did not come.
@@ -400,6 +401,7 @@ impl App {
         // Everything else arrives while the bar is already there.
         wins::watch(a.link.post(Msg::Windows));
         os::privacy::watch(a.link.post(Msg::InUse));
+        os::wallpaper::watch(a.link.post(Msg::NewWallpaper));
         // With the list from last time there is no hurry, and everything else that starts now has less to wait for.
         a.after(Tick::Apps, if a.st.apps.is_empty() { 0 } else { 8000 });
         a.after(Tick::Icons, 60_000);
@@ -747,6 +749,7 @@ impl App {
             Tick::Clean => crate::update::clean(),
             Tick::Save => self.save(),
             Tick::Restyle => self.restyle(),
+            Tick::Wallpaper => self.wallpaper(),
             Tick::Display => self.rebuild(),
             Tick::Trim => {
                 if self.shown.panel.is_none() {
@@ -1219,6 +1222,8 @@ impl App {
                 st.wallpapers = v;
                 self.dirty |= topic::WALL;
             }
+            // One change is written down in several steps.
+            Msg::NewWallpaper(()) => self.after(Tick::Wallpaper, 300),
             Msg::ChosenIcon(id, path) => self.set(move |c| {
                 c.bar.icons.insert(id.clone(), path.clone());
             }),
@@ -1992,8 +1997,8 @@ impl App {
 
     fn timer_done(&mut self) {
         let Some(t) = self.st.timer.take() else { return };
-        unsafe {
-            let _ = windows::Win32::System::Diagnostics::Debug::MessageBeep(MB_ICONASTERISK);
+        if self.st.cfg.home.timer_sound {
+            audio::alarm();
         }
         let len = smooth_core::date::exact(t.total);
         self.say(if t.focus { tr("Focus is over") } else { tr("Time is up") }, &len);

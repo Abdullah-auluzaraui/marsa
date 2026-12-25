@@ -35,6 +35,12 @@ pub struct Sound {
     pub devices: Vec<Device>,
     pub sessions: Vec<Session>,
 }
+/// The alarm of Windows, once. The file itself, as its name in the sound scheme is mute when the scheme is.
+/// Without the file Windows plays its default sound.
+pub fn alarm() {
+    let file = HSTRING::from(format!("{}\\Media\\Alarm01.wav", std::env::var("SystemRoot").unwrap_or("C:\\Windows".into())));
+    let _ = unsafe { PlaySoundW(&file, None, SND_FILENAME | SND_ASYNC) };
+}
 #[derive(Clone, Debug)]
 pub enum Cmd {
     Refresh,

@@ -1047,10 +1047,7 @@ impl App {
             VK_DELETE => {
                 if let Some(h) = self.st.switch.get(self.st.selected).copied() {
                     wins::close(h);
-                    self.st.switch.retain(|x| *x != h);
-                    self.switch_all.retain(|x| *x != h);
-                    self.st.selected = self.st.selected.min(self.st.switch.len().saturating_sub(1));
-                    self.dirty |= topic::VIEW;
+                    self.unlist(h);
                 }
                 return;
             }
@@ -1072,12 +1069,25 @@ impl App {
         }
         self.filter_switcher();
     }
+    /// Take a window that is being closed out of the switcher.
+    pub fn unlist(&mut self, h: isize) {
+        // Elsewhere `selected` is about something else.
+        if !self.st.switch.contains(&h) {
+            return;
+        }
+        self.st.switch.retain(|x| *x != h);
+        self.switch_all.retain(|x| *x != h);
+        self.st.selected = self.st.selected.min(self.st.switch.len().saturating_sub(1));
+        self.dirty |= topic::VIEW;
+    }
     /// One row up or down.
     fn go_switcher(&mut self, dy: f32) {
         let Some((n, slot)) = self.front() else { return };
         let Some(s) = self.screens[n].surface(slot) else { return };
-        let Some(here) = s.page.out.spots.get(self.st.selected).map(|s| s.r) else { return };
-        let best = s.page.out.spots.iter().enumerate().filter(|(_, s)| (s.r.y - here.y) * dy > 1.0).min_by(|a, b| {
+        // The button that closes is a spot too.
+        let tiles: Vec<_> = s.page.out.spots.iter().filter(|s| matches!(s.act, Act::Window(_))).collect();
+        let Some(here) = tiles.get(self.st.selected).map(|s| s.r) else { return };
+        let best = tiles.iter().enumerate().filter(|(_, s)| (s.r.y - here.y) * dy > 1.0).min_by(|a, b| {
             let d = |r: &Rect| (r.y - here.y).abs() * 10.0 + (r.cx() - here.cx()).abs();
             d(&a.1.r).total_cmp(&d(&b.1.r))
         });

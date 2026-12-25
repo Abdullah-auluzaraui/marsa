@@ -3,6 +3,18 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the program was Smooth.
 
+## 0.7.2
+
+### Better
+
+- When the timer or focus is over, a clear alarm rings once. Before, it was the short sound of any other alert. It can be turned off in
+  the settings, under Home panel.
+- Windows can be closed right from Alt+Tab: point at one and click the cross in its corner.
+
+### Fixed
+
+- The colour of the bar and the blurred wallpaper behind it follow a new wallpaper at once.
+
 ## 0.7.1
 
 ### Fixed
