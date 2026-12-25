@@ -7,6 +7,8 @@ those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the prog
 
 ### Better
 
+- Disk, memory and processor share one island. Each ring opens its own details, and the cards on top switch between them. A number
+  shows up next to a ring that needs a look. If you prefer them apart: *Settings → Bar*.
 - Batteries of wireless devices no longer need the Wireless Battery program. Its readers are now part of Marsa, with keyboards and
   controllers too. If you only had it for Marsa, you can remove it.
 

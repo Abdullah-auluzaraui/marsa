@@ -11,6 +11,8 @@ use smooth_platform::wins::Win;
 
 const PAD: f32 = 18.0;
 const TOP: usize = 6;
+/// The row of gauges above the details, with the space below it.
+const CARDS: f32 = 70.0;
 /// One window among those of an app.
 pub const PREVIEW: (f32, f32) = (230.0, 170.0);
 
@@ -23,21 +25,49 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             let cols = n.min(4) as f32;
             (cols * 236.0 + 20.0, (n.div_ceil(4) as f32 * 176.0 + 20.0).min(max))
         }
-        What::Widget(i) => match i {
-            Island::Memory | Island::Cpu => (340.0, PAD * 2.0 + 30.0 + 92.0 + 34.0 + TOP as f32 * 38.0),
-            Island::Network => (340.0, PAD * 2.0 + 30.0 + 150.0 + 66.0),
-            Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
-            Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) - 10.0 }).min(max).min(620.0)),
-            Island::Github => (400.0, 260.0),
-            Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
-            Island::Wallpaper => (440.0, 460.0f32.min(max)),
-            Island::Apps => {
-                let n = st.tasks.len().saturating_sub(ctx.apps).max(1);
-                (n.min(5) as f32 * 84.0 + 24.0, (n.div_ceil(5) as f32 * 86.0 + 24.0).min(max))
-            }
-            _ => (300.0, 200.0),
-        },
+        What::Widget(i) if st.cfg.bar.together().contains(i) => (340.0, alone(st, ctx, *i).1 + CARDS),
+        What::Widget(i) => alone(st, ctx, *i),
         _ => (300.0, 200.0),
+    }
+}
+/// A widget without the others next to it.
+fn alone(st: &State, ctx: Ctx, i: Island) -> (f32, f32) {
+    let max = ctx.h - 90.0;
+    match i {
+        Island::Memory | Island::Cpu => (340.0, PAD * 2.0 + 30.0 + 92.0 + 34.0 + TOP as f32 * 38.0),
+        Island::Network => (340.0, PAD * 2.0 + 30.0 + 150.0 + 66.0),
+        Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
+        Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) - 10.0 }).min(max).min(620.0)),
+        Island::Github => (400.0, 260.0),
+        Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
+        Island::Wallpaper => (440.0, 460.0f32.min(max)),
+        Island::Apps => {
+            let n = st.tasks.len().saturating_sub(ctx.apps).max(1);
+            (n.min(5) as f32 * 84.0 + 24.0, (n.div_ceil(5) as f32 * 86.0 + 24.0).min(max))
+        }
+        _ => (300.0, 200.0),
+    }
+}
+/// The gauges that share an island, side by side; the chosen one tells more below.
+fn cards(ui: &mut Ui, a: &mut Rect, now: Island) {
+    let (st, c) = (ui.st, ui.c);
+    let all = st.cfg.bar.together();
+    if !all.contains(&now) {
+        return;
+    }
+    let row = a.cut_top(CARDS).columns(all.len(), 8.0);
+    for (r, i) in row.into_iter().zip(all) {
+        let r = rect(r.x, r.y, r.w, CARDS - 12.0);
+        let ((v, words), name) = (load(st, i), super::settings::island_name(i));
+        ui.card(r);
+        if i == now {
+            ui.out.ring = Some((r, 16.0));
+        }
+        ui.center(&words, rect(r.x, r.y + 9.0, r.w, 22.0), 16.0, 600, if v > 0.8 { load_color(&c, v) } else { c.text });
+        ui.center(name, rect(r.x, r.y + 32.0, r.w, 17.0), 12.0, 400, c.dim);
+        let s = ui.spot(r, name, 16.0, Act::Open(What::Widget(i)));
+        s.role = Role::Radio(i == now);
+        s.detail = words;
     }
 }
 
@@ -67,6 +97,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
         What::Widget(i) => *i,
         _ => return,
     };
+    cards(ui, &mut a, i);
     match i {
         Island::Memory => {
             let s = &st.stats;

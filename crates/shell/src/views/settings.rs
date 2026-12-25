@@ -233,6 +233,11 @@ fn rows(l: &mut List, p: Page) {
             }
             l.section(tr("Islands"));
             l.note(tr("Drag islands along the bar to arrange them."));
+            l.pick(
+                tr("Disk, memory and processor"),
+                tr("Together they take less room; each ring still opens its own details"),
+                picks!(cfg.bar.gauges, bar.gauges; tr("Together") => Gauges::Together, tr("Apart") => Gauges::Apart),
+            );
             for i in Island::ALL.iter().copied().filter(|i| !i.fixed()) {
                 let on = cfg.bar.order.contains(&i);
                 l.switch(island_name(i), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != i) } else { c.bar.order.push(i) })));

@@ -65,6 +65,7 @@ pub fn title(st: &State, w: &What) -> String {
         What::Menu(Menu::Uninstall(id)) => menu::question(st, id),
         What::Menu(_) => tr("Menu").into(),
         What::Tip(t) => t.clone(),
+        What::Island(i) if st.cfg.bar.together().contains(i) => tr("Disk, memory and processor").into(),
         What::Island(i) | What::Widget(i) => settings::island_name(*i).into(),
     }
 }
@@ -109,6 +110,7 @@ pub fn key(st: &State, w: &What) -> String {
             Pill::Toast => st.toast.as_ref().map_or(String::new(), |t| format!("t{}{}", t.note.id, t.note.title)),
             p => format!("{p:?}"),
         },
+        What::Island(i) if st.cfg.bar.together().contains(i) => "gauges".into(),
         What::Island(i) => format!("{i:?}"),
         What::Home => format!("home{:?}{}", st.tab, st.month),
         What::Clips => format!("clips{:?}", st.sort),

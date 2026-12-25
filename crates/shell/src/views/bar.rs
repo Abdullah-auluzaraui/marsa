@@ -102,6 +102,9 @@ fn detail(st: &State, i: Island) -> String {
 
 /// Islands that are one big button: what they are called and what they open.
 fn whole(st: &State, i: Island) -> Option<(String, Act)> {
+    if st.cfg.bar.together().contains(&i) {
+        return None;
+    }
     let w = |s: &'static str| Some((tr(s).to_string(), Act::Toggle(What::Widget(i))));
     match i {
         Island::Pill => Some(match st.pill() {
@@ -175,6 +178,63 @@ pub fn speed(v: f64) -> String {
     format!("{}/s", bytes(v as u64))
 }
 
+/// How full or busy it is, and that in a few letters.
+pub fn load(st: &State, i: Island) -> (f32, String) {
+    let s = &st.stats;
+    match i {
+        Island::Memory => {
+            let v = if s.mem_total > 0 { s.mem_used as f32 / s.mem_total as f32 } else { 0.0 };
+            (v, percent(v))
+        }
+        Island::Disk => s.disks.first().map_or((0.0, bytes(0)), |d| (if d.total > 0 { 1.0 - d.free as f32 / d.total as f32 } else { 0.0 }, bytes(d.free))),
+        _ => (s.cpu, percent(s.cpu)),
+    }
+}
+/// A part of an island with a click of its own.
+fn chunk(f: &mut Flow, pad: f32, label: &str, detail: String, act: Act, draw: impl FnOnce(&mut Flow)) {
+    let from = f.x;
+    f.gap(pad);
+    draw(f);
+    f.gap(pad);
+    let r = rect(from, 4.0, f.x - from, f.h - 8.0);
+    if let Some(ui) = &mut f.ui {
+        let s = ui.spot(r, label, 16.0, act);
+        s.alt = Act::Open(What::Menu(Menu::Bar));
+        s.detail = detail;
+    }
+}
+/// The gauges in one island: rings, and a number only next to the one that needs a look.
+fn gauges(f: &mut Flow, st: &State, all: &[Island]) {
+    let c = f.c;
+    f.gap(5.0);
+    for i in all.iter().copied() {
+        let (v, words) = load(st, i);
+        // The processor is often busy for a moment, and the whole bar would jump each time.
+        let high = v > 0.8 && (i != Island::Cpu || st.cpu.len() >= 5 && st.cpu.iter().rev().take(5).all(|v| *v > 0.8));
+        let (name, now) = (super::settings::island_name(i), detail(st, i));
+        let tip = format!("{name}: {now}");
+        chunk(f, 5.0, name, now, Act::Toggle(What::Widget(i)), |f| {
+            gauge(
+                f,
+                v,
+                match i {
+                    Island::Memory => g::MEMORY,
+                    Island::Disk => g::DISK,
+                    _ => g::CPU,
+                },
+            );
+            if high {
+                f.gap(6.0);
+                f.sized(&words, if i == Island::Disk { "" } else { "88%" }, 13.0, 600, load_color(&c, v));
+            }
+        });
+        if let Some(s) = f.ui.as_mut().and_then(|ui| ui.out.spots.last_mut()) {
+            s.tip = Some(tip);
+        }
+    }
+    f.gap(5.0);
+}
+
 fn gauge(f: &mut Flow, v: f32, glyph: char) {
     let c = f.c;
     f.add(24.0, |ui, r| {
@@ -245,28 +305,15 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Apps => return apps(f, st, ctx),
         Island::Status => {
             f.gap(6.0);
-            let chunk = |f: &mut Flow, label: &str, detail: String, act: Act, draw: &mut dyn FnMut(&mut Flow)| {
-                let from = f.x;
-                // The clickable area goes under what is drawn, so reserve it first.
-                f.gap(9.0);
-                draw(f);
-                f.gap(9.0);
-                let r = rect(from, 4.0, f.x - from, f.h - 8.0);
-                if let Some(ui) = &mut f.ui {
-                    let s = ui.spot(r, label, 16.0, act);
-                    s.alt = Act::Open(What::Menu(Menu::Bar));
-                    s.detail = detail;
-                }
-            };
             if let Some(w) = &st.weather {
-                chunk(f, tr("Weather"), degrees(st, w.temp), Act::Toggle(What::Weather), &mut |f| {
+                chunk(f, 9.0, tr("Weather"), degrees(st, w.temp), Act::Toggle(What::Weather), |f| {
                     f.text(sky_glyph(w.sky, w.day), 14.0, 400, c.text);
                     f.gap(5.0);
                     f.text(&degrees(st, w.temp), 13.0, 600, c.text);
                 });
             }
             let now = format!("{}, {}", if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name }, percent(st.sound.volume));
-            chunk(f, tr("Quick settings"), now, Act::Toggle(What::Quick(Quick::Main)), &mut |f| {
+            chunk(f, 9.0, tr("Quick settings"), now, Act::Toggle(What::Quick(Quick::Main)), |f| {
                 if !st.in_use.microphone.is_empty() {
                     f.icon(g::MIC, 13.0, c.warn);
                     f.gap(7.0);
@@ -292,10 +339,10 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 }
             });
             if let Some(l) = &st.language {
-                chunk(f, tr("Keyboard language"), l.clone(), Act::NextLanguage, &mut |f| f.sized(l, "EN", 13.0, 600, c.text));
+                chunk(f, 9.0, tr("Keyboard language"), l.clone(), Act::NextLanguage, |f| f.sized(l, "EN", 13.0, 600, c.text));
             }
             let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
-            chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {
+            chunk(f, 9.0, tr("Home"), now, Act::Toggle(What::Home), |f| {
                 f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);
                 f.gap(7.0);
                 f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
@@ -305,14 +352,18 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         }
         _ => {}
     }
+    let all = st.cfg.bar.together();
+    if all.contains(&i) {
+        return gauges(f, st, &all);
+    }
     f.gap(10.0);
     match i {
         Island::Memory => {
             let s = &st.stats;
-            let v = if s.mem_total > 0 { s.mem_used as f32 / s.mem_total as f32 } else { 0.0 };
+            let (v, words) = load(st, i);
             gauge(f, v, g::MEMORY);
             f.gap(8.0);
-            f.sized(&percent(v), "88%", 13.0, 600, c.text);
+            f.sized(&words, "88%", 13.0, 600, c.text);
             f.gap(6.0);
             f.sized(&bytes(s.mem_used), &bytes(s.mem_total), 12.5, 400, c.dim);
         }
@@ -331,11 +382,10 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             });
         }
         Island::Disk => {
-            let d = st.stats.disks.first().cloned().unwrap_or_default();
-            let v = if d.total > 0 { 1.0 - d.free as f32 / d.total as f32 } else { 0.0 };
+            let (v, words) = load(st, i);
             gauge(f, v, g::DISK);
             f.gap(8.0);
-            f.text(&bytes(d.free), 13.0, 600, c.text);
+            f.text(&words, 13.0, 600, c.text);
             f.gap(5.0);
             f.text(tr("free"), 12.5, 400, c.dim);
         }

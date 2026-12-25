@@ -1395,7 +1395,7 @@ impl App {
             None => self.here(),
         });
         let island = match &what {
-            What::Widget(i) => *i,
+            What::Widget(i) => self.st.cfg.bar.host(*i),
             What::Weather | What::Quick(_) => Island::Status,
             What::Windows(_) => Island::Apps,
             _ => Island::Pill,

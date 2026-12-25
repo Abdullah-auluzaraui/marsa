@@ -259,6 +259,10 @@ The bar leaves while a window reaches it. The pill still comes out for notificat
 The pill still comes out for notifications, codes and the volume. = وتظهر الكبسولة مع الإشعارات والرموز ومستوى الصوت.
 Islands = الجزر
 Drag islands along the bar to arrange them. = اسحب الجزر على الشريط لترتيبها.
+Disk, memory and processor = القرص والذاكرة والمعالج
+Together they take less room; each ring still opens its own details = مدمجة توفر مساحة، وكل حلقة تفتح تفاصيلها
+Together = مدمجة
+Apart = منفصلة
 Magnify icons = تكبير الأيقونات
 Show names while pointing = إظهار الأسماء عند التأشير
 Hidden from the bar = مخفي من الشريط

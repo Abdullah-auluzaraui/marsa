@@ -40,6 +40,10 @@ choice!(
     /// Where an AI account is shown.
     Seat { Bar, Panel, Hidden }
 );
+choice!(
+    /// Whether the disk, the memory and the processor share one island.
+    Gauges { Together, Apart }
+);
 choice!(Glass { Live, Wallpaper, Solid });
 choice!(Theme { Dark, Light, Auto });
 choice!(MotionStyle { Springy, Calm });
@@ -104,6 +108,10 @@ impl Island {
     pub fn fixed(self) -> bool {
         matches!(self, Island::Pill | Island::Apps | Island::Status)
     }
+    /// Those that can share one island.
+    pub fn gauge(self) -> bool {
+        matches!(self, Island::Disk | Island::Memory | Island::Cpu)
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -161,6 +169,7 @@ pub struct Look {
 pub struct Bar {
     pub edge: Edge,
     pub order: Vec<Island>,
+    pub gauges: Gauges,
     pub all_screens: bool,
     pub hide: Hide,
     /// Only while the bar never hides.
@@ -288,6 +297,7 @@ impl Default for Bar {
         Self {
             edge: Edge::Bottom,
             order: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai],
+            gauges: Gauges::Together,
             all_screens: true,
             hide: Hide::Never,
             reserve_space: true,
@@ -298,6 +308,38 @@ impl Default for Bar {
             icons: BTreeMap::new(),
             start_pins: None,
         }
+    }
+}
+impl Bar {
+    /// The gauges that share an island, in their order. Empty when each has its own; one alone does too.
+    pub fn together(&self) -> Vec<Island> {
+        let v: Vec<_> = self.order.iter().copied().filter(|i| i.gauge()).collect();
+        if self.gauges == Gauges::Together && v.len() > 1 {
+            v
+        } else {
+            vec![]
+        }
+    }
+    /// The island that shows `i`: the first of the gauges stands for all that share one.
+    pub fn host(&self, i: Island) -> Island {
+        let v = self.together();
+        if v.contains(&i) {
+            v[0]
+        } else {
+            i
+        }
+    }
+    /// What is really on the bar, from left to right.
+    pub fn islands(&self) -> Vec<Island> {
+        self.order.iter().copied().filter(|i| self.host(*i) == *i).collect()
+    }
+    /// Put an island before another one, or at the end. Gauges that share one move as one.
+    pub fn place(&mut self, i: Island, before: Option<Island>) {
+        let all = self.together();
+        let moved = if all.contains(&i) { all } else { vec![i] };
+        self.order.retain(|o| !moved.contains(o));
+        let at = before.and_then(|k| self.order.iter().position(|o| *o == k)).unwrap_or(self.order.len());
+        self.order.splice(at..at, moved);
     }
 }
 impl Default for Home {
@@ -433,6 +475,24 @@ mod tests {
     fn limits_count_down_unless_told_otherwise() {
         let ai = |s: &str| Config::parse(s).ai;
         assert_eq!((ai("").shown(0.25), ai("[ai]\ncount = \"used\"\n").shown(0.25)), (0.75, 0.25));
+    }
+    #[test]
+    fn gauges_share_an_island_unless_told_otherwise() {
+        use Island::*;
+        let bar = |s: &str| Config::parse(&format!("[bar]\n{s}")).bar;
+        let mut b = bar("order = [\"cpu\", \"status\", \"pill\", \"memory\", \"apps\", \"disk\"]");
+        assert_eq!(b.islands(), [Cpu, Status, Pill, Apps]);
+        assert_eq!((b.host(Disk), b.host(Memory), b.host(Ai)), (Cpu, Cpu, Ai));
+        b.place(Cpu, Some(Apps));
+        assert_eq!(b.order, [Status, Pill, Cpu, Memory, Disk, Apps], "they move as one");
+        b.place(Status, None);
+        assert_eq!(b.order, [Pill, Cpu, Memory, Disk, Apps, Status]);
+        b.gauges = Gauges::Apart;
+        assert_eq!((b.islands(), b.host(Disk)), (b.order.clone(), Disk));
+        b.place(Disk, Some(Pill));
+        assert_eq!(b.order, [Disk, Pill, Cpu, Memory, Apps, Status]);
+        let one = bar("order = [\"status\", \"pill\", \"apps\", \"disk\"]");
+        assert!(one.together().is_empty() && one.islands().contains(&Disk));
     }
     #[test]
     fn a_broken_file_is_kept() {
