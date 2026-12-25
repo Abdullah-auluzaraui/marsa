@@ -77,14 +77,19 @@ pub fn match_app(aumid: &str, exe: &str, apps: &[(&str, &str)]) -> Option<usize>
 
 /// The pins, with those that cannot be started exchanged for the app they stand for. That is a helper pinned
 /// from its window, or a name that only the shortcut on the taskbar uses. `shortcuts` are what is pinned there,
-/// `(id, program)`. A pin that nobody recognises stays as it is.
+/// `(id, program)`. If the program is in no list of apps, it goes by its path. A pin that nobody recognises stays as it is.
 pub fn mend(pins: &[String], shortcuts: &[(String, String)], apps: &[(&str, &str)]) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     for p in pins {
         let known = apps.iter().any(|a| a.0 == p);
         let exe = if p.contains(":\\") { p } else { shortcuts.iter().find(|s| s.0 == *p).map_or("", |s| &s.1) };
         let app = if known { None } else { match_app("", exe, apps) };
-        let id = app.map_or(p.clone(), |i| apps[i].0.to_string());
+        let id = match app {
+            Some(i) => apps[i].0,
+            None if known || exe.is_empty() || apps.is_empty() => p,
+            None => exe,
+        };
+        let id = id.to_string();
         if !out.contains(&id) {
             out.push(id);
         }
@@ -126,10 +131,11 @@ mod tests {
     #[test]
     fn pins_that_cannot_be_started_are_exchanged() {
         let apps = [("Edge", r"C:\Edge\msedge.exe"), ("Steam", r"C:\Steam\steam.exe"), ("Vpn", r"C:\P\Vpn\Vpn.Launcher.exe")];
-        let shortcuts = [("Vpn.Taskbar".to_string(), r"C:\P\Vpn\Vpn.Launcher.exe".to_string())];
-        let pins = s(&["Edge", r"C:\Steam\bin\cef\steamwebhelper.exe", "Vpn.Taskbar", "Gone", r"C:\other.exe", "Steam"]);
+        let shortcuts = [("Vpn.Taskbar", r"C:\P\Vpn\Vpn.Launcher.exe"), ("Only.Pinned", r"D:\only.exe"), ("Edge", r"C:\old.exe")];
+        let shortcuts = shortcuts.map(|(id, exe)| (id.to_string(), exe.to_string()));
+        let pins = s(&["Edge", r"C:\Steam\bin\cef\steamwebhelper.exe", "Vpn.Taskbar", "Gone", r"C:\other.exe", "Steam", "Only.Pinned"]);
         let good = mend(&pins, &shortcuts, &apps);
-        assert_eq!(good, s(&["Edge", "Steam", "Vpn", "Gone", r"C:\other.exe"]));
+        assert_eq!(good, s(&["Edge", "Steam", "Vpn", "Gone", r"C:\other.exe", r"D:\only.exe"]));
         assert_eq!(mend(&good, &shortcuts, &apps), good);
         assert_eq!(mend(&pins, &shortcuts, &[]), pins, "before the apps are known");
     }
