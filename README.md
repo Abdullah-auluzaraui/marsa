@@ -1,95 +1,131 @@
-<p align="center"><img src="docs/images/marsa.jpg" width="100%" alt="مرسى: قائمة ابدأ واللوحة الرئيسية والإعدادات السريعة فوق الشريط، كلها بالعربية"></p>
-
-<h3 align="center"><a href="https://github.com/Abdullah-auluzaraui/marsa/releases/latest/download/Marsa-Setup.exe">تنزيل مرسى لويندوز 11</a></h3>
-<p align="center"><a href="#english">Read in English</a></p>
-
-<p align="center" dir="rtl">مبني على مشروع <a href="https://github.com/fursonek/smooth"><b>Smooth</b></a> لصاحبه <a href="https://github.com/fursonek">fursonek</a>، والفضل في الأساس كله له.</p>
-
 <div dir="rtl">
 
 # مرسى
 
-شريط عائم من الزجاج يأخذ مكان شريط المهام، وقائمة ابدأ، وAlt+Tab، والإعدادات السريعة. برنامج واحد صغير مكتوب بلغة Rust، بالعربية والإنجليزية.
+شريط بديل لشريط المهام في ويندوز 11، بواجهة عربية من اليمين لليسار. يحل أيضًا محل قائمة ابدأ وAlt+Tab والإعدادات السريعة.
+
+**[تنزيل](https://github.com/Abdullah-auluzaraui/marsa/releases/latest/download/Marsa-Setup.exe)** · [الإصدارات](https://github.com/Abdullah-auluzaraui/marsa/releases) · [English](#english)
+
+<img src="docs/images/marsa.jpg" width="100%" alt="الشريط وفوقه قائمة ابدأ واللوحة الرئيسية والإعدادات السريعة">
 
 ## المزايا
 
-- **عربي من أساسه:** الواجهة كلها من اليمين لليسار، وتنقلب مع اللغة، والكتابة والمؤشر في مكانهما الصحيح.
-- **الكبسولة:** في وسط الشريط، تعرض ما يهمك الآن: موسيقى، مؤقت، إشعار، رمز دخول تنسخه بضغطة.
-- **اللوحة الرئيسية:** مشغل، ومهام، وتقويم، وآخر ما نسخته.
-- **البحث:** تطبيقات وملفات وحسابات والويب من مكان واحد.
-- **لغة الكتابة على الشريط:** تتبع Alt+Shift وWin+Space، وتبدلها بضغطة.
-- **بطاريات الأجهزة اللاسلكية:** ماوس وكيبورد وسماعة ويد تحكم، بلا برنامج إضافي، وتظهر على الشريط إذا قاربت الانتهاء.
-- **حدود Claude وCodex** لمن يستخدمهما.
+- كبسولة في وسط الشريط تعرض الموسيقى والمؤقت والإشعارات ورموز التحقق، وتفتح لوحة فيها المهام والتقويم.
+- بحث في التطبيقات والملفات والويب، ويحسب العمليات الحسابية.
+- سجل للحافظة يفتح بـ <kbd>Win</kbd>+<kbd>V</kbd>، يحفظ النصوص والصور والملفات.
+- استهلاك المعالج والذاكرة ومساحة الأقراص، مع أكثر البرامج استهلاكًا.
+- بطارية الماوس والكيبورد والسماعة ويد التحكم اللاسلكية.
+- زر للغة الكتابة على الشريط.
+- المتبقي من حدود Claude وCodex.
 
-<p align="center"><img src="docs/images/languages.jpg" width="100%" alt="الإعدادات السريعة بالإنجليزية من اليسار وبالعربية من اليمين"></p>
+الواجهة بالعربية والإنجليزية، وينعكس اتجاهها مع اللغة.
+
+<img src="docs/images/languages.jpg" width="100%" alt="الإعدادات السريعة بالإنجليزية والعربية">
 
 ## التثبيت
 
-1. نزّل [**Marsa-Setup.exe**](https://github.com/Abdullah-auluzaraui/marsa/releases/latest/download/Marsa-Setup.exe) وافتحه.
-2. إذا ظهر تحذير أزرق من ويندوز فالسبب أن الملف غير موقّع: اضغط **مزيد من المعلومات** ثم **تشغيل على أي حال**.
-3. اختر اللغة والشكل، وانتهيت.
+نزّل [Marsa-Setup.exe](https://github.com/Abdullah-auluzaraui/marsa/releases/latest/download/Marsa-Setup.exe) وشغّله. الملف غير موقّع رقميًا، فإذا أوقفه ويندوز اختر «مزيد من المعلومات» ثم «تشغيل على أي حال».
 
-**لإغلاقه:** الإعدادات ← حول ← إنهاء، ويعود شريط ويندوز فورًا.<br>
-**لإزالته:** من التطبيقات المثبتة في ويندوز.
+ينبّهك البرنامج عند صدور نسخة جديدة، ولا يثبّتها إلا بموافقتك.
 
-> **ملاحظة:** ما زال في بدايته، وجُرّب على جهاز واحد (ويندوز 11، إصدار 26300). إذا بقي شريط ويندوز مخفيًا لأي سبب، شغّل `marsa.exe --restore`.
+للإزالة: «التطبيقات المثبتة» في إعدادات ويندوز.
 
-<p align="center"><img src="docs/images/search.jpg" width="100%" alt="البحث بالعربية"></p>
+للخروج: الإعدادات ← حول ← إنهاء، فيرجع شريط ويندوز. إن لم يرجع فشغّل هذا الأمر في PowerShell:
 
-## الفضل لأهله
+</div>
 
-مرسى نسخة معدلة من [Smooth](https://github.com/fursonek/smooth)، وليس مشروعًا من الصفر.
+```powershell
+& "$env:LOCALAPPDATA\Programs\Marsa\marsa.exe" --restore
+```
 
-| من Smooth، عمل fursonek والمساهمين معه | ما أضفناه أو غيّرناه في مرسى |
-|---|---|
-| فكرة البرنامج وتصميمه وشعاره | الاسم، وصفحة المشروع، وصورها |
-| الشريط والجزر والكبسولة واللوحة الرئيسية | الترجمة العربية وقلب الواجهة كاملة من اليمين |
-| الزجاج والحركة ومحرك الرسم | الكتابة العربية: المؤشر والتحديد وشكل الأرقام |
-| قائمة ابدأ والبحث وAlt+Tab ومعاينة النوافذ | البحث والأوامر والتواريخ بالعربية |
-| الإعدادات السريعة والصوت والشبكة والطقس | زر لغة الكتابة على الشريط |
-| الإشعارات والحافظة ولقطات الشاشة | بطاريات الأجهزة اللاسلكية، بكود Wireless Battery (تفاصيله تحت) |
-| حدود الذكاء الاصطناعي من T3 Code وCodex | حدود Claude من برنامج Claude Code مباشرة |
-| إخفاء شريط ويندوز وإعادته بأمان | تأكيد قبل إيقاف الجهاز من البحث |
-| التحديث من داخل البرنامج | رفع نافذة التطبيق عند سحب ملف فوق أيقونته |
-| | التثبيت بضغطتين، واختيار اللغة في أول شاشة |
-| | إصلاح النوافذ المكبرة التي كانت تنزل تحت الشريط |
+<div dir="rtl">
 
-**قراءة البطاريات** مأخوذة من [Wireless Battery](https://github.com/cngksy/wireless-battery) لصاحبه [cngksy](https://github.com/cngksy) والمساهمين معه، وأصلها عمل [Ferloom](https://github.com/ferloom/Wireless-Device-Battery-Monitor) وkrisgfx9 في BatteryHub. الفضل في دعم كل هذه الأجهزة لهم، و[التفاصيل هنا](crates/gear/README.md).
-
-أعجبك البرنامج؟ ضع نجمة [للمشروع الأصلي](https://github.com/fursonek/smooth) أيضًا. وأخطاء هذه النسخة تُبلّغ [هنا](https://github.com/Abdullah-auluzaraui/marsa/issues)، لا عنده.
+المشروع في بدايته، ولم يُجرَّب إلا على ويندوز 11 بإصدار 26300. إن واجهت مشكلة فافتح [issue](https://github.com/Abdullah-auluzaraui/marsa/issues).
 
 ## الخصوصية
 
-لا حساب ولا تتبع. يسأل GitHub عن الإصدارات الجديدة ويمكن إيقاف ذلك. الطقس والتقاويم ومساهمات GitHub لا تتصل بالإنترنت إلا إذا فعّلتها. وحدود Claude يسأل عنها برنامج Claude Code المثبت على جهازك، ويمكن إيقافها من الإعدادات.
+لا حسابات ولا جمع بيانات، وكل ما يحفظه البرنامج يبقى على جهازك. يتصل بـ GitHub للتحقق من التحديثات، ويقرأ حدود Claude عن طريق Claude Code المثبت عندك، ويمكن إيقاف الاثنين. الطقس والتقاويم ومساهمات GitHub لا تعمل إلا إذا فعّلتها.
+
+## البناء من المصدر
+
+تحتاج [Rust](https://rustup.rs) وأدوات Visual Studio C++‎.
+
+</div>
+
+```
+cargo build --release
+```
+
+<div dir="rtl">
+
+بنية المشروع مشروحة في [DESIGN.md](docs/DESIGN.md)، وطريقة المساهمة في [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## المصادر والترخيص
+
+مرسى نسخة معدّلة من [Smooth](https://github.com/fursonek/smooth) لـ [fursonek](https://github.com/fursonek)، بدأ تعديلها في ديسمبر 2026. قراءة البطاريات من [Wireless Battery](https://github.com/cngksy/wireless-battery) لـ [cngksy](https://github.com/cngksy)، المبني على [BatteryHub](https://github.com/ferloom/Wireless-Device-Battery-Monitor) لـ Ferloom وkrisgfx9 ([التفاصيل](crates/gear/README.md)). بيانات الطقس من [Open-Meteo](https://open-meteo.com) برخصة CC BY 4.0.
+
+الترخيص [GPL-3.0](LICENSE). الحزم `motion` و`shapes` و`compose` متاحة أيضًا برخصة MIT أو Apache-2.0.
+
+المشروع غير تابع لمايكروسوفت ولا لصاحب Smooth.
 
 </div>
 
 ---
 
 <a name="english"></a>
-## English
 
-Marsa (*harbour*) is a floating glass bar for Windows 11 in place of the taskbar, Start, Alt+Tab and the quick settings. It speaks Arabic,
-laid out from right to left, and English.
+# Marsa
 
-**Install:** open [Marsa-Setup.exe](https://github.com/Abdullah-auluzaraui/marsa/releases/latest/download/Marsa-Setup.exe). The file is not signed, so Windows may warn:
-*More info*, then *Run anyway*. To quit: *Settings → About → Quit*; the Windows taskbar comes back at once.
+A taskbar replacement for Windows 11, with a right-to-left Arabic interface. It also replaces Start, Alt+Tab and the quick settings.
 
-**Credit:** Marsa is a modified version of [Smooth](https://github.com/fursonek/smooth) by [fursonek](https://github.com/fursonek) and its contributors, changed since
-December 2026. The idea, the design, the logo, the drawing engine and nearly all of the program are theirs. Added or changed here:
+**[Download](https://github.com/Abdullah-auluzaraui/marsa/releases/latest/download/Marsa-Setup.exe)** · [Releases](https://github.com/Abdullah-auluzaraui/marsa/releases)
 
-- Arabic, with a mirrored interface and right-to-left typing, in place of Polish
-- a keyboard language button that follows Alt+Shift
-- batteries of wireless mice, keyboards, headsets and controllers, with nothing else to install
-- the limits of Claude Code, asked from the program itself
-- a second confirmation before turning the computer off from the search; a file held over an icon raises its window
-- installing with a double click, and a fix for maximised windows going under the bar
+## Features
 
-**Battery readers:** taken from [Wireless Battery](https://github.com/cngksy/wireless-battery) by [cngksy](https://github.com/cngksy) and its contributors,
-which builds on [BatteryHub](https://github.com/ferloom/Wireless-Device-Battery-Monitor) by Ferloom and krisgfx9. That so many devices are known is their work;
-[details](crates/gear/README.md).
+- A pill in the middle of the bar for music, timers, notifications and login codes. It opens into a panel with tasks and a calendar.
+- Search for apps, files and the web, with a calculator.
+- Clipboard history on <kbd>Win</kbd>+<kbd>V</kbd> for text, images and files.
+- Processor, memory and disk usage, with the programs that use the most.
+- Battery level of wireless mice, keyboards, headsets and controllers.
+- A keyboard language button on the bar.
+- What is left of your Claude and Codex limits.
 
-**Building:** [Rust](https://rustup.rs) and the Visual Studio C++ build tools, then `cargo build --release`. See [docs/DESIGN.md](docs/DESIGN.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
+The interface is in Arabic and English, and its direction follows the language.
 
-**Licence:** [GNU GPL v3](LICENSE), as for Smooth. `motion`, `shapes` and `compose` can also be used under MIT or Apache 2.0.
-Weather data by [Open-Meteo](https://open-meteo.com), CC BY 4.0. Not affiliated with Microsoft or with the author of Smooth.
+## Install
+
+Download [Marsa-Setup.exe](https://github.com/Abdullah-auluzaraui/marsa/releases/latest/download/Marsa-Setup.exe) and run it. The file is not signed, so if Windows blocks it, choose *More info*, then *Run anyway*.
+
+Marsa tells you when there is a new version and installs it only if you agree.
+
+To uninstall: *Installed apps* in Windows settings.
+
+To quit: *Settings → About → Quit*. The Windows taskbar comes back; if it does not, run this in PowerShell:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Marsa\marsa.exe" --restore
+```
+
+This is an early version, tested only on Windows 11 build 26300. Please report problems in the [issues](https://github.com/Abdullah-auluzaraui/marsa/issues).
+
+## Privacy
+
+No account and no tracking; everything Marsa saves stays on your computer. It asks GitHub for updates and reads your Claude limits through your own copy of Claude Code. Both can be turned off. Weather, calendars and GitHub contributions are off until you turn them on.
+
+## Build
+
+You need [Rust](https://rustup.rs) and the Visual Studio C++ build tools.
+
+```
+cargo build --release
+```
+
+See [DESIGN.md](docs/DESIGN.md) for how it works and [CONTRIBUTING.md](CONTRIBUTING.md) before sending a change.
+
+## Credits and licence
+
+Marsa is a modified version of [Smooth](https://github.com/fursonek/smooth) by [fursonek](https://github.com/fursonek), changed since December 2026. The battery readers come from [Wireless Battery](https://github.com/cngksy/wireless-battery) by [cngksy](https://github.com/cngksy), which builds on [BatteryHub](https://github.com/ferloom/Wireless-Device-Battery-Monitor) by Ferloom and krisgfx9 ([details](crates/gear/README.md)). Weather data by [Open-Meteo](https://open-meteo.com), CC BY 4.0.
+
+Licensed under [GPL-3.0](LICENSE). The `motion`, `shapes` and `compose` crates are also available under MIT or Apache-2.0.
+
+Not affiliated with Microsoft or with the author of Smooth.
