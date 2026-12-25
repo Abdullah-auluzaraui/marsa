@@ -1,11 +1,7 @@
 <p align="center"><img src="docs/images/marsa.jpg" width="100%" alt="مرسى: قائمة ابدأ واللوحة الرئيسية والإعدادات السريعة فوق الشريط، كلها بالعربية"></p>
 
-<p align="center">
-  <a href="https://github.com/Abdullah-auluzaraui/marsa/releases/latest/download/Marsa-Setup.exe"><b>⬇ تنزيل / Download</b></a>
-  &nbsp;·&nbsp; Windows 11 x64
-  &nbsp;·&nbsp; <a href="#english">English</a>
-  &nbsp;·&nbsp; <a href="LICENSE">GPL-3.0</a>
-</p>
+<h3 align="center"><a href="https://github.com/Abdullah-auluzaraui/marsa/releases/latest/download/Marsa-Setup.exe">تنزيل مرسى لويندوز 11</a></h3>
+<p align="center"><a href="#english">Read in English</a></p>
 
 <p align="center" dir="rtl">مبني على مشروع <a href="https://github.com/fursonek/smooth"><b>Smooth</b></a> لصاحبه <a href="https://github.com/fursonek">fursonek</a>، والفضل في الأساس كله له.</p>
 
@@ -33,11 +29,10 @@
 2. إذا ظهر تحذير أزرق من ويندوز فالسبب أن الملف غير موقّع: اضغط **مزيد من المعلومات** ثم **تشغيل على أي حال**.
 3. اختر اللغة والشكل، وانتهيت.
 
-**لإغلاقه:** الإعدادات ← حول ← إنهاء، ويعود شريط ويندوز فورًا.
+**لإغلاقه:** الإعدادات ← حول ← إنهاء، ويعود شريط ويندوز فورًا.<br>
 **لإزالته:** من التطبيقات المثبتة في ويندوز.
 
-> [!NOTE]
-> ما زال في بدايته، وجُرّب على جهاز واحد (ويندوز 11، إصدار 26300). إذا بقي شريط ويندوز مخفيًا لأي سبب، شغّل `marsa.exe --restore`.
+> **ملاحظة:** ما زال في بدايته، وجُرّب على جهاز واحد (ويندوز 11، إصدار 26300). إذا بقي شريط ويندوز مخفيًا لأي سبب، شغّل `marsa.exe --restore`.
 
 <p align="center"><img src="docs/images/search.jpg" width="100%" alt="البحث بالعربية"></p>
 
