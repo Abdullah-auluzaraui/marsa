@@ -131,6 +131,7 @@ impl App {
             }
             Act::CloseWindow(h) => {
                 wins::close(h);
+                self.leave_switcher(h);
                 self.after(Tick::Windows, 200);
             }
 

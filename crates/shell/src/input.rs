@@ -250,7 +250,7 @@ impl App {
         let spot = hit.and_then(|(_, s, p)| self.screens[n].spot(s, p?)).map(|(s, _)| s.clone());
         win::text_cursor(spot.as_ref().is_some_and(|s| s.role == Role::Field));
         // Pointing chooses in the switcher.
-        if let (Some(What::Switcher), Some(Act::Window(w))) = (self.panel(), spot.as_ref().map(|s| &s.act)) {
+        if let (Some(What::Switcher), Some(Act::Window(w) | Act::CloseWindow(w))) = (self.panel(), spot.as_ref().map(|s| &s.act)) {
             if let Some(i) = self.st.switch.iter().position(|x| x == w).filter(|i| *i != self.st.selected) {
                 self.st.selected = i;
                 self.dirty |= topic::VIEW;
@@ -1047,10 +1047,7 @@ impl App {
             VK_DELETE => {
                 if let Some(h) = self.st.switch.get(self.st.selected).copied() {
                     wins::close(h);
-                    self.st.switch.retain(|x| *x != h);
-                    self.switch_all.retain(|x| *x != h);
-                    self.st.selected = self.st.selected.min(self.st.switch.len().saturating_sub(1));
-                    self.dirty |= topic::VIEW;
+                    self.leave_switcher(h);
                 }
                 return;
             }
@@ -1072,14 +1069,37 @@ impl App {
         }
         self.filter_switcher();
     }
+    /// A window that was told to close is no longer offered.
+    pub fn leave_switcher(&mut self, h: isize) {
+        self.switch_all.retain(|x| *x != h);
+        let Some(i) = self.st.switch.iter().position(|x| *x == h) else { return };
+        self.st.switch.remove(i);
+        // Whatever was chosen stays chosen, also when one before it goes.
+        if i < self.st.selected {
+            self.st.selected -= 1;
+        }
+        self.st.selected = self.st.selected.min(self.st.switch.len().saturating_sub(1));
+        self.dirty |= topic::VIEW;
+    }
     /// One row up or down.
     fn go_switcher(&mut self, dy: f32) {
         let Some((n, slot)) = self.front() else { return };
         let Some(s) = self.screens[n].surface(slot) else { return };
-        let Some(here) = s.page.out.spots.get(self.st.selected).map(|s| s.r) else { return };
-        let best = s.page.out.spots.iter().enumerate().filter(|(_, s)| (s.r.y - here.y) * dy > 1.0).min_by(|a, b| {
+        // Only the windows: their close buttons and the filter are spots too.
+        let tiles: Vec<(usize, Rect)> = s
+            .page
+            .out
+            .spots
+            .iter()
+            .filter_map(|s| match s.act {
+                Act::Window(h) => Some((self.st.switch.iter().position(|x| *x == h)?, s.r)),
+                _ => None,
+            })
+            .collect();
+        let Some(here) = tiles.iter().find(|t| t.0 == self.st.selected).map(|t| t.1) else { return };
+        let best = tiles.into_iter().filter(|(_, r)| (r.y - here.y) * dy > 1.0).min_by(|a, b| {
             let d = |r: &Rect| (r.y - here.y).abs() * 10.0 + (r.cx() - here.cx()).abs();
-            d(&a.1.r).total_cmp(&d(&b.1.r))
+            d(&a.1).total_cmp(&d(&b.1))
         });
         if let Some((i, _)) = best {
             self.st.selected = i;
