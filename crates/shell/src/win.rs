@@ -337,6 +337,14 @@ pub fn focus(h: isize) {
 pub fn held(k: VIRTUAL_KEY) -> bool {
     unsafe { GetKeyState(k.0 as i32) < 0 }
 }
+/// Is the user clicking on another program right now?
+pub fn clicking_elsewhere() -> bool {
+    unsafe {
+        let down = GetAsyncKeyState(VK_LBUTTON.0 as i32) < 0 || GetAsyncKeyState(VK_RBUTTON.0 as i32) < 0;
+        let mut p = POINT::default();
+        down && GetCursorPos(&mut p).is_ok() && smooth_platform::wins::pid(WindowFromPoint(p)) != std::process::id()
+    }
+}
 /// Tell the input method where the caret is, so its window opens next to it.
 pub fn caret(h: isize, x: i32, y: i32, height: i32) {
     use windows::Win32::UI::Input::Ime::*;

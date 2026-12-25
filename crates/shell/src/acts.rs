@@ -118,7 +118,10 @@ impl App {
                 }
             }
             Act::EndProcess(pid) => {
-                if !wins::end_task(pid) {
+                if wins::end_task(pid) {
+                    tray::sweep_after(pid);
+                    self.keep_panel(pid, at);
+                } else {
                     self.say(tr("Windows did not allow it"), "");
                 }
             }
@@ -509,7 +512,11 @@ impl App {
         if let (Some(t), Some(screen)) = (self.st.tray.get(i), self.screen(at.monitor)) {
             let x = screen.m.x + (at.x * screen.scale).round() as i32;
             let y = screen.m.y + (at.y * screen.scale).round() as i32;
+            let pid = tray::owner_pid(t);
             tray::click(t, c, x, y);
+            if c == tray::Click::Right && self.shown.panel.is_some() {
+                self.lend(pid, at);
+            }
         }
     }
     pub fn copy(&self, t: &str) -> bool {

@@ -64,6 +64,53 @@ pub fn title(h: isize) -> String {
     String::from_utf16_lossy(&b[..n.max(0) as usize])
 }
 
+/// Classic menus that other programs have open, submenus included.
+fn menus() -> Vec<HWND> {
+    let (mut v, mut last) = (vec![], None);
+    unsafe {
+        while let Ok(h) = FindWindowExW(None, last, w!("#32768"), None) {
+            if IsWindowVisible(h).as_bool() && pid(h) != std::process::id() {
+                v.push(h);
+            }
+            last = Some(h);
+        }
+    }
+    v
+}
+pub fn menu_open() -> bool {
+    !menus().is_empty()
+}
+/// Is there anything of this window to look at?
+pub fn shows(h: isize) -> bool {
+    let (h, mut r) = (hwnd(h), RECT::default());
+    unsafe { IsWindowVisible(h).as_bool() && !cloaked(h) && GetWindowRect(h, &mut r).is_ok() && r.right > r.left && r.bottom > r.top }
+}
+/// Does the program show anything on top of the others, as menus are that it draws itself?
+pub fn popup_open(of: u32) -> bool {
+    unsafe {
+        let mut last = None;
+        while let Ok(h) = FindWindowExW(None, last, None, None) {
+            if pid(h) == of && GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0 && shows(id(h)) {
+                return true;
+            }
+            last = Some(h);
+        }
+    }
+    false
+}
+/// A menu closes by itself when another window is activated. Our bar takes clicks without that, so it has to say so.
+pub fn close_menus() {
+    for h in menus() {
+        unsafe {
+            let _ = PostMessageW(Some(h), WM_KEYDOWN, WPARAM(0x1B), LPARAM(0));
+        }
+    }
+}
+/// A window of an app, not a popup or a helper.
+pub fn is_app(h: isize) -> bool {
+    on_taskbar(hwnd(h))
+}
+
 /// Would the taskbar show it?
 fn on_taskbar(h: HWND) -> bool {
     unsafe {

@@ -336,6 +336,10 @@ impl App {
             win::capture(None);
             return self.let_go();
         }
+        wins::close_menus();
+        if self.lent.take().is_some() {
+            win::focus(h);
+        }
         let (x, y) = self.screens[n].point(x, y);
         self.point(n, Some((x, y)));
         self.hide_tip();
@@ -343,8 +347,11 @@ impl App {
         let hit = self.screens[n].hit(&self.st, x, y);
         if self.shown.menu.is_some() && !matches!(hit, Some((Slot::Menu, _))) {
             self.close_menu();
-            // The menu was in the way of whatever is under it: this click only closed it.
-            return;
+            // The menu was in the way of whatever is under it: this click only closed it. From one icon to the next, though, one is enough.
+            let next = hit.and_then(|(slot, p)| self.screens[n].spot(slot, p?)).is_some_and(|(s, _)| matches!(s.alt, Act::TrayMenu(_)));
+            if button != Button::Right || !next {
+                return;
+            }
         }
         let Some((slot, place)) = hit else { return };
         let Some((spot, r)) = place.and_then(|p| self.screens[n].spot(slot, p)).map(|(s, r)| (s.clone(), r)) else {

@@ -3,6 +3,15 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the program was Smooth.
 
+## 0.7.1
+
+### Fixed
+
+- Quick settings stay open when you right-click an app in the background. Pick something from its menu, such as Exit, and go on to the next.
+- An app in the background that shows no menu of its own at a right click, as ChatGPT sometimes does, now gets one from Marsa to end it.
+- The icon of an app that was ended goes away at once, not after up to two seconds.
+- Menus of apps in the background no longer stay on the screen when you click on Marsa, and Marsa no longer comes in front of them.
+
 ## 0.7.0
 
 ### New

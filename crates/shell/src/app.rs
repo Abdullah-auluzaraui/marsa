@@ -88,6 +88,81 @@ pub enum Tick {
     Trim,
     /// The second click of a double click on a tray icon did not come.
     TrayClick,
+    /// Is the menu of a tray icon still open?
+    Lent,
+}
+
+/// The right click on a tray icon: its program needs the keyboard for its menu, while our panel stays.
+pub struct Lent {
+    pid: u32,
+    /// Where the icon was clicked.
+    at: crate::acts::At,
+    /// The program has had the keyboard, or has been ended.
+    took: bool,
+    /// Its menu has been seen since then.
+    seen: bool,
+    /// When something last happened.
+    since: Instant,
+}
+/// How often to look, in milliseconds. Only while a program has the keyboard for its menu.
+const LENT: u64 = 16;
+/// How long a program may take to answer the right click. Those that do need about 30 ms.
+const ANSWER: u64 = 75;
+/// How long a program that quits may still pass the keyboard around.
+const QUITTING: u64 = 1500;
+
+/// What can be seen while a program has the keyboard for its menu.
+#[derive(Clone, Copy, Default)]
+struct Sight {
+    /// The keyboard is with the program itself.
+    theirs: bool,
+    /// Its menu is open, or was.
+    menu: bool,
+    seen: bool,
+    took: bool,
+    /// In front is a window of an app, and it was there before.
+    app: bool,
+    known: bool,
+    /// The user is clicking on another program. Menus answer when it is let go.
+    clicking: bool,
+    /// Nothing has happened for a second.
+    late: bool,
+}
+#[derive(Debug, PartialEq)]
+enum Next {
+    /// The program is not done.
+    Wait,
+    /// Its menu is gone: the keyboard comes back to the panel.
+    Back,
+    /// The user has gone on to something else.
+    Close,
+}
+fn next(s: Sight) -> Next {
+    match s {
+        // Its own window comes forward for good, or for a moment because it quits.
+        Sight { theirs: true, menu: false, app: true, late, .. } => {
+            if late {
+                Next::Close
+            } else {
+                Next::Wait
+            }
+        }
+        Sight { theirs: true, menu, seen, clicking, late, .. } => {
+            if menu || clicking || !seen && !late {
+                Next::Wait
+            } else {
+                Next::Back
+            }
+        }
+        // The user clicked there, or something new was opened.
+        Sight { took, app, known, clicking, .. } => {
+            if !took || clicking || app && !known {
+                Next::Close
+            } else {
+                Next::Back
+            }
+        }
+    }
 }
 
 /// After this many failures the taskbar comes back while we keep trying.
@@ -198,6 +273,7 @@ pub struct App {
     /// How many times in a row the screens could not be set up.
     failed: u32,
     pub tray_click: Option<(usize, Instant)>,
+    pub lent: Option<Lent>,
     /// Apps being started, how many windows each had before, and how many hops are left.
     starting: Vec<(String, usize, u32)>,
     pub switch_all: Vec<isize>,
@@ -298,6 +374,7 @@ impl App {
             said: (String::new(), Instant::now()),
             failed: 0,
             tray_click: None,
+            lent: None,
             starting: vec![],
             switch_all: vec![],
             over: None,
@@ -679,6 +756,7 @@ impl App {
                 }
             }
             Tick::TrayClick => self.tray_click = None,
+            Tick::Lent => self.lent(),
         }
     }
 
@@ -691,6 +769,9 @@ impl App {
                     return;
                 }
                 self.active = on;
+                if !on && self.lent.is_some() && self.shown.panel.is_some() {
+                    return self.lent();
+                }
                 // Clicking anywhere else closes what is open.
                 if !on && !self.soft && self.shown.panel.is_some() && !matches!(self.panel(), Some(What::Switcher | What::Welcome(_))) {
                     self.close(false);
@@ -781,11 +862,77 @@ impl App {
         if ACTIVATED.contains(&code) {
             self.activated();
             self.language();
-            for s in &self.screens {
-                s.raise();
+            // Not over a menu that has just opened on top of us.
+            if self.lent.is_none() && !wins::menu_open() {
+                for s in &self.screens {
+                    s.raise();
+                }
             }
         }
         self.after(Tick::Windows, 40);
+    }
+    /// The panel stays while the program of a tray icon has the keyboard for its menu.
+    pub fn lend(&mut self, pid: u32, at: crate::acts::At) {
+        self.passing = None;
+        self.lent = Some(Lent { pid, at, took: false, seen: false, since: Instant::now() });
+        self.later(Tick::Lent, ANSWER);
+    }
+    /// A program is quitting. Its windows go one by one and pass the keyboard on, which is no reason to close the panel.
+    pub fn keep_panel(&mut self, pid: u32, at: crate::acts::At) {
+        self.passing = None;
+        self.lent = self.shown.panel.is_some().then(|| Lent { pid, at, took: true, seen: false, since: Instant::now() });
+        self.later(Tick::Lent, QUITTING);
+    }
+    fn lent(&mut self) {
+        let front = wins::foreground();
+        let input = self.shown.panel.as_ref().and_then(|p| self.screens.iter().find(|s| s.m.id == p.monitor)).map(|s| s.input);
+        let (Some(l), Some(input)) = (self.lent.as_ref(), input) else {
+            self.lent = None;
+            return;
+        };
+        let (pid, at) = (l.pid, l.at);
+        if self.screens.iter().any(|s| s.input == front) {
+            if l.took {
+                self.lent = None;
+            } else if !wins::is_shell(pid) && !wins::menu_open() && !wins::popup_open(pid) {
+                // Some programs do nothing at a right click. They can still be ended.
+                self.open_menu(What::Menu(Menu::Tray(pid)), at.monitor, at.x, at.y);
+            }
+            return;
+        }
+        // Its own menu came after all.
+        self.close_menu();
+        let Some(l) = self.lent.as_mut() else { return };
+        // Nobody has it while it changes hands.
+        if front == 0 {
+            return self.later(Tick::Lent, LENT);
+        }
+        let theirs = wins::pid(util::hwnd(front)) == pid;
+        let app = wins::is_app(front);
+        let menu = theirs && (wins::menu_open() || !app && wins::shows(front) || wins::popup_open(pid));
+        l.took |= theirs;
+        if menu {
+            (l.seen, l.since) = (true, Instant::now());
+        }
+        let late = l.since.elapsed() > Duration::from_secs(1);
+        let known = self.st.wins.iter().any(|w| w.hwnd == front);
+        match next(Sight { theirs, menu, seen: l.seen, took: l.took, app, known, clicking: win::clicking_elsewhere(), late }) {
+            Next::Wait => self.later(Tick::Lent, LENT),
+            Next::Back => {
+                win::focus(input);
+                // What was chosen may still open a window.
+                self.expect();
+                self.later(Tick::Passing, QUITTING);
+                let passing = self.passing.take();
+                self.keep_panel(pid, at);
+                self.passing = passing;
+                tray::sweep_after(pid);
+            }
+            Next::Close => {
+                self.lent = None;
+                self.close(false);
+            }
+        }
     }
     /// Something is about to be started: its window is to have the keyboard.
     pub fn expect(&mut self) {
@@ -1583,6 +1730,7 @@ impl App {
     pub fn close(&mut self, back: bool) {
         self.close_menu();
         self.shown.tip = None;
+        self.lent = None;
         let Some(p) = self.shown.panel.take() else { return };
         self.commit_field();
         self.set_field(None);
@@ -1987,4 +2135,25 @@ pub fn start(run: Run) -> Result<()> {
     unsafe { windows::Win32::System::Ole::OleInitialize(None)? };
     App::new(run)?.main_loop();
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn the_panel_outlives_the_menu_of_a_tray_icon() {
+        let s = Sight { theirs: true, took: true, known: true, ..Default::default() };
+        assert_eq!(next(Sight { menu: true, seen: true, late: true, ..s }), Next::Wait, "its menu is open");
+        assert_eq!(next(s), Next::Wait, "the menu has yet to come");
+        assert_eq!(next(Sight { late: true, ..s }), Next::Back, "it never came");
+        assert_eq!(next(Sight { seen: true, ..s }), Next::Back, "the menu is gone");
+        assert_eq!(next(Sight { seen: true, clicking: true, ..s }), Next::Wait, "a click closed it, and shows where to in a moment");
+        assert_eq!(next(Sight { seen: true, app: true, ..s }), Next::Wait, "its window comes forward, perhaps only to quit");
+        assert_eq!(next(Sight { seen: true, app: true, late: true, ..s }), Next::Close, "its window stays");
+        let other = Sight { theirs: false, app: true, ..s };
+        assert_eq!(next(other), Next::Back, "it quit, and Windows chose who is next");
+        assert_eq!(next(Sight { clicking: true, ..other }), Next::Close, "the user clicked elsewhere");
+        assert_eq!(next(Sight { known: false, ..other }), Next::Close, "it opened something new");
+        assert_eq!(next(Sight { took: false, ..other }), Next::Close, "the program had nothing to do with it");
+    }
 }

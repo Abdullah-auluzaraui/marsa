@@ -322,6 +322,21 @@ pub fn owner_pid(i: &Icon) -> u32 {
     unsafe { GetWindowThreadProcessId(hwnd(i.hwnd), Some(&mut pid)) };
     pid
 }
+/// Take the icons of a program away as soon as it has ended, instead of at the next look.
+pub fn sweep_after(pid: u32) {
+    use windows::Win32::System::Threading::*;
+    crate::util::thread("sweep", move || unsafe {
+        // Without a process there is nothing left to wait for.
+        if let Ok(p) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid) {
+            WaitForSingleObject(p, 5000);
+            let _ = CloseHandle(p);
+        }
+        let h = WINDOW.load(Relaxed);
+        if h != 0 {
+            let _ = PostMessageW(Some(hwnd(h)), WM_TIMER, WPARAM(RAISE), LPARAM(0));
+        }
+    });
+}
 pub fn double_click_time() -> std::time::Duration {
     std::time::Duration::from_millis(unsafe { GetDoubleClickTime() } as u64)
 }
