@@ -400,6 +400,7 @@ impl App {
         // Everything else arrives while the bar is already there.
         wins::watch(a.link.post(Msg::Windows));
         os::privacy::watch(a.link.post(Msg::InUse));
+        os::wallpaper::watch(a.link.post(Msg::Repapered));
         // With the list from last time there is no hurry, and everything else that starts now has less to wait for.
         a.after(Tick::Apps, if a.st.apps.is_empty() { 0 } else { 8000 });
         a.after(Tick::Icons, 60_000);
@@ -1215,6 +1216,7 @@ impl App {
                 }
                 self.dirty |= topic::WALL;
             }
+            Msg::Repapered(()) => self.wallpaper(),
             Msg::Wallpapers(v) => {
                 st.wallpapers = v;
                 self.dirty |= topic::WALL;

@@ -71,6 +71,8 @@ pub enum Msg {
     /// A small picture of the desktop, its colour, and blurred ones for glass, by screen.
     Wallpaper(Pixels, Option<Color>, Vec<(isize, Pixels)>),
     Wallpapers(Vec<String>),
+    /// The desktop has another picture now.
+    Repapered(()),
     ChosenIcon(String, String),
     /// Colour under the pointer while picking; `true` when it was clicked.
     Picked(Option<(Color, i32, i32, bool)>),
@@ -596,6 +598,8 @@ fn codex() -> Option<Plan> {
 
 /// `screens`: the ones that need a blurred picture, as id, x, y, width, height.
 pub fn wallpaper(link: &Link, main: (i32, i32), screens: Vec<(isize, i32, i32, i32, i32)>) {
+    static LATEST: AtomicU64 = AtomicU64::new(0);
+    let turn = LATEST.fetch_add(1, SeqCst) + 1;
     let link = link.clone();
     thread("wallpaper", move || {
         let small = os::wallpaper::pixels(&os::wallpaper::current(main.0, main.1), 320, 180);
@@ -608,7 +612,10 @@ pub fn wallpaper(link: &Link, main: (i32, i32), screens: Vec<(isize, i32, i32, i
                 (id, p)
             })
             .collect();
-        link.send(Msg::Wallpaper(small, accent, blurred));
+        // A big picture takes longer than a small one; what was asked for last counts.
+        if LATEST.load(SeqCst) == turn {
+            link.send(Msg::Wallpaper(small, accent, blurred));
+        }
     });
 }
 

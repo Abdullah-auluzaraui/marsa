@@ -1,9 +1,12 @@
 //! The desktop picture: which it is, what it looks like, and changing it.
 use crate::image::{self, Pixels};
-use crate::util::take;
+use crate::util::{reg_bytes, take, thread};
+use crate::Post;
 use windows::core::*;
-use windows::Win32::Foundation::RECT;
+use windows::Win32::Foundation::{RECT, WAIT_OBJECT_0};
 use windows::Win32::System::Com::*;
+use windows::Win32::System::Registry::*;
+use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject, INFINITE};
 use windows::Win32::UI::Shell::*;
 
 fn desktop() -> Result<IDesktopWallpaper> {
@@ -80,6 +83,41 @@ fn crop(i: &Pixels, w: u32, h: u32) -> Pixels {
 
 pub fn set(path: &str) -> bool {
     unsafe { desktop().and_then(|d| d.SetWallpaper(PCWSTR::null(), &HSTRING::from(path))).is_ok() }
+}
+
+/// What Windows writes down about the desktop: the picture, the one of each screen, and the colour without one.
+fn noted() -> Vec<Option<Vec<u8>>> {
+    let desktop = |n: &str| reg_bytes(HKEY_CURRENT_USER, r"Control Panel\Desktop", n);
+    let mut v = vec![desktop("WallPaper"), desktop("TranscodedImageCache"), reg_bytes(HKEY_CURRENT_USER, r"Control Panel\Colors", "Background")];
+    v.extend((0..8).map(|i| desktop(&format!("TranscodedImageCache_{i:03}"))));
+    v
+}
+/// Reports every change of the desktop picture; sleeps in between. Windows does not always announce one
+/// with `WM_SETTINGCHANGE`, but it always writes it down.
+pub fn watch(post: Post<()>) {
+    thread("wallpaper changes", move || unsafe {
+        let mut k = HKEY::default();
+        // Not only `Desktop`: the colour is in the key next to it.
+        if RegOpenKeyExW(HKEY_CURRENT_USER, w!("Control Panel"), None, KEY_NOTIFY, &mut k).is_err() {
+            return;
+        }
+        let Ok(e) = CreateEventW(None, false, false, None) else { return };
+        let mut last = None;
+        loop {
+            // Asked for before reading, so nothing gets lost in between.
+            if RegNotifyChangeKeyValue(k, true, REG_NOTIFY_CHANGE_LAST_SET, Some(e), true).is_err() {
+                return;
+            }
+            let now = noted();
+            if last.as_ref().is_some_and(|l| *l != now) {
+                post(());
+            }
+            last = Some(now);
+            if WaitForSingleObject(e, INFINITE) != WAIT_OBJECT_0 {
+                return;
+            }
+        }
+    });
 }
 
 /// Pictures to choose from: next to the current one, in Pictures\Wallpapers, and the ones that come with Windows.
