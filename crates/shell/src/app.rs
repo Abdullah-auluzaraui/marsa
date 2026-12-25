@@ -507,7 +507,7 @@ impl App {
                 }
             }
             Tick::Reveal => {
-                if let Some(s) = self.screens.iter().find(|s| s.side != Side::Here && self.depth(s).is_some_and(|d| d <= 3)) {
+                if let Some(s) = self.screens.iter().find(|s| s.side != Side::Here && !self.covered.contains(&s.m.id) && self.depth(s).is_some_and(|d| d <= 3)) {
                     self.revealed = Some(s.m.id);
                     self.look_around();
                 }
@@ -1179,7 +1179,7 @@ impl App {
         }
         if let Some(m) = self.revealed {
             // Shown by the pointer at the edge; hidden again once the pointer is elsewhere.
-            let near = self.screens.iter().any(|s| s.m.id == m && self.near(s));
+            let near = !covered.contains(&m) && self.screens.iter().any(|s| s.m.id == m && self.near(s));
             let busy = self.shown.panel.is_some() || self.shown.menu.is_some() || !matches!(self.grab, crate::input::Grab::None);
             if !near && !busy {
                 self.revealed = None;
@@ -1193,11 +1193,12 @@ impl App {
     /// Show as much of the bar on each screen as is wanted there.
     pub fn aside(&mut self) {
         for n in 0..self.screens.len() {
-            let s = &self.screens[n];
-            let id = s.m.id;
+            let id = self.screens[n].m.id;
             let full = self.covered.contains(&id);
+            self.screens[n].keep_off(&self.st, full);
+            let s = &self.screens[n];
             let away = full || self.st.cfg.bar.hide == Hide::Always || self.reached.contains(&id);
-            // It does not leave from under the pointer, except for a video.
+            // It does not leave from under the pointer, except for something that is full screen.
             if away && !full && s.side == Side::Here && self.revealed.is_none() && self.near(s) {
                 self.revealed = Some(id);
                 self.after(Tick::Look, 400);

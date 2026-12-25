@@ -81,16 +81,14 @@ impl App {
 
     /// The pointer moved on screen `n`; if the bar is away, see whether it is being called.
     fn at_the_edge(&mut self, n: usize) {
-        if self.screens[n].side == Side::Here || self.waiting(Tick::Reveal) {
+        // What is full screen has the edge to itself: a video has buttons there, and in a game the
+        // pointer goes anywhere without being seen.
+        if self.screens[n].side == Side::Here || self.waiting(Tick::Reveal) || self.covered.contains(&self.screens[n].m.id) {
             return;
         }
-        // A video has buttons down there, so it takes longer to be sure.
-        let video = self.covered.contains(&self.screens[n].m.id);
-        if !video {
-            let x = self.screens[n].point(self.last.0 - self.screens[n].m.x, 0).0;
-            self.screens[n].touched(&self.st, self.motion, x);
-        }
-        self.after(Tick::Reveal, if video { 150 } else { 30 });
+        let x = self.screens[n].point(self.last.0 - self.screens[n].m.x, 0).0;
+        self.screens[n].touched(&self.st, self.motion, x);
+        self.after(Tick::Reveal, 30);
     }
     fn moved(&mut self, h: isize, x: i32, y: i32) {
         let Some(n) = self.index(h) else { return };

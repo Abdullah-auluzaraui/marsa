@@ -151,6 +151,8 @@ pub struct Overlay {
     alone: bool,
     /// What was out of sight goes to its new place unseen.
     unseen: bool,
+    /// Something is full screen here, and the edge belongs to it.
+    kept_off: bool,
     hide_at: Option<Instant>,
 }
 
@@ -205,6 +207,7 @@ impl Overlay {
             side: Side::Here,
             alone: false,
             unseen: false,
+            kept_off: false,
             hide_at: None,
         };
         win::visible(show, true);
@@ -491,7 +494,7 @@ impl Overlay {
     fn mask(&mut self, st: &State) {
         let k = self.scale;
         let mut v: Vec<_> = vec![];
-        if self.side != Side::Here {
+        if self.side != Side::Here && !self.kept_off {
             // A thread at the edge brings the bar back.
             let y = if st.cfg.bar.edge == Edge::Bottom { self.m.h - 2 } else { 0 };
             v.push((0, y, self.m.w, y + 2, 0));
@@ -643,6 +646,12 @@ impl Overlay {
         win::visible(self.show, true);
         win::raise(self.show);
         win::raise(self.input);
+    }
+    /// Leave the edge to what is full screen: neither the pointer nor clicks end up with us there.
+    pub fn keep_off(&mut self, st: &State, on: bool) {
+        if std::mem::replace(&mut self.kept_off, on) != on {
+            self.mask(st);
+        }
     }
     /// The pointer touches the edge where the bar is hidden: answer at once.
     pub fn touched(&mut self, st: &State, motion: Motion, x: f32) {

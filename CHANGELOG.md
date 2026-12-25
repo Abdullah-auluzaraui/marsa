@@ -3,6 +3,12 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.4.0
+
+### Better
+
+- The bar no longer comes out over a game or a video in full screen when the pointer gets to the edge of the screen.
+
 ## 0.3.1
 
 ### Better
