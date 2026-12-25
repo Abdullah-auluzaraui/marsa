@@ -24,7 +24,7 @@ pub fn draw(ui: &mut Ui, step: u8) {
             let set = |l: Lang| Act::Set(Rc::new(move |c| c.general.language = l));
             ui.segments(rect(a.right() - 190.0, a.y + 3.0, 190.0, 38.0), &[("العربية".into(), ar, set(Lang::Ar)), ("English".into(), !ar, set(Lang::En))]);
             a.cut_top(62.0);
-            ui.text(&format!("{} {}", tr("This is"), smooth_core::APP), a.cut_top(36.0), 26.0, 600, c.text);
+            ui.text(&format!("{} {}", tr("This is"), tr(smooth_core::APP)), a.cut_top(36.0), 26.0, 600, c.text);
             a.cut_top(6.0);
             let h = ui.para(tr("A floating bar instead of the taskbar, and one pill in the middle that turns into whatever you need: music, search, notes, a timer."), a, 14.0, c.dim);
             a.cut_top(h + 20.0);

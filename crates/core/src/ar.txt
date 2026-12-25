@@ -490,3 +490,4 @@ km/h = كم/س
 Once more to confirm = مرة ثانية للتأكيد
 Wireless = لاسلكي
 Asks the program itself, which costs nothing = يسأل البرنامج نفسه، بلا أي تكلفة
+Marsa = مرسى
