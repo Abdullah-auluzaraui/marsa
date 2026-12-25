@@ -29,6 +29,8 @@ pub struct Panel {
     pub monitor: isize,
     /// What it belongs to: an island, a button, the point of a click.
     pub from: Rect,
+    /// It covers `from` instead of floating next to it.
+    pub over: bool,
 }
 
 /// A window taken from the bar by its picture, on its way to another place.
@@ -363,6 +365,7 @@ impl Overlay {
             match &p.what {
                 w if in_the_middle(w) => layout::middle(cx.ctx, s),
                 What::Menu(_) => layout::at(st, cx.ctx, p.from.x, p.from.y, s),
+                What::Tip(_) if p.over => layout::over(cx.ctx, p.from, s),
                 // Magnified apps reach above the bar.
                 What::Tip(_) => layout::above(st, cx.ctx, p.from, s, if apps.is_some_and(|a| a.contains(p.from.cx(), p.from.cy())) { 19.0 } else { 9.0 }),
                 _ => layout::above(st, cx.ctx, p.from, s, 10.0),

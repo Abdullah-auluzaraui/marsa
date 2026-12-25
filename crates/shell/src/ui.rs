@@ -118,6 +118,8 @@ pub struct Spot {
     pub value: f32,
     /// Shown in a bubble while hovering.
     pub tip: Option<String>,
+    /// Where the bubble goes when it takes the place of a name; `None`: next to the spot.
+    pub over: Option<Rect>,
     /// Can be dragged along the bar.
     pub drag: Option<String>,
     /// Something of the stash that can be dragged into other programs.
@@ -207,7 +209,7 @@ impl<'a, 'p> Ui<'a, 'p> {
     /// What was declared, at the places where it really is.
     pub fn finish(self) -> Out {
         let (p, mut o) = (self.p, self.out);
-        o.spots.iter_mut().for_each(|s| s.r = p.flip(s.r));
+        o.spots.iter_mut().for_each(|s| (s.r, s.over) = (p.flip(s.r), s.over.map(|r| p.flip(r))));
         o.sprites.iter_mut().for_each(|s| s.r = p.flip(s.r));
         o.thumbs.iter_mut().for_each(|t| t.1 = p.flip(t.1));
         o.edits.iter_mut().for_each(|e| e.1 = p.flip(e.1));
@@ -252,6 +254,7 @@ impl<'a, 'p> Ui<'a, 'p> {
             glow: Some(glow),
             value: 0.0,
             tip: None,
+            over: None,
             drag: None,
             take: None,
             pic: None,

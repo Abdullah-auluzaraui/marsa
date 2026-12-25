@@ -321,12 +321,9 @@ impl App {
             if self.soft {
                 self.close(false);
             }
-            // In a list it would lie over the row above, so it goes to the pointer.
-            let from = match (place, self.pointer) {
-                (Place::Body(_), Some((_, x, y))) => rect(x, y, 0.0, 0.0),
-                _ => r,
-            };
-            self.shown.tip = Some(Panel { what: What::Tip(t), monitor: mon, from });
+            // `r` is the spot on the screen, `s.r` the same on its page.
+            let from = s.over.map_or(r, |o| o.offset(r.x - s.r.x, r.y - s.r.y));
+            self.shown.tip = Some(Panel { what: What::Tip(t), monitor: mon, from, over: s.over.is_some() });
             self.dirty |= topic::VIEW;
         }
     }
@@ -1178,7 +1175,7 @@ impl App {
         let Some(s) = self.screens.iter().find(|s| s.m.id == id) else { return };
         let (ux, uy) = s.point(x - s.m.x, y - s.m.y);
         let side = if ux + 180.0 > s.ctx.w { -90.0 } else { 90.0 };
-        self.shown.tip = Some(Panel { what: What::Tip(text), monitor: id, from: rect(ux + side - 20.0, uy + 10.0, 40.0, 20.0) });
+        self.shown.tip = Some(Panel { what: What::Tip(text), monitor: id, from: rect(ux + side - 20.0, uy + 10.0, 40.0, 20.0), over: false });
         self.dirty |= topic::VIEW;
     }
 }

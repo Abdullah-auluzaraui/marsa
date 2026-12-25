@@ -69,6 +69,11 @@ pub fn above(st: &State, ctx: Ctx, from: Rect, s: (f32, f32), gap: f32) -> Rect 
     let y = if st.cfg.bar.edge == Edge::Bottom { from.y.min(bottom + 3.0) - gap - s.1 } else { from.bottom().max(MARGIN + bar::PILL_H - 3.0) + gap };
     rect(x, y.clamp(MARGIN, (ctx.h - s.1 - MARGIN).max(MARGIN)), s.0, s.1)
 }
+/// A bubble of size `s` in the place of `r`, never off the screen.
+pub fn over(ctx: Ctx, r: Rect, s: (f32, f32)) -> Rect {
+    let at = |c: f32, len: f32, room: f32| (c - len / 2.0).clamp(MARGIN, (room - len - MARGIN).max(MARGIN));
+    rect(at(r.cx(), s.0, ctx.w), at(r.cy(), s.1, ctx.h), s.0, s.1)
+}
 /// A menu at a point: beside the pointer, or next to the bar, never off the screen.
 pub fn at(st: &State, ctx: Ctx, x: f32, y: f32, s: (f32, f32)) -> Rect {
     let bottom = st.cfg.bar.edge == Edge::Bottom;
@@ -134,6 +139,8 @@ mod tests {
             assert!(r.x >= MARGIN && r.right() <= ctx.w - MARGIN && r.y >= MARGIN && r.bottom() < 720.0);
             let r = at(&st, ctx, x, 767.0, (200.0, 300.0));
             assert!(r.x >= MARGIN && r.right() <= ctx.w - MARGIN && r.bottom() <= ctx.h);
+            let r = over(ctx, rect(x, 400.0, 60.0, 20.0), (200.0, 30.0));
+            assert!(r.x >= MARGIN && r.right() <= ctx.w - MARGIN && r.cy() == 410.0);
         }
     }
 }
