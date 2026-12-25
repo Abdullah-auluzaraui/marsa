@@ -36,6 +36,9 @@ const HELP: &str = "smooth [option]
   --uninstall   remove that copy
   --version";
 
+/// How long to wait for Explorer where there is nothing else to do.
+const PATIENCE: Duration = Duration::from_secs(2);
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let arg = |i: usize| args.get(i).map_or("", |s| s.as_str());
@@ -98,7 +101,7 @@ fn run(trial: bool) {
     let how = app::Run { trial, hands_off: var("SMOOTH_TEST").is_some(), screens };
     if !trial {
         // A copy that did not end properly may have left the taskbar hidden.
-        taskbar::restore();
+        taskbar::give_back(PATIENCE);
         guard::start();
     }
     let before = std::panic::take_hook();
@@ -110,12 +113,12 @@ fn run(trial: bool) {
     match std::panic::catch_unwind(|| app::start(how)) {
         Ok(Ok(())) => {}
         Ok(Err(e)) => {
-            taskbar::restore();
+            taskbar::give_back(PATIENCE);
             install::failed(&e);
             std::process::exit(1);
         }
         Err(_) => {
-            taskbar::restore();
+            taskbar::give_back(PATIENCE);
             std::process::exit(guard::PANIC as i32);
         }
     }

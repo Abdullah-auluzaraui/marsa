@@ -1104,7 +1104,7 @@ impl App {
                 // Nothing to show, so nobody should have to do without the real one.
                 keys::stop();
                 tray::stop();
-                taskbar::restore();
+                taskbar::give_back(Duration::ZERO);
             }
         }
         self.wallpaper();
@@ -1127,13 +1127,14 @@ impl App {
             keys::stop();
         }
         if on && g.replace_taskbar {
-            if taskbar::hide().is_ok() {
-                self.after(Tick::Cover, 500);
-            }
+            taskbar::hide();
+            self.after(Tick::Cover, 500);
+            // Better before there is a tray host of ours in between, but not at any price.
+            taskbar::finish(Duration::from_millis(300));
             tray::start(self.link.post(Msg::Tray));
         } else if on {
             tray::stop();
-            taskbar::restore();
+            taskbar::give_back(Duration::ZERO);
             self.st.tray.clear();
         }
         self.reserve();
@@ -1848,7 +1849,7 @@ impl App {
         tray::stop();
         self.screens.clear();
         if !self.run.trial {
-            taskbar::restore();
+            taskbar::give_back(Duration::from_secs(2));
         }
     }
 
