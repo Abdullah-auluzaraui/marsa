@@ -1059,7 +1059,7 @@ def tail(s, t):
         w = s.word('Smooth', 168)[1]
         full = 196 + 48 + w
         cx_ = lerp(960, 960 - full / 2 + 98, nm)
-        cy_ = lerp(540, 470, ramp(t, NAME, NAME + 0.6, smooth) if False else nm)
+        cy_ = lerp(540, 436, nm)
         a = 90.5
         g = 15.0
         bs = []
@@ -1120,8 +1120,11 @@ def tail(s, t):
         u = clamp((t - TAG) / 0.55)
         e = 1 - (1 - u) ** 3
         s.say(
-            m, tg, 960, 704 + 16 * (1 - e), 54, (0.93, 0.92, 0.99), alpha=min(1, u * 2.2) * 0.92, blur=3 * (1 - e), weight=400, anchor='m'
+            m, tg, 960, 662 + 16 * (1 - e), 54, (0.93, 0.92, 0.99), alpha=min(1, u * 2.2) * 0.92, blur=3 * (1 - e), weight=400, anchor='m'
         )
+        u = clamp((t - TAG - BT / 2) / 0.55)
+        e = 1 - (1 - u) ** 3
+        s.say(m, 'github.com/fursonek/smooth', 960, 772 + 16 * (1 - e), 50, (0.76, 0.71, 1.0), alpha=min(1, u * 2.2), blur=3 * (1 - e), anchor='m')
 
 
 # ---- how one becomes the next --------------------------------------------------------------
