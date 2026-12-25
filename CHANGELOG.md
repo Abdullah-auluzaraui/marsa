@@ -21,6 +21,7 @@ Fixes from [Smooth](https://github.com/fursonek/smooth) 0.4.1, which Marsa is bu
 
 ### Better
 
+- Point at a name in Start that is cut short to read all of it.
 - Win+B goes to the icons of programs in the background. The arrow keys move between them, and Shift+F10 or the menu key opens their
   menu.
 

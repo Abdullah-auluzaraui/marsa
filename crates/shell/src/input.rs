@@ -321,7 +321,12 @@ impl App {
             if self.soft {
                 self.close(false);
             }
-            self.shown.tip = Some(Panel { what: What::Tip(t), monitor: mon, from: r });
+            // In a list it would lie over the row above, so it goes to the pointer.
+            let from = match (place, self.pointer) {
+                (Place::Body(_), Some((_, x, y))) => rect(x, y, 0.0, 0.0),
+                _ => r,
+            };
+            self.shown.tip = Some(Panel { what: What::Tip(t), monitor: mon, from });
             self.dirty |= topic::VIEW;
         }
     }
