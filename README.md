@@ -27,8 +27,16 @@ three speeds.
 notification, a volume change, a microphone or camera in use, a login code to copy. Click it and it becomes the home panel:
 
 - player with seeking, timer and focus mode;
-- stash: the last things you copied, and files you dropped on the pill, ready to be dragged out again;
+- stash: the last things you copied, and files you dropped on the pill, ready to be dragged out again into any program;
 - to-do list, notifications, calendar. “Dentist at 3 pm tomorrow” is enough to add an event.
+
+**What you copied** opens with <kbd>Win</kbd>+<kbd>V</kbd>: texts, links, colours, files, and pictures you can actually see.
+Type to search, arrows to choose, and <kbd>Enter</kbd> puts it right where you were typing. What you use often can be kept for good.
+
+**A screenshot** flies into the pill and waits there for a few seconds. Drag it straight into a chat or a folder, or point at it for a
+closer look and draw on it. If you do nothing, it goes away by itself, and is in the list if you need it later.
+
+![The clipboard list and a screenshot in the pill](docs/images/clipboard.jpg)
 
 **Start and search** open with the Windows key: apps, Steam games, settings, files, sums, a few words with a meaning
 of their own (`timer 10`, `yt lo-fi`, `gh rust`), and the web. A right click on an app pins it, runs it as administrator, shows where
@@ -57,6 +65,7 @@ and values for screen readers, and no movement when Windows is told to show no a
 | <kbd>Win</kbd> | Start and search |
 | <kbd>Win</kbd>+<kbd>1</kbd>…<kbd>9</kbd> | that app on the bar; with <kbd>Shift</kbd> a new window |
 | <kbd>Win</kbd>+<kbd>A</kbd>, <kbd>Win</kbd>+<kbd>B</kbd> | quick settings, notification-area icons |
+| <kbd>Win</kbd>+<kbd>V</kbd> | what you copied; <kbd>Ctrl</kbd>+<kbd>Enter</kbd> copies it without pasting, <kbd>Ctrl</kbd>+<kbd>P</kbd> keeps it, <kbd>Ctrl</kbd>+<kbd>Tab</kbd> shows only pictures, texts or files |
 | <kbd>Alt</kbd>+<kbd>Tab</kbd> | windows |
 | middle click on an app | new window |
 | drag a window's preview | move the window there, also to another screen; <kbd>Esc</kbd> puts it back |
@@ -126,8 +135,8 @@ else talks to the network only once you switch it on:
 | Calendars | the `.ics` addresses you add |
 | AI plan limits | the `https://` addresses you add, if any |
 
-Login codes are found by looking at notifications on your computer, and stay there. The clipboard list can be switched off,
-and leaves out what password managers mark as private. AI plan limits come from files T3 Code and Codex keep on your computer and from the
+Login codes are found by looking at notifications on your computer, and stay there. The clipboard list, pictures included, is
+a folder on your computer and nothing else. It can be switched off, and leaves out what password managers mark as private. AI plan limits come from files T3 Code and Codex keep on your computer and from the
 status line of Claude Code, which you can connect in the settings; Smooth never signs in anywhere for them. The pictures of
 people in notifications come from the list of notifications Windows keeps.
 

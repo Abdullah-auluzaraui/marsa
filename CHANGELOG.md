@@ -5,6 +5,15 @@ those who use Smooth: what they will notice, in plain words.
 
 ## 0.4.0
 
+### New
+
+- Win+V opens what you copied: texts, links, colours, files, and pictures large enough to see. Type to search, and Enter puts it
+  right where you were typing. What you need often can be kept for good.
+- A screenshot flies into the pill and waits there for a few seconds. Drag it into a chat or a folder, or point at it for a closer
+  look and draw on it. It goes away by itself and stays in the list. If you would rather not see it, there is a switch under
+  *Settings → Notifications*.
+- Everything in the list can be dragged out into any program.
+
 ### Better
 
 - The bar no longer comes out over a game or a video in full screen when the pointer gets to the edge of the screen.
