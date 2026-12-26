@@ -6,7 +6,7 @@ use crate::Post;
 use smooth_core::discord::{open, read, Call, Key, Keys, Kind, Node, Presses, Then};
 use smooth_core::mix::{Ear, Mix};
 use std::path::PathBuf;
-use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Win32::Foundation::*;
@@ -110,6 +110,8 @@ impl Watcher {
     fn stay(&mut self, mut page: Page, mut line: Line) -> Option<()> {
         let (mut read, mut checked, mut heard) = (Instant::now(), Instant::now(), None::<Instant>);
         let mut presses = Presses::default();
+        // Reading takes a fifth of a second. It happens elsewhere, as nothing may hold up a key.
+        let mut reading = None::<Receiver<Found>>;
         let (mut ear, mut stepped) = (Ear::default(), Instant::now());
         while self.on {
             let mixes = !self.mix.idle() || self.mixer.owes();
@@ -125,11 +127,12 @@ impl Watcher {
             // A key shows at once what it was pressed for; Discord takes half a second to say the same.
             let mut shown = page.call.clone();
             (shown.muted, shown.deaf) = presses.shown((shown.muted, shown.deaf));
-            self.tell(Some(shown), voice);
+            self.tell(Some(shown.clone()), voice);
             let pressed = self
-                .next(Duration::from_millis(match (ramps, self.seen || mixes) {
-                    (true, _) => 30,
-                    (_, true) => 100,
+                .next(Duration::from_millis(match (presses.waits(), ramps, self.seen || mixes) {
+                    (true, ..) => 15,
+                    (_, true, _) => 30,
+                    (.., true) => 100,
                     _ => 1000,
                 }))
                 .ok()?;
@@ -147,12 +150,16 @@ impl Watcher {
                 if !presses.waits() {
                     page.refresh();
                 }
-                if presses.press(k, (page.call.muted, page.call.deaf), Instant::now()) {
+                let now = presses.press(k, (page.call.muted, page.call.deaf), Instant::now());
+                // Seen before it is done.
+                (shown.muted, shown.deaf) = presses.shown((page.call.muted, page.call.deaf));
+                self.tell(Some(shown), voice);
+                if now {
                     page.key(k);
                 }
                 continue;
             }
-            if checked.elapsed() < Duration::from_millis(if presses.waits() { 100 } else { 400 }) {
+            if !presses.waits() && checked.elapsed() < Duration::from_millis(400) {
                 continue;
             }
             checked = Instant::now();
@@ -161,13 +168,28 @@ impl Watcher {
             if let (true, Then::Press(k)) = (stands, then) {
                 page.key(k);
             }
-            if !stands || then == Then::Lost || self.seen && read.elapsed() > PEOPLE {
+            match reading.as_ref().map(|r| r.try_recv()) {
+                Some(Err(TryRecvError::Empty)) => {}
+                Some(found) => {
+                    reading = None;
+                    match found.ok().and_then(|f| f.0) {
+                        Some(p) => {
+                            (page, line) = (p, Line::of(ours));
+                            // A key may have been pressed since it was read.
+                            page.refresh();
+                        }
+                        None if !stands => return Some(()),
+                        None => {}
+                    }
+                    read = Instant::now();
+                }
                 // The page may have been drawn anew, so look once more before the call is over.
-                page = match Page::find() {
-                    Some(p) => p,
-                    None => return Some(()),
-                };
-                (read, line) = (Instant::now(), Line::of(ours));
+                None if !stands || then == Then::Lost || self.seen && read.elapsed() > PEOPLE => {
+                    let (tx, rx) = channel();
+                    util::thread("call page", move || drop(tx.send(Found(Page::find()))));
+                    reading = Some(rx);
+                }
+                None => {}
             }
         }
         Some(())
@@ -182,7 +204,12 @@ struct Page {
     mute: IUIAutomationElement,
     deafen: IUIAutomationElement,
     leave: IUIAutomationElement,
+    /// The microphone and the sound for the older interface, looked up ahead: that takes longer than a press may.
+    ready: [Option<IAccessible>; 2],
 }
+struct Found(Option<Page>);
+// All of it lives in the apartment that every thread of `util::thread` shares.
+unsafe impl Send for Found {}
 impl Page {
     fn find() -> Option<Page> {
         windows().into_iter().find_map(|w| Page::in_window(w).ok().flatten())
@@ -208,7 +235,8 @@ impl Page {
                 let nodes = (0..n).map(|i| node(&all.GetElement(i)?)).collect::<Result<Vec<_>>>()?;
                 if let Some((call, Keys { panel, mute, deafen, leave })) = read(&nodes) {
                     let at = |i: usize| all.GetElement(i as i32);
-                    out = Some(Page { window: w, call, panel: at(panel)?, mute: at(mute)?, deafen: at(deafen)?, leave: at(leave)? });
+                    let ready = old_way(w, [mute, deafen].map(|i| nodes[i].name.as_str()));
+                    out = Some(Page { window: w, call, panel: at(panel)?, mute: at(mute)?, deafen: at(deafen)?, leave: at(leave)?, ready });
                     break;
                 }
                 if n > 60 {
@@ -227,31 +255,42 @@ impl Page {
         open(&class)
     }
     fn key(&self, k: Key) {
-        self.press(match k {
-            Key::Mute => &self.mute,
-            Key::Deafen => &self.deafen,
-        });
+        let (e, ready) = match k {
+            Key::Mute => (&self.mute, &self.ready[0]),
+            Key::Deafen => (&self.deafen, &self.ready[1]),
+        };
+        if !ready.as_ref().is_some_and(push) {
+            self.press(e);
+        }
     }
     fn press(&self, e: &IUIAutomationElement) {
-        // The patterns for keys and switches bring Discord to the front; this older way leaves every window where it is.
         let Ok(name) = (unsafe { e.CurrentName() }) else { return };
-        if let Some(k) = old_way(self.window, &name.to_string()) {
-            let _ = unsafe { k.accDoDefaultAction(&VARIANT::from(0i32)) };
+        if let [Some(k)] = old_way(self.window, [&name.to_string()]) {
+            push(&k);
         }
     }
 }
-/// The key of that name, for the older interface. Nothing leads from one interface to the other.
-fn old_way(w: HWND, name: &str) -> Option<IAccessible> {
+/// The patterns for keys and switches bring Discord to the front; this older way leaves every window where it is.
+fn push(k: &IAccessible) -> bool {
+    unsafe { k.accDoDefaultAction(&VARIANT::from(0i32)) }.is_ok()
+}
+/// The keys of these names, for the older interface. Nothing leads from one interface to the other.
+fn old_way<const N: usize>(w: HWND, names: [&str; N]) -> [Option<IAccessible>; N] {
     let me = VARIANT::from(0i32);
     let end = Instant::now() + Duration::from_millis(PATIENCE as u64 * 2);
+    let mut out = [const { None }; N];
     unsafe {
         let page = FindWindowExW(Some(w), None, w!("Chrome_RenderWidgetHostHWND"), None).unwrap_or(w);
         let mut root = None::<IAccessible>;
-        AccessibleObjectFromWindow(page, OBJID_CLIENT.0 as u32, &IAccessible::IID, &mut root as *mut _ as _).ok()?;
-        let mut next = vec![root?];
-        while let Some(a) = next.pop().filter(|_| Instant::now() < end) {
-            if a.get_accName(&me).is_ok_and(|n| n == name) && a.get_accDefaultAction(&me).is_ok_and(|d| !d.is_empty()) {
-                return Some(a);
+        let _ = AccessibleObjectFromWindow(page, OBJID_CLIENT.0 as u32, &IAccessible::IID, &mut root as *mut _ as _);
+        let mut next = Vec::from_iter(root);
+        while let Some(a) = next.pop().filter(|_| Instant::now() < end && out.iter().any(Option::is_none)) {
+            let name = a.get_accName(&me).unwrap_or_default();
+            if let Some(i) = names.iter().position(|n| name == *n).filter(|i| out[*i].is_none()) {
+                if a.get_accDefaultAction(&me).is_ok_and(|d| !d.is_empty()) {
+                    out[i] = Some(a);
+                    continue;
+                }
             }
             let mut kids = vec![VARIANT::default(); a.accChildCount().unwrap_or(0).max(0) as usize];
             let mut n = 0;
@@ -259,8 +298,8 @@ fn old_way(w: HWND, name: &str) -> Option<IAccessible> {
                 next.extend(kids.iter().take(n as usize).filter_map(|k| IDispatch::try_from(k).ok()?.cast().ok()));
             }
         }
-        None
     }
+    out
 }
 #[allow(non_upper_case_globals)]
 fn node(e: &IUIAutomationElement) -> Result<Node> {

@@ -157,7 +157,8 @@ impl Presses {
     pub fn look(&mut self, is: (bool, bool), now: Instant) -> Then {
         match self.sent {
             None => Then::Nothing,
-            Some((_, was, _)) if is != was => {
+            // The sound takes the microphone with it, and one of the two may be seen first.
+            Some((k, was, _)) if (if k == Key::Mute { is.0 != was.0 } else { is.1 != was.1 }) => {
                 self.sent = None;
                 if self.next.is_empty() {
                     return Then::Nothing;
@@ -204,6 +205,15 @@ mod tests {
         p.press(Key::Mute, open, t);
         assert_eq!(p.shown(open), muted);
         assert_eq!(p.look(muted, t), Then::Nothing);
+        assert!(!p.waits());
+    }
+    #[test]
+    fn the_microphone_alone_does_not_end_a_press_of_the_sound() {
+        let t = Instant::now();
+        let mut p = Presses::default();
+        p.press(Key::Deafen, (false, false), t);
+        assert_eq!((p.look((true, false), t), p.waits(), p.shown((true, false))), (Then::Nothing, true, (true, true)));
+        p.look((true, true), t);
         assert!(!p.waits());
     }
     #[test]
