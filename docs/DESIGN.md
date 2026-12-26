@@ -90,6 +90,10 @@ the compositor on the graphics card either way. The device can be lost at any ti
 Icons are taken straight from the files they are in. The usual way, `IShellItemImageFactory`, leaves every icon it has touched in a list of the shell's, at
 256×256 and for as long as the process lives, which made 48 MB for some 230 apps.
 
+An update often puts a new program in the place of the old one, and nothing in the list of apps tells. So Marsa remembers which file each icon came
+from, when that was written and how long it is. It looks at those files when Start opens and at the one of a program that starts, and reads only the
+icons whose file is different. A change to the shortcuts of the Start menu, which Windows announces, has all of them read again.
+
 ## The loop
 
 ```
@@ -272,7 +276,7 @@ In `%LOCALAPPDATA%\Marsa` (or the folder in `SMOOTH_HOME`):
 | `todos.json`, `events.json`, `stash.json`, `screen.json` | your data |
 | `stash` | the pictures that were copied |
 | `taskbar.txt` | there only while the taskbar is hidden |
-| `apps.json`, `icons.bin` | all apps, pins and icons as they were last time, to begin with; read anew 8 and 60 seconds after the start |
+| `apps.json`, `icons.bin` | all apps, pins and icons as they were last time, to begin with; read anew 8 and 60 seconds after the start, icons also when their program changes |
 | `timer.json` | there only during an update: the timer that was running |
 | `update.json` | which version ran last, and which one you have been told about |
 | `claude.json` | the last plan limits Claude Code reported |

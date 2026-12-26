@@ -1,6 +1,7 @@
 //! Installed apps, their icons, and what is pinned to the Windows taskbar.
 use crate::image::{self, Pixels};
 use crate::util::{reg_bytes, reg_keys, reg_text, reg_u32, take};
+use crate::Post;
 use serde::{Deserialize, Serialize};
 use smooth_core::removal::{self, Entries, Entry, Remove};
 use std::path::{Path, PathBuf};
@@ -8,9 +9,12 @@ use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::DeleteObject;
 use windows::Win32::Storage::EnhancedStorage::*;
+use windows::Win32::Storage::FileSystem::*;
 use windows::Win32::Storage::Packaging::Appx::{GetStagedPackageOrigin, PackageOrigin, PackageOrigin_Inbox};
 use windows::Win32::System::Com::*;
+use windows::Win32::System::Environment::ExpandEnvironmentStringsW;
 use windows::Win32::System::Registry::{HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+use windows::Win32::System::Threading::{WaitForMultipleObjects, INFINITE};
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, HICON};
 
@@ -245,6 +249,49 @@ fn drawn(it: &IShellItem, px: i32) -> Option<Pixels> {
         p
     }
 }
+/// The file an icon is in: the program itself, a library, a picture. When it changes, so may the icon.
+pub fn icon_file(id: &str) -> Option<PathBuf> {
+    if let Some(app) = id.strip_prefix(STEAM) {
+        return steam_file(app);
+    }
+    // Do not wake a sleeping network share just to see how old a file is.
+    let local = |p: &PathBuf| !p.as_os_str().to_string_lossy().starts_with("\\\\") && p.is_file();
+    let it = item(id).ok()?;
+    let told = || unsafe {
+        let x: IExtractIconW = it.BindToHandler(None, &BHID_SFUIObject).ok()?;
+        let (mut path, mut index, mut flags) = ([0u16; 1024], 0, 0);
+        x.GetIconLocation(GIL_FORSHELL, &mut path, &mut index, &mut flags).ok()?;
+        let mut full = [0u16; 1024];
+        ExpandEnvironmentStringsW(PCWSTR(path.as_ptr()), Some(&mut full));
+        let p = crate::util::text(&full);
+        // Pictures of packages have their scale behind the name.
+        let plain = p.rsplit_once('-').filter(|(_, n)| n.parse::<u32>().is_ok()).map(|(p, _)| PathBuf::from(p));
+        Some(PathBuf::from(p)).filter(local).or_else(|| plain.filter(local))
+    };
+    // For some it is only a number in a list of the shell's; then what the shortcut leads to has to do.
+    told().or_else(|| Some(PathBuf::from(prop(&it.cast().ok()?, &PKEY_Link_TargetParsingPath))).filter(local)).or_else(|| Some(PathBuf::from(id)).filter(local))
+}
+/// Reports when a shortcut in the Start menu comes, goes or changes; sleeps in between.
+pub fn watch_links(post: Post<()>) {
+    crate::util::thread("shortcuts", move || unsafe {
+        let what = FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME | FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_SIZE;
+        let dirs = [FOLDERID_StartMenu, FOLDERID_CommonStartMenu].map(|f| SHGetKnownFolderPath(&f, KF_FLAG_DEFAULT, None).map(take));
+        let all: Vec<HANDLE> = dirs.into_iter().flatten().filter_map(|d| FindFirstChangeNotificationW(&HSTRING::from(d), true, what).ok()).collect();
+        if all.is_empty() {
+            return;
+        }
+        loop {
+            let n = WaitForMultipleObjects(&all, false, INFINITE).0 as usize;
+            // Asked for again before telling, so nothing gets lost in between.
+            if !all.get(n).is_some_and(|h| FindNextChangeNotification(*h).is_ok()) {
+                return;
+            }
+            post(());
+            // An installer writes many of them in a row.
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        }
+    });
+}
 /// A small preview of a file: the picture itself, a page, a video frame, or else its icon.
 pub fn preview(path: &str, px: i32) -> Option<Pixels> {
     unsafe {
@@ -278,16 +325,20 @@ pub fn sender_icon(id: &str) -> Option<Pixels> {
     let path = [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE].into_iter().find_map(|root| reg_text(root, &key, "IconUri"))?;
     image::load(&path, 128).ok()
 }
-fn steam_icon(app: &str, px: i32) -> Option<Pixels> {
+fn steam_file(app: &str) -> Option<PathBuf> {
     let root = PathBuf::from(reg_text(HKEY_CURRENT_USER, r"Software\Valve\Steam", "SteamPath")?);
     let dir = root.join("appcache/librarycache").join(app);
     // Newer Steam keeps the square icon under a hashed name.
     let hashed = std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|f| f.path()).find(|p| p.extension().is_some_and(|e| e == "jpg") && p.file_stem().is_some_and(|s| s.len() == 40));
     let old = root.join(format!("appcache/librarycache/{app}_icon.jpg"));
-    let file = hashed.or(old.exists().then_some(old));
-    match file {
-        Some(f) => image::load(&f.to_string_lossy(), px as u32).ok(),
-        None => icon(&root.join("steam.exe").to_string_lossy().replace('/', "\\"), px),
+    Some(hashed.or(old.exists().then_some(old)).unwrap_or_else(|| root.join("steam.exe")))
+}
+fn steam_icon(app: &str, px: i32) -> Option<Pixels> {
+    let f = steam_file(app)?.to_string_lossy().replace('/', "\\");
+    if f.ends_with(".exe") {
+        icon(&f, px)
+    } else {
+        image::load(&f, px as u32).ok()
     }
 }
 

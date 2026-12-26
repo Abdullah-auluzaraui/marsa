@@ -401,6 +401,7 @@ impl App {
         wins::watch(a.link.post(Msg::Windows));
         os::privacy::watch(a.link.post(Msg::InUse));
         os::wallpaper::watch(a.link.post(Msg::Repapered));
+        os::apps::watch_links(a.link.post(Msg::Relinked));
         // With the list from last time there is no hurry, and everything else that starts now has less to wait for.
         a.after(Tick::Apps, if a.st.apps.is_empty() { 0 } else { 8000 });
         a.after(Tick::Icons, 60_000);
@@ -653,15 +654,7 @@ impl App {
             }
             Tick::Cover => taskbar::cover(),
             Tick::Apps => self.refresh_apps(),
-            Tick::Icons => {
-                let st = &self.st;
-                let mut keys: Vec<String> = st.apps.iter().map(|a| a.id.clone()).chain(st.recent.iter().map(|r| r.1.clone())).collect();
-                // Programs that are in no list, but on the bar.
-                keys.extend(st.tasks.iter().map(|t| t.id.clone()).chain(crate::views::start::pinned(st)));
-                keys.sort();
-                keys.dedup();
-                jobs::icons(&self.link, keys);
-            }
+            Tick::Icons => jobs::icons(&self.link, self.icon_keys()),
             Tick::Tip => self.show_tip(),
             Tick::Raise => {
                 if let Some(w) = self.over.as_ref().and_then(|id| self.st.tasks.iter().find(|t| t.id == *id)?.windows.first()) {
@@ -1218,6 +1211,8 @@ impl App {
                 self.dirty |= topic::WALL;
             }
             Msg::Repapered(()) => self.wallpaper(),
+            // An installer may still be at it.
+            Msg::Relinked(()) => self.after(Tick::Icons, 5000),
             Msg::Wallpapers(v) => {
                 st.wallpapers = v;
                 self.dirty |= topic::WALL;
@@ -1404,6 +1399,17 @@ impl App {
         }
     }
 
+    /// Everything whose icon is kept.
+    fn icon_keys(&self) -> Vec<String> {
+        let st = &self.st;
+        let mut keys: Vec<String> = st.apps.iter().map(|a| a.id.clone()).chain(st.recent.iter().map(|r| r.1.clone())).collect();
+        // Programs that are in no list, but on the bar.
+        keys.extend(st.tasks.iter().map(|t| t.id.clone()).chain(crate::views::start::pinned(st)));
+        keys.sort();
+        keys.dedup();
+        keys
+    }
+
     /// Exchange pins that cannot be started for the apps they stand for.
     fn mend_pins(&mut self) {
         let st = &mut self.st;
@@ -1459,6 +1465,12 @@ impl App {
         }
         if tasks != st.tasks || list != st.wins {
             self.dirty |= topic::APPS;
+        }
+        // What was just started may have been updated while it was closed.
+        let runs = |v: &[smooth_core::tasks::Task], id: &str| v.iter().any(|t| t.id == id && !t.windows.is_empty());
+        let started: Vec<String> = tasks.iter().filter(|t| !t.windows.is_empty() && !runs(&st.tasks, &t.id)).map(|t| t.id.clone()).collect();
+        if !started.is_empty() {
+            jobs::check_icons(&self.link, started);
         }
         st.attention.retain(|h| owner.contains_key(h));
         (st.wins, st.owner, st.tasks) = (list, owner, tasks);
@@ -1699,6 +1711,7 @@ impl App {
                 (self.st.results, self.st.selected) = (vec![], 0);
                 self.set_field(Some(Field::Search));
                 self.refresh_apps();
+                jobs::check_icons(&self.link, self.icon_keys());
                 if self.st.cfg.search.recent {
                     jobs::recent(&self.link);
                 }
