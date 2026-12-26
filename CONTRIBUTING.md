@@ -1,6 +1,7 @@
 # Changing Marsa
 
-Start with [docs/DESIGN.md](docs/DESIGN.md); it is short and says which rules must hold.
+Start with [docs/DESIGN.md](docs/DESIGN.md); it is short and says which rules must hold. How things look, move and open is in
+[docs/DESIGN-RULES.md](docs/DESIGN-RULES.md) (Arabic), with a list to go through for every new feature.
 
 ## Building
 

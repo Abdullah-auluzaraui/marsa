@@ -554,12 +554,11 @@ pub fn body(ui: &mut Ui) {
                 s.role = Role::Toggle(t.done);
                 r.cut_left(8.0);
                 let b = r.cut_left(20.0).center(18.0, 18.0);
-                if t.done {
-                    ui.p.fill(b, 6.0, c.accent);
-                    ui.p.icon(g::CHECK, b, 11.0, c.on_accent);
-                } else {
+                if !t.done {
                     ui.p.stroke(b, 6.0, 1.6, c.faint);
                 }
+                let check = t.done.then_some(Ink::Icon(g::CHECK, b, 11.0, c.on_accent));
+                ui.slide(&t.text, b, vec![(b, 6.0, c.accent.alpha(t.done as u8 as f32))], check.into_iter().collect());
                 r.cut_left(10.0);
                 ui.icon_button(r.cut_right(30.0).center(26.0, 26.0), g::CLOSE, tr("Delete"), Act::TodoDelete(i));
                 ui.text(&t.text, r, 13.0, 400, if t.done { c.faint } else { c.text });
@@ -615,31 +614,38 @@ pub fn calendar(ui: &mut Ui) {
     for (i, r) in names.into_iter().enumerate() {
         ui.center(weekday_short(first.add(i as i64).weekday()).trim_end_matches('.'), r, 11.5, 400, c.faint);
     }
+    let (mut chosen, mut front, grid) = (vec![], vec![], rect(a.x, a.y, a.w, weeks(st) as f32 * 40.0));
     for week in 0..weeks(st) {
         for (i, r) in a.cut_top(40.0).inset(0.0, 1.0).columns(7, 4.0).into_iter().enumerate() {
             let d = first.add((week * 7 + i) as i64);
             let on = d == st.day;
             let q = r.center(36.0, 36.0);
             if on {
-                ui.p.fill(q, 12.0, c.accent);
+                chosen.push((q, 12.0, c.accent));
             } else if d == today {
                 ui.p.stroke(q, 12.0, 1.5, c.accent);
             }
             let col = if on {
-                c.on_accent
+                c.text
             } else if st.month && d.m != st.day.m {
                 c.faint
             } else {
                 c.text
             };
-            ui.center(&d.d.to_string(), rect(q.x, q.y - 1.0, q.w, q.h - 4.0), 13.5, 600, col);
+            let at = rect(q.x, q.y - 1.0, q.w, q.h - 4.0);
+            ui.center(&d.d.to_string(), at, 13.5, 600, col);
+            front.push(Ink::Text(d.d.to_string(), at, 13.5, 600, c.on_accent));
             for k in 0..st.agenda(d).len().min(3) {
                 let n = st.agenda(d).len().min(3) as f32;
-                ui.p.circle(q.cx() + (k as f32 - (n - 1.0) / 2.0) * 5.0, q.bottom() - 6.5, 1.7, if on { c.on_accent } else { c.accent });
+                let x = q.cx() + (k as f32 - (n - 1.0) / 2.0) * 5.0;
+                let dot = rect(x - 1.7, q.bottom() - 8.2, 3.4, 3.4);
+                ui.p.fill(dot, 1.7, c.accent);
+                front.push(Ink::Dot(dot, c.on_accent));
             }
             ui.spot(q, &long_date(d), 12.0, Act::Day(d)).role = Role::Radio(on);
         }
     }
+    ui.slide("days", grid, chosen, front).inlay = true;
     a.cut_top(8.0);
     let list = st.agenda(st.day);
     if list.is_empty() {

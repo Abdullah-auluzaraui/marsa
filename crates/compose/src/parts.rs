@@ -70,6 +70,24 @@ impl Frame {
             self.shape.SetFillBrush(&b)
         }
     }
+    /// Let `v`, which lies at the same place, be seen only inside the frame, wherever that goes.
+    pub fn hold(&self, v: &impl Interface) -> Result<()> {
+        v.cast::<Visual>()?.SetClip(&self.geo.Compositor()?.CreateGeometricClipWithGeometry(&self.geo)?)
+    }
+    /// One colour turns into another.
+    pub fn turn(&self, gfx: &Gfx, from: Color, to: Color, time: Duration) -> Result<()> {
+        if time.is_zero() {
+            return self.color(gfx, to);
+        }
+        let b = gfx.compositor.CreateColorBrushWithColor(ui_color(from))?;
+        let a = gfx.compositor.CreateColorKeyFrameAnimation()?;
+        // Otherwise blue would pass through violet on its way to grey.
+        a.SetInterpolationColorSpace(CompositionColorSpace::Rgb)?;
+        a.InsertKeyFrame(1.0, ui_color(to))?;
+        a.SetDuration(span(time))?;
+        b.StartAnimation(h!("Color"), &a)?;
+        self.shape.SetFillBrush(&b)
+    }
     pub fn at(&self) -> Option<Rect> {
         self.at.get()
     }
@@ -253,6 +271,16 @@ pub fn soft_edges(gfx: &Gfx, strip: &Layer, scroller: &Visual, y: f32, view: f32
     b.SetSource(strip.brush())?;
     b.SetMask(&g)?;
     strip.visual.SetBrush(&b)
+}
+
+/// The same for something small on the scroller, with its middle at `y`: all of it fades at once.
+pub fn soft_place(v: &impl Interface, scroller: &Visual, y: f32, view: f32, total: f32, soft: f32) -> Result<()> {
+    let top = format!("Clamp(({y} + s.Offset.Y) / Max(Clamp(-s.Offset.Y, 0, {soft}), 1), 0, 1)");
+    let bottom = format!("Clamp(({view} - {y} - s.Offset.Y) / Max(Clamp({total} - {view} + s.Offset.Y, 0, {soft}), 1), 0, 1)");
+    let v: Visual = v.cast()?;
+    let e = v.Compositor()?.CreateExpressionAnimationWithExpression(&HSTRING::from(format!("{top} * {bottom}")))?;
+    e.SetReferenceParameter(h!("s"), scroller)?;
+    v.StartAnimation(h!("Opacity"), &e)
 }
 
 /// The blinking line in a text field.

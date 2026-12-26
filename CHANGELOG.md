@@ -26,6 +26,8 @@ those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the prog
 - Pause a clip and turn to another tab or another program, and the song it had interrupted goes on after two seconds. As long as you stay on
   the page, to read the comments for example, it stays quiet.
 - Pause right from the pill: point at the music there and the wave turns into a pause key.
+- Switches, choices, the tabs of the Home panel and the chosen day of the calendar glide to their new place instead of jumping there.
+- The descriptions in the settings are easier to read, and Privacy tells what clear covers send.
 - To go to where a song plays, click its title or its artist. The cover itself now makes the song larger.
 
 ## 0.7.2

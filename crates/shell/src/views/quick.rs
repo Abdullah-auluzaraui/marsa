@@ -295,9 +295,10 @@ fn power(ui: &mut Ui, mut a: Rect) {
 
 fn choice(ui: &mut Ui, r: Rect, label: &str, on: bool, act: Act) {
     let c = ui.c;
-    ui.p.fill(r, 12.0, if on { c.accent.alpha(0.22) } else { c.card });
+    ui.p.fill(r, 12.0, c.card);
     let mut a = r.inset(14.0, 0.0);
     if on {
+        ui.out.ring = Some((r, 12.0));
         ui.p.icon(g::CHECK, a.cut_right(20.0), 13.0, c.accent);
     }
     ui.text(label, a, 13.0, if on { 600 } else { 400 }, c.text);

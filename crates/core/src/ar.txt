@@ -336,7 +336,7 @@ There is no account and no tracking. Notes, codes, clipboard and screen time liv
 Remember what I copy = تذكّر ما أنسخه
 Passwords from password managers are always skipped = يتم دائمًا تجاهل كلمات المرور من برامج إدارتها
 What goes online = ما يتصل بالإنترنت
-GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub. Web searches open in your browser. = يُسأل GitHub عن الإصدارات الجديدة ما لم توقف ذلك. وما يلي يعمل فقط إذا فعّلته: الطقس (Open-Meteo)، والتقاويم التي تضيف عناوينها، ومساهمات GitHub العامة. ويفتح البحث في الويب داخل متصفحك.
+GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub, clear covers (the title and the artist go to Apple and YouTube). Web searches open in your browser. = يُسأل GitHub عن الإصدارات الجديدة ما لم توقف ذلك. وما يلي يعمل فقط إذا فعّلته: الطقس (Open-Meteo)، والتقاويم التي تضيف عناوينها، ومساهمات GitHub العامة، والأغلفة الواضحة (يُرسل اسم الأغنية والفنان إلى Apple وYouTube). ويفتح البحث في الويب داخل متصفحك.
 Your data = بياناتك
 Open folder = فتح المجلد
 Version = الإصدار

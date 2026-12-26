@@ -44,7 +44,7 @@
 
 ## الخصوصية
 
-بدون حساب وبدون تتبع، وبياناتك تبقى على جهازك. يتصل مرسى بـ GitHub ليشوف التحديثات، ويقرأ حدود Claude من Claude Code اللي عندك، وتقدر توقف الاثنين. الطقس والتقاويم ومساهمات GitHub مطفية إلى أن تشغّلها.
+بدون حساب وبدون تتبع، وبياناتك تبقى على جهازك. يتصل مرسى بـ GitHub ليشوف التحديثات، ويقرأ حدود Claude من Claude Code اللي عندك، وتقدر توقف الاثنين. الطقس والتقاويم ومساهمات GitHub والأغلفة الواضحة للأغاني مطفية إلى أن تشغّلها، والأغلفة ترسل اسم الأغنية والفنان إلى Apple وYouTube.
 
 ## للمطورين
 
@@ -106,7 +106,7 @@ To remove Marsa, use *Installed apps* in Windows settings.
 
 ## Privacy
 
-No account, no tracking, and your data stays on your computer. Marsa checks GitHub for updates and reads your Claude limits through your own Claude Code; you can turn both off. Weather, calendars, GitHub contributions and clear covers for songs are off until you turn them on.
+No account, no tracking, and your data stays on your computer. Marsa checks GitHub for updates and reads your Claude limits through your own Claude Code; you can turn both off. Weather, calendars, GitHub contributions and clear covers for songs are off until you turn them on; the covers send the title and the artist to Apple and YouTube.
 
 ## Building
 

@@ -462,14 +462,23 @@ fn screen(ui: &mut Ui, mut a: Rect) {
     let first = day.week_start(st.cfg.general.week_starts_monday);
     let week: Vec<_> = (0..7).map(|i| first.add(i)).collect();
     let max = week.iter().map(|d| st.screen.total(*d)).max().unwrap_or(0).max(3600) as f32;
+    let mut bars = vec![];
     for (d, r) in week.into_iter().zip(t.columns(7, 8.0)) {
         let v = st.screen.total(d) as f32 / max;
         let bar = rect(r.x + 4.0, r.y, r.w - 8.0, r.h - 24.0);
         ui.p.fill(bar, 8.0, c.card);
         let q = rect(bar.x, bar.bottom() - (bar.h * v).max(if v > 0.0 { 8.0 } else { 0.0 }), bar.w, (bar.h * v).max(8.0));
-        if v > 0.0 {
-            ui.p.fill(q, 8.0, if d == day { c.accent } else { c.accent.alpha(0.38) });
-        }
+        bars.push((
+            q,
+            8.0,
+            c.accent.alpha(if v <= 0.0 {
+                0.0
+            } else if d == day {
+                1.0
+            } else {
+                0.38
+            }),
+        ));
         ui.center(
             weekday_short(d.weekday()).trim_end_matches('.'),
             rect(r.x - 4.0, r.bottom() - 19.0, r.w + 8.0, 16.0),
@@ -482,6 +491,7 @@ fn screen(ui: &mut Ui, mut a: Rect) {
                 Role::Radio(d == day);
         }
     }
+    ui.slide("week", t, bars, vec![]);
     let top = st.screen.top(day, 6);
     if top.is_empty() {
         ui.text(tr("Nothing recorded that day"), a.cut_top(38.0), 13.0, 400, c.faint);

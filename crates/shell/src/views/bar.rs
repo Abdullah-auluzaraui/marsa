@@ -581,8 +581,7 @@ pub fn greeting(st: &State) -> String {
 }
 /// The key that plays and pauses, the same wherever there is music. It is quiet: colour is for what plays.
 pub fn play_key(ui: &mut Ui, r: Rect, playing: bool) {
-    ui.p.circle(r.cx(), r.cy(), r.h / 2.0, ui.c.track);
-    ui.p.icon(if playing { g::PAUSE } else { g::PLAY }, r, r.h * 0.42, ui.c.text);
+    draw_sprite(ui.p, &ui.c, &Drawn::Key(playing), r);
 }
 /// The colour of the album cover, if that is wanted and there is one.
 pub fn music_color(st: &State) -> Color {
@@ -664,7 +663,7 @@ fn pill(f: &mut Flow, st: &State) {
                 let b = r.center(34.0, 34.0);
                 // Pointed at, the wave becomes the key. What is paused shows it anyway: the same key, so nothing jumps at a click.
                 if !t.playing || st.over == Some(Over::Pill) {
-                    play_key(ui, b.center(32.0, 32.0), t.playing);
+                    ui.out.sprites.push(Sprite { key: "key".into(), r: b.center(32.0, 32.0), draw: Drawn::Key(t.playing), magnify: false });
                 } else {
                     ui.out.wave = Some((r.center(26.0, 20.0), music_color(st)));
                 }

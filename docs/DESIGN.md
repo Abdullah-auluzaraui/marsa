@@ -64,6 +64,9 @@ Three things move on layers of their own, so that they never have to know about 
 - An island sits in a *carrier* (`compose/play.rs`) that takes it over the edge of the screen and back. All islands set out from the pointer: the delay grows
   with the distance to it, and what is close starts smaller and is damped less, so it swings further. That is why the bar looks fullest where the
   pointer is. A carrier that is called back halfway turns around where it is.
+- What shows a choice or a state (the knob of a switch, the raised cell, the chosen day) is not painted but declared with `Ui::slide`. Its shapes are visuals
+  above the page with their text on top, so they glide, and a new page takes over where they were. Text of another ink for its ground is clipped
+  to the shape (`inlay`), so it changes exactly where the shape is.
 - An app icon is two visuals. The outer one glides along the bar and grows under the pointer, by an expression; the inner one is squashed by a click
   and hops.
 - The highlight of a button is squeezed, and a round light clipped to the button spreads from the click. It is thrown away afterwards.

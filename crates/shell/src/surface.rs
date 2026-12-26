@@ -1,10 +1,10 @@
 //! A piece of glass together with what is in it. Painting happens only here; everything that
 //! moves is handed to the compositor.
 use crate::state::{Field, State, What};
-use crate::ui::{draw_sprite, Ctx, Drawn, Out, Spot, Sprite, Ui};
+use crate::ui::{draw_front, draw_sprite, Ctx, Drawn, Glider, Ink, Out, Spot, Sprite, Ui};
 use crate::views;
 use smooth_compose::glass::{fade, go, scale, travel, zoom};
-use smooth_compose::parts::{glide, soft_edges, Caret, Frame, Lens, Marquee, Wave};
+use smooth_compose::parts::{glide, soft_edges, soft_place, Caret, Frame, Lens, Marquee, Wave};
 use smooth_compose::play;
 use smooth_compose::{Gfx, Glass, GlassStyle, Layer, Shape};
 use smooth_core::color::{Color, Palette};
@@ -44,12 +44,120 @@ pub enum Place {
     Body(usize),
 }
 
+/// Where the shapes of slides are, within their slide, and their colours.
+type Places = HashMap<String, Vec<(Rect, Color)>>;
+
+struct Sliding {
+    holder: ContainerVisual,
+    r: Rect,
+    chips: Vec<(Frame, Color)>,
+    front: Option<(Layer, Vec<Ink>)>,
+    /// Where the shapes last set out from, and when.
+    left: Option<(Vec<(Rect, Color)>, Instant)>,
+}
+impl Sliding {
+    fn places(&self) -> Vec<(Rect, Color)> {
+        self.chips.iter().filter_map(|(f, c)| Some((f.at()?, *c))).collect()
+    }
+}
+
+/// The slides of a page or of its scrolled part.
+struct Slides {
+    all: ContainerVisual,
+    live: HashMap<String, Sliding>,
+    /// What the page before left behind: the shapes set out from there.
+    from: Places,
+    gone: Vec<(ContainerVisual, Visual, Instant)>,
+}
+
+impl Slides {
+    fn new(cx: &Cx, from: Places) -> Result<Slides> {
+        Ok(Slides { all: cx.gfx.compositor.CreateContainerVisual()?, live: HashMap::new(), from, gone: vec![] })
+    }
+    fn places(&self) -> Places {
+        // One that has hardly set out, as when a new theme paints everything again, does so once more.
+        let new = |t: &Instant| t.elapsed() < Duration::from_millis(80);
+        self.live.iter().map(|(k, s)| (k.clone(), s.left.as_ref().filter(|l| new(&l.1)).map_or_else(|| s.places(), |l| l.0.clone()))).collect()
+    }
+    /// `placed` is called for each one that is new or has moved as a whole.
+    fn show(&mut self, cx: &Cx, list: &[Glider], placed: impl Fn(&ContainerVisual, Rect) -> Result<()>) -> Result<()> {
+        let (k, time, kids) = (cx.scale, cx.motion.content_in(), self.all.Children()?);
+        let mut old = std::mem::take(&mut self.live);
+        for s in list {
+            let r = px(s.r, k);
+            let was = old.remove(&s.key).filter(|o| {
+                (o.r.w, o.r.h, o.chips.len()) == (r.w, r.h, s.chips.len()) || {
+                    let _ = kids.Remove(&o.holder);
+                    false
+                }
+            });
+            let fresh = was.is_none();
+            let mut l = match was {
+                Some(l) => l,
+                None => {
+                    let holder = cx.gfx.compositor.CreateContainerVisual()?;
+                    holder.SetSize(Vector2 { X: r.w, Y: r.h })?;
+                    kids.InsertAtTop(&holder)?;
+                    let from = self.from.remove(&s.key).filter(|f| f.len() == s.chips.len());
+                    let mut chips = vec![];
+                    for (i, (at, q, col)) in s.chips.iter().enumerate() {
+                        let (at, col) = from.as_ref().map_or((px(*at, k).offset(-r.x, -r.y), *col), |f| f[i]);
+                        let f = Frame::new(cx.gfx, (r.w, r.h), 0.0, col)?;
+                        f.go(at, q * k, None, Duration::ZERO)?;
+                        holder.Children()?.InsertAtTop(&f.visual)?;
+                        chips.push((f, col));
+                    }
+                    Sliding { holder, r, chips, front: None, left: None }
+                }
+            };
+            if fresh || l.r != r {
+                l.r = r;
+                l.holder.SetOffset(Vector3 { X: r.x, Y: r.y, Z: 0.0 })?;
+                placed(&l.holder, r)?;
+            }
+            let was = l.places();
+            for ((f, was), (at, q, col)) in l.chips.iter_mut().zip(&s.chips) {
+                f.go(px(*at, k).offset(-r.x, -r.y), q * k, cx.motion.follow(), Duration::ZERO)?;
+                if was != col {
+                    f.turn(cx.gfx, *was, *col, time)?;
+                    *was = *col;
+                }
+            }
+            if was != l.places() {
+                l.left = Some((was, Instant::now()));
+            }
+            // Written anew, it fades over what was there: the ink may have to turn from white to black.
+            let front: Vec<Ink> = s.front.iter().map(|i| i.offset(-r.x / k, -r.y / k)).collect();
+            if l.front.as_ref().is_none_or(|(p, f)| *f != front || p.stale()) {
+                let next = cx.gfx.layer()?;
+                next.paint(r.w / k, r.h / k, k, |p| draw_front(p, &front))?;
+                if let Some((f, _)) = l.chips.first().filter(|_| s.inlay) {
+                    f.hold(&next.visual)?;
+                }
+                l.holder.Children()?.InsertAtTop(&next.visual)?;
+                if !fresh {
+                    fade(&next.visual, Some(0.0), 1.0, time, Duration::ZERO)?;
+                }
+                if let Some((was, _)) = l.front.replace((next, front)) {
+                    fade(&was.visual, None, 0.0, time, Duration::ZERO)?;
+                    self.gone.push((l.holder.clone(), was.visual.cast()?, Instant::now() + time));
+                }
+            }
+            self.live.insert(s.key.clone(), l);
+        }
+        old.values().try_for_each(|l| kids.Remove(&l.holder))?;
+        self.from.clear();
+        Ok(())
+    }
+}
+
 /// The scrolled part. It is painted in strips, and only the ones near the view exist.
 struct Body {
     of: What,
     clip: ContainerVisual,
     scroller: ContainerVisual,
     strips: BTreeMap<i32, Layer>,
+    slides: Slides,
     hover: Frame,
     ring: Option<Frame>,
     focus: Option<Frame>,
@@ -62,7 +170,7 @@ struct Body {
 }
 
 impl Body {
-    fn new(cx: &Cx, host: &ContainerVisual, of: &What, area: Rect, total: f32) -> Result<Body> {
+    fn new(cx: &Cx, host: &ContainerVisual, of: &What, area: Rect, total: f32, from: Places) -> Result<Body> {
         let c = &cx.gfx.compositor;
         let k = cx.scale;
         let a = px(area, k);
@@ -72,6 +180,8 @@ impl Body {
         clip.SetClip(&c.CreateInsetClip()?)?;
         let scroller = c.CreateContainerVisual()?;
         clip.Children()?.InsertAtTop(&scroller)?;
+        let slides = Slides::new(cx, from)?;
+        scroller.Children()?.InsertAtTop(&slides.all)?;
         let hover = Frame::new(cx.gfx, (a.w, total * k), 0.0, cx.st.pal.glow)?;
         scroller.Children()?.InsertAtTop(&hover.visual)?;
         let thumb = c.CreateSpriteVisual()?;
@@ -79,7 +189,7 @@ impl Body {
         thumb.SetOpacity(0.0)?;
         clip.Children()?.InsertAtTop(&thumb)?;
         host.Children()?.InsertAtTop(&clip)?;
-        Ok(Body { of: of.clone(), clip, scroller, strips: BTreeMap::new(), hover, ring: None, focus: None, caret: None, thumb, area, total, scroll: 0.0, out: Out::default() })
+        Ok(Body { of: of.clone(), clip, scroller, strips: BTreeMap::new(), slides, hover, ring: None, focus: None, caret: None, thumb, area, total, scroll: 0.0, out: Out::default() })
     }
     fn paint(&mut self, cx: &Cx, w: &What, again: bool) -> Result<()> {
         let k = cx.scale;
@@ -122,6 +232,8 @@ impl Body {
                 kids.InsertAtBottom(&l.visual)?;
             }
         }
+        let (view, total, fades) = (self.area.h * k, self.total * k, self.limit() > 0.0);
+        self.slides.show(cx, &self.out.slides, |v, r| if fades { soft_place(v, &self.scroller.cast()?, r.cy(), view, total, 26.0 * k) } else { Ok(()) })?;
         match self.out.ring {
             Some((r, q)) => {
                 if self.ring.is_none() {
@@ -228,6 +340,7 @@ pub struct Page {
     inside: ContainerVisual,
     above: ContainerVisual,
     chrome: Layer,
+    slides: Slides,
     under: Option<(String, Layer)>,
     size: Rect,
     body: Option<Body>,
@@ -242,6 +355,8 @@ pub struct Page {
     stack: Vec<String>,
     /// The ones on show have come from the page before.
     taken: bool,
+    /// It has been painted before, so what is new from now on comes in by itself.
+    shown: bool,
     /// On their way out: from where to take them, and when.
     gone: Vec<(ContainerVisual, Visual, Instant)>,
     turned: bool,
@@ -251,11 +366,13 @@ pub struct Page {
 }
 
 impl Page {
-    fn new(cx: &Cx, glass: &Glass) -> Result<Page> {
+    fn new(cx: &Cx, glass: &Glass, from: Places) -> Result<Page> {
         let c = &cx.gfx.compositor;
         let (root, inside, above) = (c.CreateContainerVisual()?, c.CreateContainerVisual()?, c.CreateContainerVisual()?);
         let chrome = cx.gfx.layer()?;
         root.Children()?.InsertAtTop(&chrome.visual)?;
+        let slides = Slides::new(cx, from)?;
+        root.Children()?.InsertAtTop(&slides.all)?;
         glass.content.Children()?.InsertAtTop(&root)?;
         glass.content.Children()?.InsertAtTop(&inside)?;
         glass.above.Children()?.InsertAtTop(&above)?;
@@ -264,6 +381,7 @@ impl Page {
             inside,
             above,
             chrome,
+            slides,
             under: None,
             size: Rect::default(),
             body: None,
@@ -276,6 +394,7 @@ impl Page {
             sprites: HashMap::new(),
             stack: vec![],
             taken: false,
+            shown: false,
             gone: vec![],
             turned: false,
             held: None,
@@ -283,6 +402,12 @@ impl Page {
         })
     }
 
+    /// Where its slides are, for the page that takes its place.
+    fn places(&self) -> Places {
+        let mut all = self.slides.places();
+        all.extend(self.body.iter().flat_map(|b| b.slides.places()));
+        all
+    }
     /// Take over the pictures that travel, so that they set out from where the old page has them. That one
     /// begins `dy` pixels further down.
     fn adopt(&mut self, old: &mut Page, dy: f32) -> Result<()> {
@@ -356,13 +481,19 @@ impl Page {
             self.focus.iter().try_for_each(|f| f.color(cx.gfx, pal.text))?;
         }
         self.under(cx, w, at, dy)?;
+        // The scrolled part, if it is new too, finds its own among them.
+        let mut from = self.slides.from.clone();
+        self.slides.show(cx, &self.out.slides, |_, _| Ok(()))?;
         self.parts(cx)?;
         self.sprites(cx, dy)?;
         match self.out.body {
             Some((area, total)) => {
                 if self.body.as_ref().is_none_or(|b| b.area != area || b.total != total || b.of != *w) {
                     let mut was = self.body.take();
-                    let mut b = Body::new(cx, &self.root, w, area, total)?;
+                    if let Some(old) = was.as_ref() {
+                        from = old.slides.places();
+                    }
+                    let mut b = Body::new(cx, &self.root, w, area, total, from)?;
                     if let Some(old) = was.take_if(|b| b.of != *w) {
                         // Something else in the same place: one fades into the other.
                         let out = cx.motion.content_out();
@@ -387,6 +518,7 @@ impl Page {
                 }
             }
         }
+        self.shown = true;
         Ok(())
     }
 
@@ -445,18 +577,24 @@ impl Page {
                         }
                     }
                     _ => {
-                        if let Some(w) = self.wave.take() {
+                        let was = self.wave.take();
+                        if let Some(w) = &was {
                             self.drop_part(&w.2.visual);
                         }
                         let w = Wave::new(cx.gfx, r, c)?;
+                        if was.is_none() && self.shown {
+                            fade(&w.visual, Some(0.0), 1.0, cx.motion.content_in(), Duration::ZERO)?;
+                        }
                         kids.InsertAtTop(&w.visual)?;
                         self.wave = Some((r, c, w));
                     }
                 }
             }
             None => {
-                if let Some(w) = self.wave.take() {
-                    self.drop_part(&w.2.visual);
+                if let Some((_, _, w)) = self.wave.take() {
+                    let out = cx.motion.content_out();
+                    fade(&w.visual, None, 0.0, out, Duration::ZERO)?;
+                    self.gone.push((self.root.clone(), w.visual.cast()?, Instant::now() + out));
                 }
             }
         }
@@ -501,7 +639,7 @@ impl Page {
         let k = cx.scale;
         let (above, inside) = (self.above.Children()?, self.inside.Children()?);
         let list = std::mem::take(&mut self.out.sprites);
-        let first = self.sprites.is_empty();
+        let first = !self.shown && self.sprites.is_empty();
         let mut old = std::mem::take(&mut self.sprites);
         for s in &list {
             let r = px(s.r, k);
@@ -688,7 +826,7 @@ impl Page {
         // Above what is painted, below what moves.
         let (host, above, x, y): (_, Visual, _, _) = match (p, &self.body) {
             (Place::Body(_), Some(b)) => (b.scroller.clone(), b.hover.visual.cast()?, x - b.area.x, y - b.area.y + b.scroll),
-            _ => (self.root.clone(), self.chrome.visual.cast()?, x, y),
+            _ => (self.root.clone(), self.slides.all.cast()?, x, y),
         };
         let v = play::bloom(cx.gfx, px(r, k), q * k, (x * k, y * k), light, time)?;
         host.Children()?.InsertAbove(&v, &above)?;
@@ -770,7 +908,7 @@ impl Page {
             Some((Place::Chrome(_), r, q)) => {
                 if self.hover.is_none() {
                     let f = Frame::new(cx.gfx, (self.size.w, self.size.h), 0.0, light)?;
-                    self.root.Children()?.InsertAbove(&f.visual, &self.chrome.visual)?;
+                    self.root.Children()?.InsertAbove(&f.visual, &self.slides.all)?;
                     self.hover = Some(f);
                 }
                 let f = self.hover.as_ref().unwrap();
@@ -860,6 +998,8 @@ impl Page {
         let _ = glass.above.Children().and_then(|c| c.Remove(&self.above));
     }
     fn tick(&mut self, now: Instant) -> Option<Instant> {
+        self.gone.append(&mut self.slides.gone);
+        self.gone.extend(self.body.iter_mut().flat_map(|b| b.slides.gone.drain(..)));
         // Touching the compositor without need would wake this thread again, forever.
         self.gone.retain(|(host, v, t)| {
             if now >= *t {
@@ -890,7 +1030,7 @@ impl Surface {
         }
         glass.style(style, &cx.st.pal)?;
         glass.set_anchor(anchor.0, anchor.1)?;
-        let mut s = Surface { what: what.clone(), key: views::key(cx.st, what), page: Page::new(cx, &glass)?, glass, old: vec![], rect: r };
+        let mut s = Surface { what: what.clone(), key: views::key(cx.st, what), page: Page::new(cx, &glass, Places::new())?, glass, old: vec![], rect: r };
         s.glass.move_to(s.shape(cx, r), None)?;
         s.page.paint(cx, &s.glass, what, r)?;
         Ok(s)
@@ -910,7 +1050,7 @@ impl Surface {
         if !same {
             self.key = key;
             let ring = self.page.ring.as_ref().and_then(|f| f.at());
-            let mut next = Page::new(cx, &self.glass)?;
+            let mut next = Page::new(cx, &self.glass, self.page.places())?;
             // The selection frame crosses over from the old page.
             if let Some(at) = ring {
                 next.size = px(r, cx.scale);
@@ -949,7 +1089,7 @@ impl Surface {
         for (p, _) in self.old.drain(..) {
             p.remove(&self.glass);
         }
-        let mut next = Page::new(cx, &self.glass)?;
+        let mut next = Page::new(cx, &self.glass, self.page.places())?;
         next.paint(cx, &self.glass, &self.what, self.rect)?;
         std::mem::replace(&mut self.page, next).remove(&self.glass);
         Ok(())

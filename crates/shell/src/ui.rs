@@ -168,6 +168,8 @@ pub enum Drawn {
     },
     /// What a click on the cover does.
     Hint(char),
+    /// The key that plays and pauses.
+    Key(bool),
     /// A few words and a glyph, where they lie on a cover.
     Label(String, char, Color),
 }
@@ -183,8 +185,47 @@ impl PartialEq for Drawn {
                 same(pic, p) && same(icon, i) && name == n && behind == b && round == r
             }
             (Drawn::Hint(a), Drawn::Hint(b)) => a == b,
+            (Drawn::Key(a), Drawn::Key(b)) => a == b,
             (Drawn::Label(a, g, x), Drawn::Label(b, h, y)) => a == b && g == h && x == y,
             _ => false,
+        }
+    }
+}
+
+/// Shapes that glide to their new place and turn into their new colour, and what is written on them.
+#[derive(Clone)]
+pub struct Glider {
+    /// Tells it from the others of the page, also after a change.
+    pub key: String,
+    /// Nothing of it reaches beyond this.
+    pub r: Rect,
+    pub chips: Vec<(Rect, f32, Color)>,
+    pub front: Vec<Ink>,
+    /// The front is seen only where the first shape is: ink for its ground, over what is painted in the usual one.
+    pub inlay: bool,
+}
+#[derive(Clone, PartialEq)]
+pub enum Ink {
+    /// Text in the middle of its place.
+    Text(String, Rect, f32, u16, Color),
+    Icon(char, Rect, f32, Color),
+    Dot(Rect, Color),
+}
+impl Ink {
+    pub fn offset(&self, x: f32, y: f32) -> Ink {
+        let mut i = self.clone();
+        let (Ink::Text(_, r, ..) | Ink::Icon(_, r, ..) | Ink::Dot(r, _)) = &mut i;
+        *r = r.offset(x, y);
+        i
+    }
+}
+/// What is written on a slide.
+pub fn draw_front(p: &Painter, front: &[Ink]) {
+    for i in front {
+        match i {
+            Ink::Text(t, r, size, weight, col) => p.text(t, *r, Ui::style(*size, *weight, *col, Align::Center)),
+            Ink::Icon(gl, r, size, col) => p.icon(*gl, *r, *size, *col),
+            Ink::Dot(r, col) => p.fill(*r, r.h / 2.0, *col),
         }
     }
 }
@@ -201,6 +242,7 @@ pub struct Out {
     /// The selection frame; it glides between places.
     pub ring: Option<(Rect, f32)>,
     pub sprites: Vec<Sprite>,
+    pub slides: Vec<Glider>,
     pub wave: Option<(Rect, Color)>,
     pub thumbs: Vec<(isize, Rect)>,
     /// Text too long for its place: it scrolls by.
@@ -246,6 +288,19 @@ impl<'a, 'p> Ui<'a, 'p> {
         let (p, mut o) = (self.p, self.out);
         o.spots.iter_mut().for_each(|s| (s.r, s.over) = (p.flip(s.r), s.over.map(|r| p.flip(r))));
         o.sprites.iter_mut().for_each(|s| s.r = p.flip(s.r));
+        for i in 0..o.slides.len() {
+            let same = o.slides[..i].iter().filter(|s| s.key.split('#').next() == Some(&o.slides[i].key)).count();
+            let s = &mut o.slides[i];
+            if same > 0 {
+                s.key += &format!("#{same}");
+            }
+            s.r = p.flip(s.r);
+            s.chips.iter_mut().for_each(|c| c.0 = p.flip(c.0));
+            for i in &mut s.front {
+                let (Ink::Text(_, r, ..) | Ink::Icon(_, r, ..) | Ink::Dot(r, _)) = i;
+                *r = p.flip(*r);
+            }
+        }
         o.thumbs.iter_mut().for_each(|t| t.1 = p.flip(t.1));
         o.edits.iter_mut().for_each(|e| e.1 = p.flip(e.1));
         o.body = o.body.map(|(r, h)| (p.flip(r), h));
@@ -277,6 +332,13 @@ impl<'a, 'p> Ui<'a, 'p> {
     }
     pub fn card(&self, r: Rect) {
         self.p.fill(r, 16.0, self.c.card);
+    }
+    /// Whatever shows a choice or a state is declared here instead of being painted, so that it moves.
+    pub fn slide(&mut self, key: &str, r: Rect, chips: Vec<(Rect, f32, Color)>, front: Vec<Ink>) -> &mut Glider {
+        // Numbers count things, and a `#` counts the slides of one name.
+        let key = key.chars().filter(|c| !c.is_numeric() && *c != '#').collect();
+        self.out.slides.push(Glider { key, r, chips, front, inlay: false });
+        self.out.slides.last_mut().unwrap()
     }
     /// Make an area clickable.
     pub fn spot(&mut self, r: Rect, label: &str, glow: f32, act: Act) -> &mut Spot {
@@ -324,9 +386,9 @@ impl<'a, 'p> Ui<'a, 'p> {
     }
     pub fn toggle(&mut self, r: Rect, on: bool, label: &str, act: Act) -> &mut Spot {
         let t = rect(r.right() - 42.0, r.cy() - 12.0, 42.0, 24.0);
-        self.p.fill(t, 12.0, if on { self.c.accent } else { self.c.track });
         let x = if on { t.right() - 12.0 } else { t.x + 12.0 };
-        self.p.circle(x, t.cy(), 8.5, if on { self.c.on_accent } else { self.c.dim });
+        let (back, knob) = if on { (self.c.accent, self.c.on_accent) } else { (self.c.track, self.c.dim) };
+        self.slide(label, t, vec![(t, 12.0, back), (rect(x - 8.5, t.cy() - 8.5, 17.0, 17.0), 8.5, knob)], vec![]);
         let s = self.spot(r, label, 12.0, act);
         s.role = Role::Toggle(on);
         s
@@ -349,14 +411,17 @@ impl<'a, 'p> Ui<'a, 'p> {
     pub fn segments(&mut self, r: Rect, items: &[(String, bool, Act)]) {
         self.p.fill(r, 12.0, self.c.well);
         let cells = r.inset(3.0, 3.0).columns(items.len(), 3.0);
+        let (mut chips, mut front) = (vec![], vec![]);
         for ((label, on, act), cell) in items.iter().zip(cells) {
             if *on {
-                self.p.fill(cell, 9.5, self.c.raised);
+                chips.push((cell, 9.5, self.c.raised));
             }
-            self.center(label, cell.inset(4.0, 0.0), 12.5, if *on { 600 } else { 400 }, if *on { self.c.text } else { self.c.dim });
+            let (weight, ink) = if *on { (600, self.c.text) } else { (400, self.c.dim) };
+            front.push(Ink::Text(label.clone(), cell.inset(4.0, 0.0), 12.5, weight, ink));
             let s = self.spot(cell, label, 9.5, act.clone());
             s.role = Role::Radio(*on);
         }
+        self.slide(&items.iter().map(|i| i.0.as_str()).collect::<String>(), r, chips, front);
     }
     pub fn field(&mut self, r: Rect, f: Field, placeholder: &str, glyph: Option<char>, size: f32) {
         let on = self.st.field == Some(f);
@@ -448,7 +513,7 @@ impl<'a, 'p> Ui<'a, 'p> {
 }
 
 /// How round the corners of a small cover are, as a part of its width.
-pub const COVER_ROUND: f32 = 0.11;
+pub const COVER_ROUND: f32 = 0.18;
 
 pub fn letter(p: &Painter, c: &Palette, name: &str, r: Rect) {
     p.fill(r, r.h * 0.26, c.track);
@@ -488,6 +553,10 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
         Drawn::Hint(glyph) => {
             p.circle(r.cx(), r.cy(), r.h / 2.0, Color::BLACK.alpha(0.55));
             p.icon(*glyph, r, r.h * 0.44, Color::WHITE);
+        }
+        Drawn::Key(playing) => {
+            p.circle(r.cx(), r.cy(), r.h / 2.0, c.track);
+            p.icon(if *playing { g::PAUSE } else { g::PLAY }, r, r.h * 0.42, c.text);
         }
         // Four drops around a point.
         Drawn::Mark => {

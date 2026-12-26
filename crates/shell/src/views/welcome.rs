@@ -12,10 +12,11 @@ pub fn draw(ui: &mut Ui, step: u8) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area().inset(34.0, 30.0);
     let mut foot = a.cut_bottom(40.0);
-    for i in 0..3u8 {
+    let dot = |i: u8| {
         let on = i == step;
-        ui.p.fill(rect(foot.x + i as f32 * 14.0 + if i > step { 14.0 } else { 0.0 }, foot.cy() - 3.5, if on { 21.0 } else { 7.0 }, 7.0), 3.5, if on { c.accent } else { c.track });
-    }
+        (rect(foot.x + i as f32 * 14.0 + if i > step { 14.0 } else { 0.0 }, foot.cy() - 3.5, if on { 21.0 } else { 7.0 }, 7.0), 3.5, if on { c.accent } else { c.track })
+    };
+    ui.slide("steps", rect(foot.x, foot.cy() - 3.5, 49.0, 7.0), (0..3).map(dot).collect(), vec![]);
     let next = foot.cut_right(140.0);
     match step {
         0 => {

@@ -317,10 +317,16 @@ fn layers(gfx: &Rc<Gfx>, demo: impl Fn() -> State, mut icons: std::collections::
                         views::under(&mut ui, &what);
                         views::draw(&mut ui, &what);
                         out = ui.finish();
+                        slides(p, &out);
                     });
                     if let Some((a, h)) = out.body {
                         p.clip(a);
-                        p.inner(rect(a.x, a.y, a.w, h), |p| views::body(&mut Ui::new(p, &st, ctx), &what));
+                        p.inner(rect(a.x, a.y, a.w, h), |p| {
+                            let mut ui = Ui::new(p, &st, ctx);
+                            views::body(&mut ui, &what);
+                            let o = ui.finish();
+                            slides(p, &o);
+                        });
                         p.unclip();
                     }
                 })?;
@@ -383,6 +389,16 @@ fn glass(p: &mut Painter, st: &State, r: Rect, radius: f32) {
     p.stroke(r, radius, 1.0, st.pal.rim);
 }
 
+fn slides(p: &mut Painter, out: &Out) {
+    for s in &out.slides {
+        s.chips.iter().for_each(|(r, q, col)| p.fill(*r, *q, *col));
+        let hole = s.chips.first().filter(|_| s.inlay).map(|c| c.0);
+        hole.into_iter().for_each(|r| p.clip(r));
+        draw_front(p, &s.front);
+        hole.into_iter().for_each(|_| p.unclip());
+    }
+}
+
 /// One view the way the compositor would show it.
 pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
     let mut out = Out::default();
@@ -394,6 +410,7 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
         let mut ui = Ui::new(p, st, ctx);
         views::draw(&mut ui, w);
         out = ui.finish();
+        slides(p, &out);
         if let Some((r, q)) = out.ring {
             p.stroke(r, q, 2.0, st.pal.accent);
         }
@@ -421,6 +438,7 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
                 let mut ui = Ui::new(p, st, ctx);
                 views::body(&mut ui, w);
                 let o = ui.finish();
+                slides(p, &o);
                 if let Some((r, q)) = o.ring {
                     p.stroke(r, q, 2.0, st.pal.accent);
                 }
