@@ -638,7 +638,7 @@ fn pill(f: &mut Flow, st: &State) {
             f.add(30.0, |ui, r| {
                 let r = r.center(30.0, 30.0);
                 match st.cover() {
-                    Some(k) => ui.p.image(&k.pic, r, 9.0, 1.0),
+                    Some(k) => ui.p.image(&k.pic, r, 12.0, 1.0),
                     None => ui.picture(&IconRef::App(t.app.clone()), r),
                 }
             });
