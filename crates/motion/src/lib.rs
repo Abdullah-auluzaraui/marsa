@@ -186,9 +186,17 @@ impl Motion {
     pub fn popover(&self) -> Duration {
         self.time(140.0)
     }
-    /// Two pills becoming one: until `retreat` has brought the second below the first.
-    pub fn join(&self) -> Duration {
-        self.time(260.0)
+    /// One pill parting in two. Slower than a panel: the neck between them has to be seen letting go.
+    pub fn part(&self) -> Option<Spring> {
+        self.spring(10.5, 0.72)
+    }
+    /// Two becoming one again, without a bounce.
+    pub fn join(&self) -> Option<Spring> {
+        self.spring(12.0, 1.0)
+    }
+    /// Until `join` has brought the second one home.
+    pub fn joined(&self) -> Duration {
+        self.time(520.0)
     }
     /// Coming over the edge of the screen. `near` is 1 at the pointer and falls to 0 far from it:
     /// what is close swings the most, so the bar looks fullest where the pointer is.

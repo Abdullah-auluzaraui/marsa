@@ -592,8 +592,9 @@ pub fn greeting(st: &State) -> String {
     }
 }
 /// The key that plays and pauses, the same wherever there is music. It is quiet: colour is for what plays.
-pub fn play_key(ui: &mut Ui, r: Rect, playing: bool) {
-    draw_sprite(ui.p, &ui.c, &Drawn::Key(playing), r);
+/// `key` tells whose it is: from one page to the next it stays the same thing, and moves.
+pub fn play_key(ui: &mut Ui, key: &str, r: Rect, playing: bool) {
+    ui.out.sprites.push(Sprite { key: key.into(), r, draw: Drawn::Key(playing), magnify: false });
 }
 /// The colour of the album cover, if that is wanted and there is one.
 pub fn music_color(st: &State) -> Color {
@@ -607,6 +608,21 @@ pub fn shot_place(st: &State) -> Option<Rect> {
     Some(rect(SHOT_GAP, (PILL_H - SHOT_H) / 2.0, w, SHOT_H))
 }
 
+/// The keys that play and pause, by whose they are.
+pub const MUSIC_KEY: &str = "key";
+const TIMER_KEY: &str = "timer-key";
+/// The cover of the song. It is the same thing in the pill, in the circle and on its panel.
+fn cover(ui: &mut Ui, st: &State, r: Rect, round: f32) {
+    let Some(t) = &st.track else { return };
+    let (icon, name) = (st.icon(&t.app), st.app_name(&t.app));
+    let draw = match (st.cover(), icon) {
+        (Some(k), icon) => Drawn::Cover { pic: Some(k.pic.clone()), icon, name, behind: false, round },
+        (None, Some(b)) => Drawn::Icon(b, 1.0),
+        (None, None) => Drawn::Letter(name),
+    };
+    ui.out.sprites.push(Sprite { key: format!("cover:{}", t.app), r, draw, magnify: false });
+}
+
 /// What the timer is for.
 fn timer_name(st: &State) -> &'static str {
     match &st.timer {
@@ -617,24 +633,25 @@ fn timer_name(st: &State) -> &'static str {
 }
 /// How much of the timer is left. The ring is `size` across.
 pub fn timer_ring(ui: &mut Ui, r: Rect, size: f32) {
-    let c = ui.c;
     let Some(t) = &ui.st.timer else { return };
-    ui.p.ring(r.cx(), r.cy(), size * 0.43, size * 0.107, t.left().as_secs_f32() / t.total.max(1) as f32, c.accent, c.track);
-    ui.p.icon(if t.focus { g::FOCUS } else { g::TIMER }, r, size * 0.39, c.dim);
+    let draw = Drawn::Ring(t.left().as_secs_f32() / t.total.max(1) as f32, if t.focus { g::FOCUS } else { g::TIMER });
+    ui.out.sprites.push(Sprite { key: "timer".into(), r: r.center(size, size), draw, magnify: false });
 }
 /// The key of the timer, the same as that of the music.
 pub fn timer_key(ui: &mut Ui, r: Rect) {
     let Some(t) = &ui.st.timer else { return };
     let runs = t.paused.is_none();
-    play_key(ui, r, runs);
+    play_key(ui, TIMER_KEY, r, runs);
     let l = if runs { tr("Pause") } else { tr("Resume") };
-    ui.spot(r, l, r.h / 2.0, Act::TimerPause).tip = Some(l.into());
+    let s = ui.spot(r, l, r.h / 2.0, Act::TimerPause);
+    (s.tip, s.pic) = (Some(l.into()), Some(TIMER_KEY.into()));
 }
 /// The timer beside the song. Pointed at, its ring becomes the key, like the wave of the music does.
 fn twin(f: &mut Flow, st: &State) {
     let c = f.c;
     let Some(t) = &st.timer else { return };
-    f.gap(7.0);
+    // The ring and the time are where the first pill has them, so they stay when one becomes the other.
+    f.gap(8.0);
     f.add(32.0, |ui, r| {
         let r = r.center(32.0, 32.0);
         if t.paused.is_some() || st.over == Some(Over::Twin) {
@@ -653,12 +670,7 @@ fn circle(ui: &mut Ui, i: Island) {
     if i == Island::Twin {
         return timer_ring(ui, r, 30.0);
     }
-    let r = r.center(30.0, 30.0);
-    match (st.cover(), &st.track) {
-        (Some(k), _) => ui.p.image(&k.pic, r, r.w / 2.0, 1.0),
-        (_, Some(t)) => ui.picture(&IconRef::App(t.app.clone()), r),
-        _ => {}
-    }
+    cover(ui, st, r.center(30.0, 30.0), 0.5);
 }
 
 fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
@@ -703,13 +715,7 @@ fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
             let Some(t) = &st.track else { return };
             let line = if t.playing { t.artist.as_str() } else { tr("Go on listening") };
             f.gap(8.0);
-            f.add(30.0, |ui, r| {
-                let r = r.center(30.0, 30.0);
-                match st.cover() {
-                    Some(k) => ui.p.image(&k.pic, r, 12.0, 1.0),
-                    None => ui.picture(&IconRef::App(t.app.clone()), r),
-                }
-            });
+            f.add(30.0, |ui, r| cover(ui, st, r.center(30.0, 30.0), 0.4));
             f.gap(10.0);
             let w = f.sh.measure(&t.title, 13.0, 600, None).0.max(f.sh.measure(line, 11.5, 400, None).0).ceil() + 2.0;
             let shown = w.min(210.0 - given).max(60.0);
@@ -731,11 +737,12 @@ fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
                 let b = r.center(34.0, 34.0);
                 // Pointed at, the wave becomes the key. What is paused shows it anyway: the same key, so nothing jumps at a click.
                 if !t.playing || st.over == Some(Over::Pill) {
-                    ui.out.sprites.push(Sprite { key: "key".into(), r: b.center(32.0, 32.0), draw: Drawn::Key(t.playing), magnify: false });
+                    play_key(ui, MUSIC_KEY, b.center(32.0, 32.0), t.playing);
                 } else {
                     ui.out.wave = Some((r.center(26.0, 20.0), music_color(st)));
                 }
-                ui.spot(b, if t.playing { tr("Pause") } else { tr("Play") }, 17.0, Act::Media(Cmd::Toggle)).alt = Act::Open(What::Menu(bar_menu(st, &What::Island(Island::Pill))));
+                let s = ui.spot(b, if t.playing { tr("Pause") } else { tr("Play") }, 17.0, Act::Media(Cmd::Toggle));
+                (s.alt, s.pic) = (Act::Open(What::Menu(bar_menu(st, &What::Island(Island::Pill)))), Some(MUSIC_KEY.into()));
             });
             f.gap(8.0);
         }
@@ -747,7 +754,9 @@ fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
             f.gap(10.0);
             f.sized(&countdown(left.ceil() as i64), &countdown(t.total), 15.0, 600, c.text);
             f.gap(8.0);
-            f.text(timer_name(st), 12.5, 400, c.dim);
+            let name = timer_name(st);
+            let w = f.sh.measure(name, 12.5, 400, None).0.ceil() + 1.0;
+            f.add(w, |ui, r| ui.out.sprites.push(Sprite { key: format!("name:{name}"), r: r.center(r.w, 20.0), draw: Drawn::Words(name.into(), 12.5, c.dim), magnify: false }));
             f.gap(10.0);
             f.add(32.0, |ui, r| timer_key(ui, r.center(32.0, 32.0)));
             f.gap(8.0);

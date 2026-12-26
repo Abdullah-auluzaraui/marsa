@@ -105,20 +105,26 @@ pub fn topics(w: &What) -> u32 {
     }
 }
 
+/// The key of whatever shows the timer and nothing else.
+pub const TIMED: &str = "timer";
 /// While this stays the same a change is painted in place; when it differs, the content cross-fades.
 pub fn key(st: &State, ctx: Ctx, w: &What) -> String {
     use smooth_core::config::Island as I;
     match w {
         What::Island(i) if ctx.folded == Some(*i) => format!("folded{}", st.cover().map_or("", |_| st.track.as_ref().map_or("", |t| t.title.as_str()))),
+        // The same as the timer has in the first pill: one becomes the other.
+        What::Island(I::Twin) => TIMED.into(),
         What::Island(I::Pill) => match st.pill() {
             Pill::Media => format!("m{}", st.track.as_ref().map_or("", |t| t.title.as_str())),
             Pill::Shot => format!("s{}", st.shot.map_or(0, |s| s.id)),
+            Pill::Timer => TIMED.into(),
             Pill::Toast => st.toast.as_ref().map_or(String::new(), |t| format!("t{}{}", t.note.id, t.note.title)),
             p => format!("{p:?}"),
         },
         What::Island(i) if st.cfg.bar.together().contains(i) => "gauges".into(),
         What::Island(i) => format!("{i:?}"),
         What::Widget(i) if st.cfg.bar.together().contains(i) => "gauges".into(),
+        What::Timer => TIMED.into(),
         What::Home if home::large(st) => "music".into(),
         What::Home => format!("home{:?}", st.tab),
         What::Calendar => format!("calendar{}", st.month),
@@ -158,7 +164,9 @@ pub fn gauges(st: &State, w: &What) -> bool {
 }
 /// Whether one simply takes the place of the other, as colours under a moving pointer do.
 pub fn flows(st: &State, a: &What, b: &What) -> bool {
-    if gauges(st, a) && gauges(st, b) {
+    use smooth_core::config::Island as I;
+    // The timer moves from one pill to the other, if that shows the same.
+    if gauges(st, a) && gauges(st, b) || a != b && [a, b].iter().all(|w| matches!(w, What::Island(I::Pill | I::Twin))) {
         return true;
     }
     matches!((a, b), (What::Tip(a), What::Tip(b)) if swatch(a).is_some() && swatch(b).is_some())

@@ -57,6 +57,37 @@ impl GlassStyle {
         nine.SetSource(layer.brush())?;
         Ok(GlassStyle { backdrop, shadow: nine, shadow_reach: reach })
     }
+    /// What shines through.
+    pub(crate) fn behind(&self, c: &Compositor, p: &Palette) -> Result<CompositionBrush> {
+        match &self.backdrop {
+            Backdrop::Live => {
+                // Raw blur washes colours out; put some life back.
+                let src = CompositionEffectSourceParameter::Create(h!("behind"))?;
+                let fx = Effect::saturation(src.cast::<IGraphicsEffectSource>()?, if p.dark { 1.55 } else { 1.35 });
+                let brush = c.CreateEffectFactory(&fx)?.CreateBrush()?;
+                brush.SetSourceParameter(h!("behind"), &c.CreateHostBackdropBrush()?)?;
+                brush.cast()
+            }
+            Backdrop::Wallpaper(b) => Ok(b.clone()),
+            Backdrop::Solid => c.CreateColorBrushWithColor(ui_color(p.solid))?.cast(),
+        }
+    }
+    pub(crate) fn tint(&self, c: &Compositor, p: &Palette) -> Result<CompositionBrush> {
+        down(c, p.tint.0, p.tint.1)
+    }
+    pub(crate) fn rim(&self, c: &Compositor, p: &Palette) -> Result<CompositionBrush> {
+        down(c, p.rim, p.rim.alpha(p.rim.a * 0.3))
+    }
+}
+
+/// From one colour at the top to another at the bottom.
+fn down(c: &Compositor, top: Color, bottom: Color) -> Result<CompositionBrush> {
+    let b = c.CreateLinearGradientBrush()?;
+    b.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
+    b.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
+    b.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(top))?)?;
+    b.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(bottom))?)?;
+    b.cast()
 }
 
 fn shadow_pixels(n: u32, reach: f32, corner: f32, strength: f32) -> Vec<u8> {
@@ -203,18 +234,7 @@ impl Glass {
 
     pub fn style(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
         let c = &self.gfx.compositor;
-        match &s.backdrop {
-            Backdrop::Live => {
-                // Raw blur washes colours out; put some life back.
-                let src = CompositionEffectSourceParameter::Create(h!("behind"))?;
-                let fx = Effect::saturation(src.cast::<IGraphicsEffectSource>()?, if p.dark { 1.55 } else { 1.35 });
-                let brush = c.CreateEffectFactory(&fx)?.CreateBrush()?;
-                brush.SetSourceParameter(h!("behind"), &c.CreateHostBackdropBrush()?)?;
-                self.backdrop.SetBrush(&brush)?;
-            }
-            Backdrop::Wallpaper(b) => self.backdrop.SetBrush(b)?,
-            Backdrop::Solid => self.backdrop.SetBrush(&c.CreateColorBrushWithColor(ui_color(p.solid))?)?,
-        }
+        self.backdrop.SetBrush(&s.behind(c, p)?)?;
         if let Some(f) = &*self.frost.borrow() {
             let live = matches!(s.backdrop, Backdrop::Live);
             if live {
@@ -236,24 +256,29 @@ impl Glass {
             self.backdrop.StartAnimation(h!("Offset"), &expr(h!("Vector3(g.px - g.w * g.ax, g.py - g.h * g.ay, 0)"))?)?;
             self.backdrop.StartAnimation(h!("Size"), &expr(h!("Vector2(g.w, g.h)"))?)?;
         }
-        let tint = c.CreateLinearGradientBrush()?;
-        tint.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
-        tint.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
-        tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(p.tint.0))?)?;
-        tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.tint.1))?)?;
-        self.tint.SetBrush(&tint)?;
-
-        let rim = c.CreateLinearGradientBrush()?;
-        rim.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
-        rim.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
-        rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(p.rim))?)?;
-        rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.rim.alpha(p.rim.a * 0.3)))?)?;
-        self.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?.SetStrokeBrush(&rim)?;
-
-        self.shadow.SetBrush(&s.shadow)?;
+        self.tint.SetBrush(&s.tint(c, p)?)?;
+        self.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?.SetStrokeBrush(&s.rim(c, p)?)?;
+        self.cast(&self.shadow, s)
+    }
+    /// Make `v` the shadow of this glass.
+    fn cast(&self, v: &SpriteVisual, s: &GlassStyle) -> Result<()> {
+        v.SetBrush(&s.shadow)?;
         let r = s.shadow_reach;
-        self.shadow.StartAnimation(h!("Offset"), &expr(&HSTRING::from(format!("Vector3(g.px - g.w * g.ax - {r}, g.py - g.h * g.ay - {r} + {}, 0)", (r * 0.18).round())))?)?;
-        self.shadow.StartAnimation(h!("Size"), &expr(&HSTRING::from(format!("Vector2(g.w + {}, g.h + {})", r * 2.0, r * 2.0)))?)
+        v.StartAnimation(h!("Offset"), &self.expr(&HSTRING::from(format!("Vector3(g.px - g.w * g.ax - {r}, g.py - g.h * g.ay - {r} + {}, 0)", (r * 0.18).round())))?)?;
+        v.StartAnimation(h!("Size"), &self.expr(&HSTRING::from(format!("Vector2(g.w + {}, g.h + {})", r * 2.0, r * 2.0)))?)
+    }
+    /// Another shadow of it, for a place of its own.
+    pub(crate) fn shade(&self, s: &GlassStyle) -> Result<SpriteVisual> {
+        let v = self.gfx.compositor.CreateSpriteVisual()?;
+        self.cast(&v, s)?;
+        Ok(v)
+    }
+    /// Only what it holds is left; something else shows its shape. The shadow takes `time` to go or come.
+    pub fn bare(&self, on: bool, time: Duration) -> Result<()> {
+        self.backdrop.SetIsVisible(!on)?;
+        self.tint.SetIsVisible(!on)?;
+        self.rim.SetIsVisible(!on)?;
+        fade(&self.shadow, None, if on { 0.0 } else { 1.0 }, time, Duration::ZERO)
     }
 
     pub fn resize_overlay(&self, w: f32, h: f32) -> Result<()> {

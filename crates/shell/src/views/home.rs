@@ -1,5 +1,5 @@
 //! The pill's main panel: music, timer, things kept. And the clock's: the calendar.
-use super::bar::{greeting, music_color, play_key, timer_key, timer_ring};
+use super::bar::{greeting, music_color, play_key, timer_key, timer_ring, MUSIC_KEY};
 use crate::scene::{self, Scene};
 use crate::state::*;
 use crate::ui::*;
@@ -426,8 +426,8 @@ fn media(ui: &mut Ui) {
     if t.can_next {
         key(at(1.0, size), g::NEXT, tr("Next"), Act::Media(Cmd::Next));
     }
-    play_key(ui, k, t.playing);
-    ui.spot(k, if t.playing { tr("Pause") } else { tr("Play") }, big / 2.0, Act::Media(Cmd::Toggle));
+    play_key(ui, MUSIC_KEY, k, t.playing);
+    ui.spot(k, if t.playing { tr("Pause") } else { tr("Play") }, big / 2.0, Act::Media(Cmd::Toggle)).pic = Some(MUSIC_KEY.into());
     if !large {
         return;
     }

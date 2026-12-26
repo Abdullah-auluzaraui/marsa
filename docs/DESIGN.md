@@ -175,6 +175,8 @@ reaches it), whether the pointer called it back, whether something of it is open
 - There can be two pills (`Island::Twin`), when `State::split` says so. The second one is in no order of the settings: `layout::islands` puts it
   at the end of the first. `Ctx::folded` names the one that is only a circle: the other one of an open panel, or the second pill when its full
   width would cost somebody a place on the bar. It lies below the first while it comes out or goes back (`Surface::part` and `join`).
+  Meanwhile one outline goes around both (`compose::Liquid`): its frames are worked out ahead from the springs of the two, and the glasses only show
+  what they hold. The surface that shows the timer stays with it, so it is the pill at one time and the second pill at another.
 - The islands are one row in the middle of the screen. A pill that comes out alone takes the middle itself, and slides to its place in the row
   if the rest of the bar follows.
 - With nothing to show, the window is hidden too, so the system can hand the screen to a video or a game directly.

@@ -333,6 +333,12 @@ pub enum Poke {
 pub const LEAP: f32 = 15.0;
 pub const STEP: f32 = 6.0;
 
+/// What the pills show and what opens out of them hold the same things: a cover, a ring, a key. Those move
+/// from one page to the next instead of fading.
+fn kin(a: &What, b: &What) -> bool {
+    [a, b].iter().all(|w| matches!(w, What::Home | What::Timer | What::Island(Island::Pill | Island::Twin)))
+}
+
 /// One content of the glass. When the content becomes something else, a new page fades in.
 pub struct Page {
     root: ContainerVisual,
@@ -409,14 +415,18 @@ impl Page {
         all
     }
     /// Take over the pictures that travel, so that they set out from where the old page has them. That one
-    /// begins `dy` pixels further down.
-    fn adopt(&mut self, old: &mut Page, dy: f32) -> Result<()> {
+    /// begins `dx`, `dy` pixels further on.
+    fn adopt(&mut self, old: &mut Page, (dx, dy): (f32, f32)) -> Result<()> {
         let (from, to) = (old.inside.Children()?, self.inside.Children()?);
         for (key, mut l) in std::mem::take(&mut old.sprites) {
             if let (true, Some((holder, _))) = (l.sprite.travels(), &l.pic) {
                 from.Remove(holder)?;
                 to.InsertAtTop(holder)?;
+                l.at[0].shift(dx);
                 l.at[1].shift(dy);
+                // Also for one that has no place on the new page.
+                let now = Instant::now();
+                glide(holder, l.at[0].value(now), l.at[1].value(now), None)?;
                 self.sprites.insert(key, l);
                 self.taken = true;
             }
@@ -449,7 +459,8 @@ impl Page {
         let p = px(at, k);
         // The page is measured from its top, but the glass may stand on its lower edge: what is on show has
         // to stay where it is while the glass grows.
-        let dy = if self.size.h > 0.0 { (p.h - self.size.h) * glass.anchor().1 } else { 0.0 };
+        let (ax, ay) = glass.anchor();
+        let (dx, dy) = if self.size.h > 0.0 { ((p.w - self.size.w) * ax, (p.h - self.size.h) * ay) } else { (0.0, 0.0) };
         if (p.w, p.h) != (self.size.w, self.size.h) {
             self.size = p;
             glass.pin(&self.root, p.w, p.h)?;
@@ -484,8 +495,8 @@ impl Page {
         // The scrolled part, if it is new too, finds its own among them.
         let mut from = self.slides.from.clone();
         self.slides.show(cx, &self.out.slides, |_, _| Ok(()))?;
-        self.parts(cx)?;
-        self.sprites(cx, dy)?;
+        self.parts(cx, dx)?;
+        self.sprites(cx, (dx, dy))?;
         match self.out.body {
             Some((area, total)) => {
                 if self.body.as_ref().is_none_or(|b| b.area != area || b.total != total || b.of != *w) {
@@ -548,7 +559,7 @@ impl Page {
         l.paint(p.w / k, p.h / k, k, |q| q.inner(rect(-p.x / k, -p.y / k, at.w, at.h), |q| views::under(&mut Ui::new(q, cx.st, cx.ctx), w)))
     }
 
-    fn parts(&mut self, cx: &Cx) -> Result<()> {
+    fn parts(&mut self, cx: &Cx, dx: f32) -> Result<()> {
         let (k, pal, kids) = (cx.scale, &cx.st.pal, self.root.Children()?);
         let area = (self.size.w, self.size.h);
         match self.out.ring {
@@ -575,6 +586,17 @@ impl Page {
                             *col = c;
                             w.color(cx.gfx, c)?;
                         }
+                        if dx != 0.0 {
+                            glide(&w.visual, r.x, r.y, None)?;
+                        }
+                    }
+                    // As large as before: it moves there.
+                    Some((at, _, w)) if (at.w, at.h) == (r.w, r.h) => {
+                        w.color(cx.gfx, c)?;
+                        go(&w.visual, h!("Offset.X"), Some(at.x + dx), r.x, cx.motion.follow(), Duration::ZERO)?;
+                        go(&w.visual, h!("Offset.Y"), None, r.y, cx.motion.follow(), Duration::ZERO)?;
+                        self.wave.as_mut().unwrap().0 = r;
+                        self.wave.as_mut().unwrap().1 = c;
                     }
                     _ => {
                         let was = self.wave.take();
@@ -635,11 +657,13 @@ impl Page {
     }
 
     /// Match the sprites on screen with the ones the view declared: move, change, add, remove.
-    fn sprites(&mut self, cx: &Cx, dy: f32) -> Result<()> {
+    fn sprites(&mut self, cx: &Cx, (dx, dy): (f32, f32)) -> Result<()> {
         let k = cx.scale;
         let (above, inside) = (self.above.Children()?, self.inside.Children()?);
         let list = std::mem::take(&mut self.out.sprites);
         let first = !self.shown && self.sprites.is_empty();
+        // What was measured from another page has to set out anew.
+        let moved = dx != 0.0 || dy != 0.0 || !self.shown;
         let mut old = std::mem::take(&mut self.sprites);
         for s in &list {
             let r = px(s.r, k);
@@ -668,12 +692,23 @@ impl Page {
                         if s.travels() { &inside } else { &above }.InsertAtTop(&holder)?;
                         live.pic = Some((holder, l));
                     }
-                    // Another song: its cover comes out from under the one before.
-                    if matches!((&live.sprite.draw, &s.draw), (Drawn::Cover { pic: a, .. }, Drawn::Cover { pic: b, .. }) if changed && live.sprite.r.w == s.r.w && a.is_some() && b.is_some()) {
+                    // Another song, or rounder corners: its cover comes out from under the one before. A key
+                    // that says something else springs up in front of what it said.
+                    let turns = matches!((&live.sprite.draw, &s.draw), (Drawn::Key(a), Drawn::Key(b)) if a != b);
+                    let swaps = turns
+                        || matches!((&live.sprite.draw, &s.draw), (Drawn::Cover { pic: Some(_), round: a, .. }, Drawn::Cover { pic: Some(_), round: b, .. }) if changed && (live.sprite.r.w == s.r.w || a != b));
+                    if swaps {
                         let (holder, l) = live.pic.as_mut().unwrap();
                         let (time, next) = (cx.motion.content_in(), cx.gfx.layer()?);
-                        holder.Children()?.InsertAtBottom(&next.visual)?;
+                        if turns {
+                            holder.Children()?.InsertAtTop(&next.visual)?;
+                            fade(&next.visual, Some(0.0), 1.0, time, Duration::ZERO)?;
+                        } else {
+                            holder.Children()?.InsertAtBottom(&next.visual)?;
+                        }
                         let was = std::mem::replace(l, next);
+                        // What it lies in has a new size, and it fills that.
+                        was.visual.SetSize(Vector2 { X: r.w, Y: r.h })?;
                         fade(&was.visual, None, 0.0, time, Duration::ZERO)?;
                         self.gone.push((holder.clone(), was.visual.cast()?, Instant::now() + time));
                     }
@@ -691,6 +726,9 @@ impl Page {
                     }
                     if s.travels() {
                         l.visual.SetCenterPoint(Vector3 { X: r.w / 2.0, Y: r.h / 2.0, Z: 0.0 })?;
+                        if turns {
+                            scale(&l.visual, Some(0.7), 1.0, cx.motion.bounce(), Duration::ZERO)?;
+                        }
                     } else if fresh {
                         // It stands on the edge of the screen; the mark turns around its middle.
                         let ground = if s.draw == Drawn::Mark { r.h / 2.0 } else { self.ground(cx, r.h) };
@@ -704,6 +742,7 @@ impl Page {
                     }
                     if s.travels() {
                         if !fresh {
+                            live.at[0].shift(dx);
                             live.at[1].shift(dy);
                         }
                         // A wide picture that becomes square, or the other way round, keeps its height.
@@ -713,7 +752,7 @@ impl Page {
                             live.at[2].shift(by);
                             live.at[0].shift(-by / 2.0);
                         }
-                        if fresh || dy != 0.0 || live.at.map(|a| a.target()) != [r.x, r.y, r.w] || changed {
+                        if fresh || moved || live.at.map(|a| a.target()) != [r.x, r.y, r.w] || changed {
                             travel(holder, &mut live.at, r, cx.motion.follow().filter(|_| !fresh))?;
                         }
                     } else if self.held.as_deref() != Some(&s.key) {
@@ -721,7 +760,9 @@ impl Page {
                     }
                     if fresh && !first {
                         fade(holder, Some(0.0), 1.0, cx.motion.content_in(), Duration::ZERO)?;
-                        scale(&l.visual, Some(0.35), 1.0, cx.motion.bounce(), Duration::ZERO)?;
+                        if !matches!(s.draw, Drawn::Words(..)) {
+                            scale(&l.visual, Some(0.35), 1.0, cx.motion.bounce(), Duration::ZERO)?;
+                        }
                     }
                 }
             }
@@ -737,10 +778,20 @@ impl Page {
             self.stack = stack;
         }
         let out = cx.motion.popover();
-        for (_, l) in old {
+        for (_, mut l) in old {
+            // It goes from where it is seen, also when the page is measured from elsewhere now.
+            if let (true, Some((holder, _))) = (l.sprite.travels() && (dx, dy) != (0.0, 0.0), &l.pic) {
+                l.at[0].shift(dx);
+                l.at[1].shift(dy);
+                let now = Instant::now();
+                glide(holder, l.at[0].value(now), l.at[1].value(now), None)?;
+            }
+            let draw = &l.sprite.draw;
             let v: Visual = match (&l.pic, &l.dot) {
                 (Some((holder, l)), _) => {
-                    zoom(&l.visual, None, 0.4, out)?;
+                    if !matches!(draw, Drawn::Words(..)) {
+                        zoom(&l.visual, None, 0.4, out)?;
+                    }
                     holder.cast()?
                 }
                 (_, Some(d)) => d.visual.cast()?,
@@ -776,7 +827,7 @@ impl Page {
         let v: Visual = l.visual.cast()?;
         match p {
             _ if cx.motion.reduced => Ok(()),
-            Poke::Down => scale(&v, None, if live.sprite.travels() { 0.96 } else { 0.8 }, cx.motion.feedback(), Duration::ZERO),
+            Poke::Down => scale(&v, None, if matches!(live.sprite.draw, Drawn::Cover { .. }) { 0.96 } else { 0.8 }, cx.motion.feedback(), Duration::ZERO),
             Poke::Up => scale(&v, None, 1.0, cx.motion.bounce(), Duration::ZERO),
             Poke::Hop(_) if cx.motion.hop().is_zero() => scale(&v, None, 1.0, cx.motion.bounce(), Duration::ZERO),
             // A smaller hop takes less time.
@@ -1043,8 +1094,8 @@ impl Surface {
         let key = views::key(cx.st, cx.ctx, what);
         let same = self.key == key && (self.what == *what || views::flows(cx.st, &self.what, what));
         let other = self.what != *what;
-        // The song stays while the rest of its panel changes.
-        let stays = *what == What::Home && !other;
+        // The song and the timer stay while the rest changes.
+        let stays = kin(&self.what, what);
         self.what = what.clone();
         let sized = (px(r, cx.scale).w, px(r, cx.scale).h) != (self.page.size.w, self.page.size.h);
         if !same {
@@ -1060,8 +1111,8 @@ impl Surface {
                 next.ring_at(cx, at)?;
             }
             if stays {
-                let dy = (px(r, cx.scale).h - self.page.size.h) * self.glass.anchor().1;
-                next.adopt(&mut self.page, dy)?;
+                let (to, was, (ax, ay)) = (px(r, cx.scale), self.page.size, self.glass.anchor());
+                next.adopt(&mut self.page, ((to.w - was.w) * ax, (to.h - was.h) * ay))?;
             }
             next.paint(cx, &self.glass, what, r)?;
             let (out, into) = (cx.motion.content_out(), cx.motion.content_in());
@@ -1088,20 +1139,26 @@ impl Surface {
         self.glass.show()?;
         self.glass.move_to(self.shape(cx, from), None)?;
         if !cx.motion.content_in().is_zero() {
-            for v in [&self.page.root, &self.page.inside, &self.page.above] {
-                fade(v, Some(0.0), 1.0, cx.motion.content_in(), cx.motion.content_out())?;
+            // Its picture leads the way as soon as it is clear of the other, and the words come when there is room.
+            let (soon, later) = (cx.motion.content_out(), cx.motion.content_in());
+            for (v, after) in [(&self.page.inside, soon), (&self.page.root, later), (&self.page.above, soon)] {
+                fade(v, Some(0.0), 1.0, cx.motion.content_in(), after)?;
             }
         }
-        self.glass.move_to(self.shape(cx, self.rect), cx.motion.panel())
+        self.glass.move_to(self.shape(cx, self.rect), cx.motion.part())
     }
     /// Go back below it and disappear there.
     pub fn join(&mut self, cx: &Cx, to: Rect) -> Result<()> {
         self.what = What::Island(Island::Twin);
-        self.glass.move_to(self.shape(cx, to), cx.motion.retreat())?;
+        self.glass.move_to(self.shape(cx, to), cx.motion.join())?;
         for v in [&self.page.root, &self.page.inside, &self.page.above] {
-            fade(v, None, 0.0, cx.motion.content_out(), Duration::ZERO)?;
+            fade(v, None, 0.0, cx.motion.joined() / 2, Duration::ZERO)?;
         }
-        self.glass.sink(cx.motion.join())
+        self.glass.sink(cx.motion.joined())
+    }
+    /// Whether the timer is what it shows, small or on its panel.
+    pub fn timed(&self) -> bool {
+        self.key == views::TIMED
     }
     /// Colours or sizes changed: start over, without a transition.
     pub fn redo(&mut self, cx: &Cx, style: &GlassStyle) -> Result<()> {

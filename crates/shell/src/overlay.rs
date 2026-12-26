@@ -8,7 +8,7 @@ use crate::views;
 use crate::win;
 use smooth_compose::parts::{Frame, Lens};
 use smooth_compose::play::{Away, Carrier, Held, Touch};
-use smooth_compose::{Backdrop, Bitmap, Gfx, GlassStyle, Layer, Thumbs};
+use smooth_compose::{Backdrop, Bitmap, Gfx, GlassStyle, Layer, Liquid, Thumbs};
 use smooth_core::config::{Edge, Island};
 use smooth_core::{rect, Rect};
 use smooth_motion::Motion;
@@ -122,6 +122,17 @@ pub enum Slot {
     Bar(Island),
 }
 
+/// Two pills flowing apart or together.
+struct Flow {
+    liquid: Liquid,
+    /// Where the two were heading when it was last worked out.
+    to: [Rect; 2],
+    until: Instant,
+    /// They are glass again, and only the shadows are still changing over. That takes `soft`.
+    over: bool,
+    soft: Duration,
+}
+
 pub struct Overlay {
     pub m: Monitor,
     pub scale: f32,
@@ -151,6 +162,8 @@ pub struct Overlay {
     cargo: Option<Surface>,
     target: Option<[Frame; 2]>,
     leaving: Vec<(Surface, Option<Carrier>)>,
+    /// The two pills while they part or join.
+    flow: Option<Flow>,
     /// Pictures on their way to the pill or into a program, and when they are there.
     flights: Vec<(ContainerVisual, Instant)>,
     /// What is being dragged out of the stash.
@@ -213,6 +226,7 @@ impl Overlay {
             cargo: None,
             target: None,
             leaving: vec![],
+            flow: None,
             flights: vec![],
             held: None,
             region: vec![],
@@ -253,6 +267,7 @@ impl Overlay {
             None => Backdrop::Live,
         };
         self.style = GlassStyle::new(&self.gfx, backdrop, self.scale, Self::shadow(st))?;
+        self.settle(Duration::ZERO)?;
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
         for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.tip, &mut self.cargo].into_iter().flatten()) {
             s.redo(&cx, &self.style)?;
@@ -315,6 +330,26 @@ impl Overlay {
         let pill = self.island(Island::Pill).unwrap_or_default();
         let joins = self.island(Island::Twin).is_some() && !places.iter().any(|p| p.0 == Island::Twin);
         let mut old = std::mem::take(&mut self.bar);
+        // The timer stays the same piece of glass, whichever pill it is: what is new comes out from below it.
+        let twin = places.iter().any(|p| p.0 == Island::Twin);
+        let had = old.iter().any(|b| b.0 == Island::Twin);
+        let parts = here && twin && !had;
+        let shows = |i: Island| old.iter().find(|b| b.0 == i).map(|b| (b.1.timed(), matches!(b.1.what, What::Island(_))));
+        let hands = match (shows(Island::Pill), shows(Island::Twin)) {
+            (Some((true, _)), None) => parts,
+            (Some((false, true)), Some((true, _))) => here && joins && st.pill() == Pill::Timer,
+            _ => false,
+        };
+        if hands {
+            for i in old.iter_mut().map(|b| &mut b.0).chain(self.carriers.iter_mut().map(|c| &mut c.0)) {
+                *i = match *i {
+                    Island::Pill => Island::Twin,
+                    Island::Twin => Island::Pill,
+                    i => i,
+                };
+            }
+        }
+        let lead = if smooth_core::i18n::rtl() { 1.0 } else { 0.0 };
         for (i, r) in &places {
             let what = panel.as_ref().filter(|_| host == Some(*i)).map(|p| p.what.clone()).unwrap_or(What::Island(*i));
             match old.iter().position(|b| b.0 == *i) {
@@ -325,15 +360,25 @@ impl Overlay {
                     // Only a part of it changes, so nothing swings.
                     let calm = s.what != what && views::flows(st, &s.what, &what);
                     // The cards of the gauges go along with the upper edge.
-                    let anchor = if views::gauges(st, &what) { (0.5, 0.0) } else { edge };
+                    let small = |w: &What| matches!(w, What::Island(Island::Pill | Island::Twin));
+                    let anchor = match () {
+                        _ if views::gauges(st, &what) => (0.5, 0.0),
+                        // What a pill shows stays at its beginning while the end moves.
+                        _ if small(&s.what) && small(&what) && !s.glass.settled(Instant::now()) => s.glass.anchor(),
+                        _ if small(&s.what) && small(&what) && r.w != s.rect.w => (lead, edge.1),
+                        _ => edge,
+                    };
                     s.glass.set_anchor(anchor.0, anchor.1)?;
                     // Growing swings a little, going back does not.
                     let spring = match panel {
                         _ if held || unseen => None,
+                        // The neighbours make room at the same pace.
+                        None if parts => motion.part(),
+                        None if joins && here => motion.join(),
                         _ if calm => motion.retreat(),
                         None if r.w <= s.rect.w && r.h <= s.rect.h => motion.retreat(),
-                        // A circle that becomes a pill again, or takes the other one back, only goes back too.
-                        None if folded == Some(*i) || joins && *i == Island::Pill => motion.retreat(),
+                        // A circle that becomes a pill again only goes back too.
+                        None if folded == Some(*i) => motion.retreat(),
                         _ => motion.panel(),
                     };
                     s.update(&cx, &what, *r, dirty, spring)?;
@@ -351,9 +396,9 @@ impl Overlay {
                     self.bar.push((*i, s));
                 }
                 None => {
-                    let s = Surface::new(&cx, &self.style, size, &what, *r, edge)?;
+                    let parts = parts && matches!(i, Island::Pill | Island::Twin);
+                    let s = Surface::new(&cx, &self.style, size, &what, *r, if parts { (lead, edge.1) } else { edge })?;
                     let c = Carrier::new(&self.gfx, &s.glass)?;
-                    let parts = *i == Island::Twin && here;
                     if parts {
                         self.bars.Children()?.InsertAtBottom(&c.visual)?;
                     } else {
@@ -379,7 +424,10 @@ impl Overlay {
                     self.bars.Children()?.Remove(&c.visual)?;
                     self.bars.Children()?.InsertAtBottom(&c.visual)?;
                     let low = if bottom { to.bottom() - views::bar::PILL_H } else { to.y };
-                    s.join(&cx, tail(*to, rect(s.rect.x, low, s.rect.w, 0.0)))?;
+                    // Well below it, so that nothing of it is left at the edge.
+                    let end = tail(*to, rect(s.rect.x, low, s.rect.w, 0.0));
+                    let deep = views::bar::PILL_H / 2.0;
+                    s.join(&cx, end.offset(if end.cx() > to.cx() { -deep } else { deep }, 0.0))?;
                 }
                 _ => s.glass.pop_out(motion.popover())?,
             }
@@ -389,6 +437,7 @@ impl Overlay {
         if first {
             self.carry(st, motion, None, |i| self.side.shows(i).then_some(true));
         }
+        self.flows(st, motion, parts, joins && here)?;
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
 
         // What floats: at most one popover, one sheet, one menu, one tooltip.
@@ -456,6 +505,44 @@ impl Overlay {
             self.pictures(motion);
         }
         self.mask(st);
+        Ok(())
+    }
+
+    /// While the two pills part or join, one outline goes around both.
+    fn flows(&mut self, st: &State, motion: Motion, parts: bool, joins: bool) -> Result<()> {
+        let small = |s: &&Surface| matches!(s.what, What::Island(_));
+        let first = self.surface(Slot::Bar(Island::Pill)).filter(small);
+        let second = self.surface(Slot::Bar(Island::Twin)).filter(small).or(self.leaving.iter().rev().map(|l| &l.0).find(|s| s.what == What::Island(Island::Twin) && s.glass.leaving()));
+        let Some((a, b)) = first.zip(second).map(|(a, b)| (&a.glass, &b.glass)).filter(|(a, b)| self.side == Side::Here && !motion.reduced && Liquid::fits(a, b)) else {
+            return self.settle(Duration::ZERO);
+        };
+        let to = [a.target().rect, b.target().rect];
+        if parts || joins {
+            // What parts now has lain below the other: there was only one shadow.
+            let soft = if parts { Duration::ZERO } else { motion.content_in() };
+            let liquid = Liquid::new(&self.gfx, &self.style, &st.pal, (self.m.w as f32, self.m.h as f32), self.scale, (a, b), soft)?;
+            self.bars.Children()?.InsertAtBottom(&liquid.root)?;
+            let until = liquid.follow(a, b)?;
+            if let Some(f) = self.flow.replace(Flow { liquid, to, until, over: false, soft: motion.content_in() }) {
+                self.bars.Children()?.Remove(&f.liquid.root)?;
+            }
+        } else if let Some(until) = self.flow.as_ref().filter(|f| !f.over && f.to != to).map(|f| f.liquid.follow(a, b)).transpose()? {
+            self.flow.iter_mut().for_each(|f| (f.to, f.until) = (to, until));
+        }
+        Ok(())
+    }
+    /// The pills are two pieces of glass again, or one.
+    fn settle(&mut self, soft: Duration) -> Result<()> {
+        let Some(mut f) = self.flow.take_if(|f| !f.over || soft.is_zero()) else { return Ok(()) };
+        for (_, s) in self.bar.iter().filter(|b| matches!(b.0, Island::Pill | Island::Twin)) {
+            s.glass.bare(false, soft)?;
+        }
+        f.liquid.end(soft)?;
+        if soft.is_zero() {
+            return self.bars.Children()?.Remove(&f.liquid.root);
+        }
+        (f.over, f.until) = (true, Instant::now() + soft);
+        self.flow = Some(f);
         Ok(())
     }
 
@@ -688,6 +775,7 @@ impl Overlay {
         if was == side {
             return;
         }
+        let _ = self.settle(Duration::ZERO);
         if side.shows(Island::Pill) {
             let alone = side == Side::Pill;
             self.unseen |= !was.shows(Island::Pill) && self.alone != alone;
@@ -823,6 +911,10 @@ impl Overlay {
             }
             keep
         });
+        if let Some((over, soft)) = self.flow.as_ref().filter(|f| now >= f.until).map(|f| (f.over, f.soft)) {
+            let _ = self.settle(if over { Duration::ZERO } else { soft });
+        }
+        soon(self.flow.as_ref().map(|f| f.until));
         if self.thumbs_at.is_some_and(|t| now >= t) {
             self.thumbs_at = None;
             let list = self.wanted_pictures();

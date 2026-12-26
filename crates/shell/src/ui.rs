@@ -170,6 +170,10 @@ pub enum Drawn {
     Hint(char),
     /// The key that plays and pauses.
     Key(bool),
+    /// How much of a timer is left, and what it is for.
+    Ring(f32, char),
+    /// Words that come and go by themselves: size and colour.
+    Words(String, f32, Color),
     /// A few words and a glyph, where they lie on a cover.
     Label(String, char, Color),
 }
@@ -186,6 +190,8 @@ impl PartialEq for Drawn {
             }
             (Drawn::Hint(a), Drawn::Hint(b)) => a == b,
             (Drawn::Key(a), Drawn::Key(b)) => a == b,
+            (Drawn::Ring(a, g), Drawn::Ring(b, h)) => a == b && g == h,
+            (Drawn::Words(a, s, x), Drawn::Words(b, t, y)) => a == b && s == t && x == y,
             (Drawn::Label(a, g, x), Drawn::Label(b, h, y)) => a == b && g == h && x == y,
             _ => false,
         }
@@ -560,6 +566,11 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
             p.circle(r.cx(), r.cy(), r.h / 2.0, c.track);
             p.icon(if *playing { g::PAUSE } else { g::PLAY }, r, r.h * 0.42, c.text);
         }
+        Drawn::Ring(left, glyph) => {
+            p.ring(r.cx(), r.cy(), r.h * 0.43, r.h * 0.107, *left, c.accent, c.track);
+            p.icon(*glyph, r, r.h * 0.39, c.dim);
+        }
+        Drawn::Words(words, size, ink) => p.text(words, r, Ui::style(*size, 400, *ink, Align::Left)),
         // Four drops around a point.
         Drawn::Mark => {
             for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
