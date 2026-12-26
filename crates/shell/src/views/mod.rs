@@ -50,6 +50,7 @@ pub fn title(st: &State, w: &What) -> String {
     use smooth_core::i18n::tr;
     match w {
         What::Home => tr("Home").into(),
+        What::Timer => tr("Timer").into(),
         What::Calendar => tr("Calendar").into(),
         What::Start => tr("Start").into(),
         What::Code => tr("Login code").into(),
@@ -76,6 +77,8 @@ pub fn topics(w: &What) -> u32 {
     use topic::*;
     match w {
         What::Island(I::Pill) => PILL | MEDIA | TIMER | NOTES | ICONS | AGENDA | CLOCK | SOUND | LISTS,
+        What::Island(I::Twin) => TIMER | MEDIA,
+        What::Timer => TIMER | VIEW,
         What::Island(I::Status) => CLOCK | NET | SOUND | POWER | WEATHER | PRIVACY | KEYS,
         What::Island(I::Apps) | What::Widget(I::Apps) => APPS | ICONS,
         What::Island(I::Memory | I::Cpu | I::Disk | I::Network) => STATS,
@@ -103,9 +106,10 @@ pub fn topics(w: &What) -> u32 {
 }
 
 /// While this stays the same a change is painted in place; when it differs, the content cross-fades.
-pub fn key(st: &State, w: &What) -> String {
+pub fn key(st: &State, ctx: Ctx, w: &What) -> String {
     use smooth_core::config::Island as I;
     match w {
+        What::Island(i) if ctx.folded == Some(*i) => format!("folded{}", st.cover().map_or("", |_| st.track.as_ref().map_or("", |t| t.title.as_str()))),
         What::Island(I::Pill) => match st.pill() {
             Pill::Media => format!("m{}", st.track.as_ref().map_or("", |t| t.title.as_str())),
             Pill::Shot => format!("s{}", st.shot.map_or(0, |s| s.id)),
@@ -130,6 +134,7 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
     match w {
         What::Island(i) => bar::size(st, sh, ctx, *i),
         What::Home => home::size(st, ctx),
+        What::Timer => home::TIMER_SIZE,
         What::Calendar => home::calendar_size(st, ctx),
         What::Start => start::size(st, ctx),
         What::Code => bar::CODE_SIZE,
@@ -179,6 +184,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
     match w {
         What::Island(i) => bar::draw(ui, *i),
         What::Home => home::draw(ui),
+        What::Timer => home::timer_panel(ui),
         What::Calendar => home::calendar(ui),
         What::Start => start::draw(ui),
         What::Code => bar::code(ui),

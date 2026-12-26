@@ -130,7 +130,7 @@ impl App {
                         self.grab = Grab::App(key, h);
                         self.drag_app(n, x);
                     }
-                    (Slot::Bar(i), None) if far > ISLAND_DRAG && *i != Island::Pill && self.shown.panel.is_none() => {
+                    (Slot::Bar(i), None) if far > ISLAND_DRAG && !matches!(i, Island::Pill | Island::Twin) && self.shown.panel.is_none() => {
                         let i = *i;
                         let place = *place;
                         self.hide_tip();
@@ -255,6 +255,7 @@ impl App {
             // The panel grows out of the pill and has its place, so this comes first.
             (_, Some(Act::Enlarge)) => Some(Over::Cover),
             (Some((_, Slot::Bar(Island::Pill), _)), _) => Some(Over::Pill),
+            (Some((_, Slot::Bar(Island::Twin), _)), _) => Some(Over::Twin),
             _ => None,
         };
         if std::mem::replace(&mut self.st.over, over) != over {
@@ -603,7 +604,7 @@ impl App {
         self.shown.held = Some((i, x));
         self.dirty |= topic::VIEW;
         // The first island to the right of the pointer comes after it.
-        let next = self.screens[n].bar.iter().filter(|b| b.0 != i && b.1.rect.cx() > x).min_by(|a, b| a.1.rect.x.total_cmp(&b.1.rect.x)).map(|b| b.0);
+        let next = self.screens[n].bar.iter().filter(|b| b.0 != i && b.0 != Island::Twin && b.1.rect.cx() > x).min_by(|a, b| a.1.rect.x.total_cmp(&b.1.rect.x)).map(|b| b.0);
         let mut bar = self.st.cfg.bar.clone();
         bar.place(i, next);
         if bar.order != self.st.cfg.bar.order {

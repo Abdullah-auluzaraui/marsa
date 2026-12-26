@@ -26,6 +26,7 @@ use std::time::{Duration, Instant};
 pub enum What {
     Island(Island),
     Home,
+    Timer,
     Calendar,
     Start,
     Code,
@@ -355,6 +356,7 @@ pub struct Code {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Over {
     Pill,
+    Twin,
     Cover,
 }
 /// A screenshot the pill has on offer.
@@ -684,9 +686,9 @@ impl State {
             Pill::Toast
         } else if self.code.as_ref().is_some_and(|c| c.until > now) {
             Pill::Code
-        } else if self.timer.is_some() {
+        } else if self.timer.is_some() && !self.split() {
             Pill::Timer
-        } else if self.track.as_ref().is_some_and(|t| t.playing || self.paused_until.is_some_and(|t| t > now)) {
+        } else if self.listens() {
             Pill::Media
         } else if let Some(i) = self.next_event() {
             Pill::Next(i)
@@ -697,6 +699,14 @@ impl State {
         } else {
             Pill::Idle
         }
+    }
+    /// Music plays, or was paused a moment ago.
+    fn listens(&self) -> bool {
+        self.track.as_ref().is_some_and(|t| t.playing || self.paused_until.is_some_and(|t| t > Instant::now()))
+    }
+    /// There are two pills: the song keeps the first, and the timer has one of its own.
+    pub fn split(&self) -> bool {
+        self.timer.is_some() && self.listens()
     }
     /// T3 Code, if it is installed.
     pub fn t3(&self) -> Option<&os::apps::App> {

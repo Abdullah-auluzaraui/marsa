@@ -90,6 +90,9 @@ impl Engine {
 pub enum Island {
     Status,
     Pill,
+    /// The second pill, beside the first while both have something to show. It comes and goes by itself, so no order names it.
+    #[serde(skip)]
+    Twin,
     Apps,
     Memory,
     Cpu,
@@ -102,11 +105,12 @@ pub enum Island {
 }
 
 impl Island {
+    /// Those that have a place in the order.
     pub const ALL: &'static [Island] =
         &[Island::Status, Island::Pill, Island::Apps, Island::Memory, Island::Cpu, Island::Disk, Island::Network, Island::Ai, Island::Github, Island::ScreenTime, Island::Wallpaper];
     /// The pill and the apps are the bar itself; the rest can be switched off.
     pub fn fixed(self) -> bool {
-        matches!(self, Island::Pill | Island::Apps | Island::Status)
+        matches!(self, Island::Pill | Island::Twin | Island::Apps | Island::Status)
     }
     /// Those that can share one island.
     pub fn gauge(self) -> bool {

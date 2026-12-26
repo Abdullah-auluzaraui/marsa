@@ -1664,6 +1664,7 @@ impl App {
             What::Widget(i) => self.st.cfg.bar.host(*i),
             What::Weather | What::Calendar | What::Quick(_) => Island::Status,
             What::Windows(_) => Island::Apps,
+            What::Timer if self.st.split() => Island::Twin,
             _ => Island::Pill,
         };
         let from = from.or_else(|| {
@@ -2038,13 +2039,20 @@ impl App {
     }
 
     fn timer_done(&mut self) {
-        let Some(t) = self.st.timer.take() else { return };
+        let Some(t) = self.end_timer() else { return };
         if self.st.cfg.home.timer_sound {
             audio::alarm();
         }
         let len = smooth_core::date::exact(t.total);
         self.say(if t.focus { tr("Focus is over") } else { tr("Time is up") }, &len);
+    }
+    /// No timer any more, and nothing to see on its panel.
+    pub fn end_timer(&mut self) -> Option<Timer> {
+        if self.panel() == Some(&What::Timer) {
+            self.close(true);
+        }
         self.dirty |= topic::TIMER;
+        self.st.timer.take()
     }
 
     // Settings and files.

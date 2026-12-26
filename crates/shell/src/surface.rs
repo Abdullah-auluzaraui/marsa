@@ -8,7 +8,7 @@ use smooth_compose::parts::{glide, soft_edges, soft_place, Caret, Frame, Lens, M
 use smooth_compose::play;
 use smooth_compose::{Gfx, Glass, GlassStyle, Layer, Shape};
 use smooth_core::color::{Color, Palette};
-use smooth_core::config::Edge;
+use smooth_core::config::{Edge, Island};
 use smooth_core::{rect, Rect};
 use smooth_motion::{Animated, Motion, Spring};
 use std::collections::{BTreeMap, HashMap};
@@ -1030,7 +1030,7 @@ impl Surface {
         }
         glass.style(style, &cx.st.pal)?;
         glass.set_anchor(anchor.0, anchor.1)?;
-        let mut s = Surface { what: what.clone(), key: views::key(cx.st, what), page: Page::new(cx, &glass, Places::new())?, glass, old: vec![], rect: r };
+        let mut s = Surface { what: what.clone(), key: views::key(cx.st, cx.ctx, what), page: Page::new(cx, &glass, Places::new())?, glass, old: vec![], rect: r };
         s.glass.move_to(s.shape(cx, r), None)?;
         s.page.paint(cx, &s.glass, what, r)?;
         Ok(s)
@@ -1040,7 +1040,7 @@ impl Surface {
     }
     /// Show `what` at `r`. Paints only when `dirty` touches what is shown.
     pub fn update(&mut self, cx: &Cx, what: &What, r: Rect, dirty: u32, spring: Option<Spring>) -> Result<()> {
-        let key = views::key(cx.st, what);
+        let key = views::key(cx.st, cx.ctx, what);
         let same = self.key == key && (self.what == *what || views::flows(cx.st, &self.what, what));
         let other = self.what != *what;
         // The song stays while the rest of its panel changes.
@@ -1082,6 +1082,26 @@ impl Surface {
         }
         self.rect = r;
         self.glass.move_to(self.shape(cx, r), spring)
+    }
+    /// Come out from below another piece of glass, where it lay at `from`. What is on it follows a little later.
+    pub fn part(&self, cx: &Cx, from: Rect) -> Result<()> {
+        self.glass.show()?;
+        self.glass.move_to(self.shape(cx, from), None)?;
+        if !cx.motion.content_in().is_zero() {
+            for v in [&self.page.root, &self.page.inside, &self.page.above] {
+                fade(v, Some(0.0), 1.0, cx.motion.content_in(), cx.motion.content_out())?;
+            }
+        }
+        self.glass.move_to(self.shape(cx, self.rect), cx.motion.panel())
+    }
+    /// Go back below it and disappear there.
+    pub fn join(&mut self, cx: &Cx, to: Rect) -> Result<()> {
+        self.what = What::Island(Island::Twin);
+        self.glass.move_to(self.shape(cx, to), cx.motion.retreat())?;
+        for v in [&self.page.root, &self.page.inside, &self.page.above] {
+            fade(v, None, 0.0, cx.motion.content_out(), Duration::ZERO)?;
+        }
+        self.glass.sink(cx.motion.join())
     }
     /// Colours or sizes changed: start over, without a transition.
     pub fn redo(&mut self, cx: &Cx, style: &GlassStyle) -> Result<()> {

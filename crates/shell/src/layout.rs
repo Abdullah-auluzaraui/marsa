@@ -4,6 +4,7 @@ use crate::ui::Ctx;
 use crate::views::bar;
 use smooth_compose::painter::Shared;
 use smooth_core::config::{Edge, Island};
+use smooth_core::i18n::rtl;
 use smooth_core::layout::{fit_apps, grow, row, Item, Placed};
 use smooth_core::{rect, Rect};
 use std::cmp::Ordering;
@@ -18,7 +19,44 @@ pub const STRIP: f32 = bar::PILL_H + MARGIN * 2.0 - 4.0;
 /// Places in units of the interface, on a screen of `w`×`h` such units. Fills in `ctx.apps`.
 /// `grown`: an island that has turned into a panel of that size; the others make room for it.
 pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f32, f32))>) -> Vec<(Island, Rect)> {
-    let order = st.cfg.bar.islands();
+    let split = st.split();
+    // The other pill makes room for the one that opens.
+    ctx.folded = match grown {
+        Some((Island::Pill, _)) if split => Some(Island::Twin),
+        Some((Island::Twin, _)) => Some(Island::Pill),
+        _ => None,
+    };
+    let mut placed = arrange(st, sh, ctx, grown, split);
+    // Nobody leaves the bar for the second pill: it folds first, and goes below the open panel if even that is too much.
+    if split && grown.is_none_or(|g| g.0 != Island::Twin) {
+        let open = ctx.folded.is_some();
+        let mut less = Ctx { folded: Some(Island::Twin), ..*ctx };
+        let v = arrange(st, sh, &mut less, grown, !open);
+        if (v.len() + open as usize, less.apps) > (placed.len(), ctx.apps) {
+            (placed, *ctx) = (v, less);
+        }
+    }
+    let bottom = st.cfg.bar.edge == Edge::Bottom;
+    let line = if bottom { ctx.h - MARGIN - bar::PILL_H / 2.0 } else { MARGIN + bar::PILL_H / 2.0 };
+    let place = |p: Placed<Island>| {
+        let rest = if matches!(p.kind, Island::Pill | Island::Twin) { bar::PILL_H } else { bar::H };
+        let h = match grown {
+            Some((i, s)) if i == p.kind => s.1,
+            _ => bar::height(st, *ctx, p.kind),
+        };
+        // Panels grow away from the edge.
+        (p.kind, rect(p.x, if bottom { line + rest / 2.0 - h } else { line - rest / 2.0 }, p.w, h))
+    };
+    placed.into_iter().map(place).collect()
+}
+/// The row, as wide as `ctx.folded` makes it, with one pill or two.
+fn arrange(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f32, f32))>, two: bool) -> Vec<Placed<Island>> {
+    let mut order = st.cfg.bar.islands();
+    if two {
+        // At the end of what the first pill says.
+        let at = order.iter().position(|i| *i == Island::Pill).unwrap_or(0) + !rtl() as usize;
+        order.insert(at, Island::Twin);
+    }
     let mid = order.iter().position(|i| *i == Island::Pill).unwrap_or(0);
     let mut items: Vec<_> = order.iter().map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { bar::size(st, sh, *ctx, *i).0 } }).collect();
     // The apps take what the others leave.
@@ -45,26 +83,22 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
         let at = order.iter().position(|o| *o == i).unwrap_or(mid);
         let ends = [placed.first(), placed.last()].into_iter().flatten().any(|p| p.kind == i);
         let hold = match at.cmp(&mid) {
-            _ if ends => 0.5,
+            _ if ends || i == Island::Twin => 0.5,
             Ordering::Less => 1.0,
             Ordering::Equal => 0.5,
             Ordering::Greater => 0.0,
         };
+        if matches!(i, Island::Pill | Island::Twin) && two {
+            // Both open in the middle of the two, so from one to the other the panel stays where it is.
+            let rest = arrange(st, sh, &mut Ctx { folded: None, ..*ctx }, None, true);
+            let two: Vec<_> = rest.iter().filter(|p| matches!(p.kind, Island::Pill | Island::Twin)).collect();
+            if let ([a, b], Some(p)) = (&two[..], placed.iter_mut().find(|p| p.kind == i)) {
+                p.x = (a.x + b.x + b.w - p.w) / 2.0;
+            }
+        }
         placed = grow(&placed, i, s.0, hold, ctx.w, GAP, [MARGIN, SIDE]);
     }
-    let bottom = st.cfg.bar.edge == Edge::Bottom;
-    let line = if bottom { ctx.h - MARGIN - bar::PILL_H / 2.0 } else { MARGIN + bar::PILL_H / 2.0 };
-    let place = |p: Placed<Island>| {
-        let rest = if p.kind == Island::Pill { bar::PILL_H } else { bar::H };
-        let h = match grown {
-            Some((i, s)) if i == p.kind => s.1,
-            _ if p.kind == Island::Pill => bar::size(st, sh, *ctx, Island::Pill).1,
-            _ => bar::H,
-        };
-        // Panels grow away from the edge.
-        (p.kind, rect(p.x, if bottom { line + rest / 2.0 - h } else { line - rest / 2.0 }, p.w, h))
-    };
-    placed.into_iter().map(place).collect()
+    placed
 }
 
 /// A panel of size `s` that floats next to `from`, away from the edge.
@@ -98,7 +132,7 @@ mod tests {
     use smooth_compose::Gfx;
     fn screen(w: f32, h: f32) -> (Ctx, State) {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, tongue: Default::default() };
-        (Ctx { apps: 0, monitor: 0, w, h }, State::new(Default::default(), look))
+        (Ctx { apps: 0, folded: None, monitor: 0, w, h }, State::new(Default::default(), look))
     }
     fn shared() -> Shared {
         Gfx::fonts().unwrap()
@@ -122,6 +156,79 @@ mod tests {
                 }
             }
         }
+    }
+    /// A song with a long title, and a timer.
+    fn two_pills(st: &mut State) {
+        use std::time::{Duration, Instant};
+        let title = "A title that is far too long for any pill to show all of it".to_string();
+        st.track = Some(smooth_platform::media::Track {
+            app: String::new(),
+            title,
+            artist: String::new(),
+            cover: None,
+            playing: true,
+            position: 0.0,
+            duration: 200.0,
+            at: Instant::now(),
+            can_next: true,
+            can_prev: true,
+            can_seek: true,
+            shuffle: None,
+            repeat: None,
+            sources: vec![],
+            waits: false,
+            due: None,
+        });
+        st.timer = Some(crate::state::Timer { total: 1500, ends: Instant::now() + Duration::from_secs(900), paused: None, focus: true });
+    }
+    #[test]
+    fn a_second_pill_pushes_nobody_off_the_bar() {
+        let sh = shared();
+        for w in [1920.0, 1536.0, 1366.0, 1280.0, 1080.0] {
+            for order in [vec![Island::Disk, Island::Memory, Island::Cpu, Island::Status, Island::Pill, Island::Apps, Island::Ai], Island::ALL.to_vec()] {
+                let (mut ctx, mut st) = screen(w, 900.0);
+                st.cfg.bar.order = order;
+                two_pills(&mut st);
+                let timer = st.timer.take();
+                let one = islands(&st, &sh, &mut ctx, None);
+                let (apps, song) = (ctx.apps, one.iter().find(|p| p.0 == Island::Pill).unwrap().1.w);
+                st.timer = timer;
+                let two = islands(&st, &sh, &mut ctx, None);
+                assert!(one.iter().all(|p| two.iter().any(|q| q.0 == p.0)) && ctx.apps >= apps, "{one:?} {two:?}");
+                let at = |v: &[(Island, Rect)], i| v.iter().find(|p| p.0 == i).map(|p| p.1);
+                assert!(at(&two, Island::Twin).unwrap().right() - at(&two, Island::Pill).unwrap().x <= song);
+                // While one is open the other is a circle, and takes nobody's place either.
+                let size = (456.0, 700.0);
+                let alone = {
+                    let timer = st.timer.take();
+                    let v = islands(&st, &sh, &mut ctx, Some((Island::Pill, size)));
+                    st.timer = timer;
+                    v
+                };
+                let open = |st: &State, ctx: &mut Ctx, i| islands(st, &sh, ctx, Some((i, size)));
+                for (i, other) in [(Island::Pill, Island::Twin), (Island::Twin, Island::Pill)] {
+                    let v = open(&st, &mut ctx, i);
+                    assert!(at(&v, other).is_none_or(|r| r.w == bar::PILL_H));
+                    assert!(v.iter().all(|p| p.1.x >= 0.0 && p.1.right() <= w));
+                    let rest = |v: &[(Island, Rect)]| v.iter().filter(|p| !matches!(p.0, Island::Pill | Island::Twin)).count();
+                    assert!(i == Island::Twin || rest(&v) >= rest(&alone), "{alone:?} {v:?} on {w}");
+                }
+            }
+        }
+    }
+    #[test]
+    fn both_pills_open_in_the_same_place() {
+        let (sh, (mut ctx, mut st)) = (shared(), screen(1920.0, 1080.0));
+        two_pills(&mut st);
+        let [a, b] = [Island::Pill, Island::Twin].map(|i| {
+            let v = islands(&st, &sh, &mut ctx, Some((i, (456.0, 700.0))));
+            assert!(v.iter().any(|p| p.1.w == bar::PILL_H));
+            v.iter().find(|p| p.0 == i).unwrap().1
+        });
+        assert!((a.x - b.x).abs() <= 1.0, "{a:?} {b:?}");
+        // A song that has been paused for long gives its place back to the timer.
+        st.track.as_mut().unwrap().playing = false;
+        assert!(st.pill() == crate::state::Pill::Timer && islands(&st, &sh, &mut ctx, None).iter().all(|p| p.0 != Island::Twin));
     }
     #[test]
     fn a_full_bar_gives_up_widgets_before_apps() {

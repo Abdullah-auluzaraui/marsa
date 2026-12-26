@@ -50,6 +50,7 @@ pub struct Cargo {
 pub fn grows_from(st: &State, w: &What) -> Option<Island> {
     match w {
         What::Home | What::Start | What::Code | What::Clips | What::Shot | What::Update => Some(Island::Pill),
+        What::Timer => Some(if st.split() { Island::Twin } else { Island::Pill }),
         What::Quick(_) | What::Calendar | What::Weather => Some(Island::Status),
         // The apps have to stay in sight below their windows.
         What::Widget(i) if *i != Island::Apps => Some(st.cfg.bar.host(*i)),
@@ -187,7 +188,7 @@ impl Overlay {
         root.Children()?.InsertAtTop(&bars)?;
         root.Children()?.InsertAtTop(&panels)?;
         let o = Overlay {
-            ctx: Ctx { apps: 0, monitor: m.id, w: m.w as f32 / scale, h: m.h as f32 / scale },
+            ctx: Ctx { apps: 0, folded: None, monitor: m.id, w: m.w as f32 / scale, h: m.h as f32 / scale },
             m: m.clone(),
             scale,
             show,
@@ -287,6 +288,7 @@ impl Overlay {
         let mine = |p: &Option<Panel>| p.clone().filter(|p| p.monitor == self.m.id);
         let (panel, menu, tip) = (mine(&shown.panel), mine(&shown.menu), mine(&shown.tip));
         let grown = panel.as_ref().and_then(|p| Some((grows_from(st, &p.what)?, views::size(st, &sh, self.ctx, &p.what))));
+        let folded = self.ctx.folded;
         let mut places = layout::islands(st, &sh, &mut self.ctx, grown);
         // An island there is no room for cannot grow, so its panel floats.
         let host = panel.as_ref().and_then(|p| grows_from(st, &p.what)).filter(|i| places.iter().any(|p| p.0 == *i));
@@ -307,6 +309,11 @@ impl Overlay {
         let first = self.bar.is_empty();
         let unseen = std::mem::take(&mut self.unseen);
 
+        // Where a second pill comes from and goes to: the end of the first one, on its side.
+        let here = !first && !unseen && self.side == Side::Here;
+        let tail = |pill: Rect, r: Rect| rect(if r.cx() > pill.cx() { pill.right() - views::bar::PILL_H } else { pill.x }, r.y, views::bar::PILL_H, views::bar::PILL_H);
+        let pill = self.island(Island::Pill).unwrap_or_default();
+        let joins = self.island(Island::Twin).is_some() && !places.iter().any(|p| p.0 == Island::Twin);
         let mut old = std::mem::take(&mut self.bar);
         for (i, r) in &places {
             let what = panel.as_ref().filter(|_| host == Some(*i)).map(|p| p.what.clone()).unwrap_or(What::Island(*i));
@@ -325,6 +332,8 @@ impl Overlay {
                         _ if held || unseen => None,
                         _ if calm => motion.retreat(),
                         None if r.w <= s.rect.w && r.h <= s.rect.h => motion.retreat(),
+                        // A circle that becomes a pill again, or takes the other one back, only goes back too.
+                        None if folded == Some(*i) || joins && *i == Island::Pill => motion.retreat(),
                         _ => motion.panel(),
                     };
                     s.update(&cx, &what, *r, dirty, spring)?;
@@ -344,8 +353,15 @@ impl Overlay {
                 None => {
                     let s = Surface::new(&cx, &self.style, size, &what, *r, edge)?;
                     let c = Carrier::new(&self.gfx, &s.glass)?;
-                    self.bars.Children()?.InsertAtTop(&c.visual)?;
-                    if first || !self.side.shows(*i) {
+                    let parts = *i == Island::Twin && here;
+                    if parts {
+                        self.bars.Children()?.InsertAtBottom(&c.visual)?;
+                    } else {
+                        self.bars.Children()?.InsertAtTop(&c.visual)?;
+                    }
+                    if parts {
+                        s.part(&cx, tail(pill, *r))?;
+                    } else if first || !self.side.shows(*i) {
                         c.stow()?;
                         s.glass.show()?;
                     } else {
@@ -356,9 +372,17 @@ impl Overlay {
                 }
             }
         }
-        for (i, s) in old {
-            s.glass.pop_out(motion.popover())?;
+        for (i, mut s) in old {
             let c = self.carriers.iter().position(|c| c.0 == i).map(|k| self.carriers.remove(k).1);
+            match (&c, places.iter().find(|p| p.0 == Island::Pill)) {
+                (Some(c), Some((_, to))) if i == Island::Twin && here => {
+                    self.bars.Children()?.Remove(&c.visual)?;
+                    self.bars.Children()?.InsertAtBottom(&c.visual)?;
+                    let low = if bottom { to.bottom() - views::bar::PILL_H } else { to.y };
+                    s.join(&cx, tail(*to, rect(s.rect.x, low, s.rect.w, 0.0)))?;
+                }
+                _ => s.glass.pop_out(motion.popover())?,
+            }
             self.leaving.push((s, c));
         }
 

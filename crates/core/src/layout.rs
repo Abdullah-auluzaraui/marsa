@@ -33,7 +33,14 @@ pub fn grow<K: Copy + PartialEq>(row: &[Placed<K>], who: K, w: f32, hold: f32, w
     let Some(at) = row.iter().position(|p| p.kind == who) else { return row.to_vec() };
     let side = side.min((width - w) / 2.0).max(margin);
     let (old, last) = (row[at], (width - side - w).max(side));
-    let new = Placed { x: (old.x + (old.w - w) * hold).round().clamp(side, last), w, ..old };
+    let mut x = (old.x + (old.w - w) * hold).round().clamp(side, last);
+    // Rather a little to the side than without somebody, if there is room for all.
+    let taken = |all: &[Placed<K>]| margin + all.iter().map(|p| p.w + gap).sum::<f32>();
+    let (first, end) = (taken(&row[..at]), width - taken(&row[at + 1..]) - w);
+    if first <= end {
+        x = x.clamp(first, end);
+    }
+    let new = Placed { x, w, ..old };
     let mut out = vec![new];
     let mut x = new.x;
     for p in row[..at].iter().rev() {

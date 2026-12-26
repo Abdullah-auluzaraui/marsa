@@ -173,6 +173,7 @@ pub fn island_name(i: Island) -> &'static str {
     match i {
         Island::Status => tr("Clock and status"),
         Island::Pill => tr("Pill"),
+        Island::Twin => tr("Timer"),
         Island::Apps => tr("Apps"),
         Island::Memory => tr("Memory"),
         Island::Cpu => tr("Processor"),
@@ -194,16 +195,18 @@ pub fn goal(st: &State, w: &What) -> Option<Goal> {
             Pill::Shot => return goal(st, &What::Shot),
             Pill::Code => return goal(st, &What::Code),
             Pill::Next(_) => return goal(st, &What::Calendar),
+            Pill::Timer => return goal(st, &What::Timer),
             _ => return goal(st, &What::Home),
         },
         What::Home => (Page::Home, "", tr("Home panel")),
+        What::Timer | What::Island(Island::Twin) => (Page::Home, tr("Timer and focus"), tr("Timer")),
         What::Shot => (Page::Alerts, tr("Screenshots"), tr("Screenshots")),
         What::Code => (Page::Alerts, tr("Offer login codes"), tr("Login code")),
         What::Calendar => (Page::Feeds, "", tr("Clock and calendar")),
         What::Weather => (Page::Feeds, tr("Town"), tr("Weather")),
         What::Start => (Page::Search, "", tr("Start and search")),
         What::Clips => (Page::Privacy, tr("Remember what I copy"), tr("Clipboard")),
-        What::Island(Island::Status) | What::Widget(Island::Status | Island::Pill) => return None,
+        What::Island(Island::Status) | What::Widget(Island::Status | Island::Pill | Island::Twin) => return None,
         What::Island(Island::Apps) | What::Widget(Island::Apps) => (Page::Bar, tr("Magnify icons"), tr("Apps")),
         What::Island(Island::Ai) | What::Widget(Island::Ai) => (Page::Ai, "", tr("AI limits")),
         What::Island(i) | What::Widget(i) => (Page::Bar, island_name(*i), island_name(*i)),
@@ -541,7 +544,7 @@ mod tests {
     fn goals_lead_to_rows_that_exist() {
         let source = include_str!("settings.rs").split("fn rows(").nth(1).unwrap();
         let st = State::new(Config::default(), smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, tongue: Default::default() });
-        let panels = [What::Home, What::Shot, What::Code, What::Calendar, What::Weather, What::Start, What::Clips];
+        let panels = [What::Home, What::Timer, What::Island(Island::Twin), What::Shot, What::Code, What::Calendar, What::Weather, What::Start, What::Clips];
         for w in panels.into_iter().chain(Island::ALL.iter().map(|i| What::Widget(*i))) {
             let Some(to) = goal(&st, &w) else { continue };
             let island = Island::ALL.iter().any(|i| !i.fixed() && island_name(*i) == to.row);

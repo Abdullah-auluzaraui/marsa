@@ -9,6 +9,10 @@ those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the prog
 
 - Click the cover of what is playing and the song takes the whole panel: the cover from edge to edge, melting into its own colours.
   Click it again to go back. Shuffle and repeat are there too, for players that have them.
+- Music and a timer no longer fight over the pill. While both run, it parts in two: the song keeps its pill, and the timer gets a small one
+  beside it. They join again when either is over. Click one to open it, and the other waits next to it as a circle: click that to change over.
+  Nothing else leaves the bar for it; the title of the song makes room.
+- The timer has a panel of its own there, with the time in large digits. Point at the ring in the small pill to pause.
 - Browsers hand out only a tiny cover. Click *Clear cover* on the large song and Marsa looks for a sharp one, for this and every other song.
   It sends the title and the artist to the search of Apple and of YouTube, so it is off until you ask for it.
 - The panel opens the way you left it, with the song large or small. To always open it small, turn off *Remember the size of the song* in the

@@ -172,6 +172,9 @@ What a screen shows of the bar is one of four things (`Side` in `shell/overlay.r
 of the screen, or nothing. A pure function decides, from whether the bar is unwanted there (a full-screen window, the setting, a window that
 reaches it), whether the pointer called it back, whether something of it is open, and whether the pill has something to say.
 
+- There can be two pills (`Island::Twin`), when `State::split` says so. The second one is in no order of the settings: `layout::islands` puts it
+  at the end of the first. `Ctx::folded` names the one that is only a circle: the other one of an open panel, or the second pill when its full
+  width would cost somebody a place on the bar. It lies below the first while it comes out or goes back (`Surface::part` and `join`).
 - The islands are one row in the middle of the screen. A pill that comes out alone takes the middle itself, and slides to its place in the row
   if the rest of the bar follows.
 - With nothing to show, the window is hidden too, so the system can hand the screen to a video or a game directly.
@@ -327,7 +330,7 @@ Every file is written next to the old one and then swapped in, so a power cut le
 
 - `marsa --try` starts beside the taskbar and takes no keys.
 - `marsa --render <view> out.png [light] [ar] [scale=1.5] [wall=picture.jpg]` paints one view with made-up data and no window: `bar`, `home`,
-  `calendar`, `todo`, `notes`, `start`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `pill-timer`, `update`, `updating`…
+  `calendar`, `todo`, `notes`, `start`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `pill-timer`, `twin`, `timer`, `bar-twin`, `update`, `updating`…
 - `marsa --render layers <folder> <view>…` takes views apart: the content without the glass, icons on their own, and `layers.json` with where it all goes.
   Views can have a value there, such as `pill-volume:0.4` or `search:timer 10`. Pictures are put together from these.
 - `SMOOTH_HOME` is the data folder. Two copies with different folders can run at once.

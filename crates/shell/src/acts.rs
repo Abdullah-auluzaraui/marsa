@@ -168,9 +168,8 @@ impl App {
                 self.dirty |= topic::TIMER;
             }
             Act::TimerStop => {
-                self.st.timer = None;
+                self.end_timer();
                 self.cancel(Tick::Second);
-                self.dirty |= topic::TIMER;
             }
 
             Act::Tab(t) => {

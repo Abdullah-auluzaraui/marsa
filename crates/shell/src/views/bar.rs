@@ -58,28 +58,36 @@ impl<'a, 'p> Flow<'_, 'a, 'p> {
 }
 
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, i: Island) -> (f32, f32) {
-    let h = if i == Island::Pill { pill_height(st) } else { H };
+    let h = height(st, ctx, i);
+    if ctx.folded == Some(i) {
+        return (h, h);
+    }
     let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h };
     island(&mut f, st, ctx, i);
     (f.x.ceil(), h)
 }
-fn pill_height(st: &State) -> f32 {
-    match st.pill() {
-        Pill::Toast => 62.0,
-        _ => PILL_H,
+pub fn height(st: &State, ctx: Ctx, i: Island) -> f32 {
+    match i {
+        Island::Pill if ctx.folded != Some(i) && st.pill() == Pill::Toast => 62.0,
+        Island::Pill | Island::Twin => PILL_H,
+        _ => H,
     }
 }
 pub fn draw(ui: &mut Ui, i: Island) {
     let (st, ctx, c, h) = (ui.st, ui.ctx, ui.c, ui.p.area().h);
     let sh = ui.p.shared();
-    if let Some(whole) = whole(st, i) {
+    let folded = ctx.folded == Some(i);
+    if let Some(whole) = whole(st, i, folded) {
         let a = ui.p.area();
         let s = ui.spot(a, &whole.0, super::radius(&What::Island(i), a.h), whole.1);
         s.alt = Act::Open(What::Menu(bar_menu(st, &What::Island(i))));
         s.detail = detail(st, i);
         s.take = st.shot.map(|s| s.id).filter(|_| i == Island::Pill && st.pill() == Pill::Shot);
         // Without words on it, it says them when pointed at.
-        s.tip = (i == Island::Ai && st.cfg.ai.detail == Detail::Rings).then(|| s.detail.clone());
+        s.tip = (i == Island::Ai && st.cfg.ai.detail == Detail::Rings).then(|| s.detail.clone()).or_else(|| folded.then(|| s.label.clone()));
+    }
+    if folded {
+        return circle(ui, i);
     }
     island(&mut Flow { ui: Some(ui), sh, c, x: 0.0, h }, st, ctx, i);
 }
@@ -98,17 +106,20 @@ fn detail(st: &State, i: Island) -> String {
             what + &all.join(", ")
         }
         Island::ScreenTime => span(st.screen.total(Date::of(st.now))),
+        Island::Twin => st.timer.as_ref().map_or(String::new(), |t| countdown(t.left().as_secs_f32().ceil() as i64)),
         _ => String::new(),
     }
 }
 
 /// Islands that are one big button: what they are called and what they open.
-fn whole(st: &State, i: Island) -> Option<(String, Act)> {
+fn whole(st: &State, i: Island, folded: bool) -> Option<(String, Act)> {
     if st.cfg.bar.together().contains(&i) {
         return None;
     }
     let w = |s: &'static str| Some((tr(s).to_string(), Act::Toggle(What::Widget(i))));
     match i {
+        Island::Twin => Some((timer_name(st).into(), Act::Toggle(What::Timer))),
+        Island::Pill if folded => Some((st.track.as_ref().map_or(tr("Home").to_string(), |t| t.title.clone()), Act::Toggle(What::Home))),
         Island::Pill => Some(match st.pill() {
             Pill::Toast => {
                 let t = st.toast.as_ref()?;
@@ -308,7 +319,8 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
     let c = f.c;
     let day = Date::of(st.now);
     match i {
-        Island::Pill => return pill(f, st),
+        Island::Pill => return pill(f, st, ctx),
+        Island::Twin => return twin(f, st),
         Island::Apps => return apps(f, st, ctx),
         Island::Status => {
             f.gap(6.0);
@@ -595,8 +607,64 @@ pub fn shot_place(st: &State) -> Option<Rect> {
     Some(rect(SHOT_GAP, (PILL_H - SHOT_H) / 2.0, w, SHOT_H))
 }
 
-fn pill(f: &mut Flow, st: &State) {
+/// What the timer is for.
+fn timer_name(st: &State) -> &'static str {
+    match &st.timer {
+        Some(t) if t.paused.is_some() => tr("Paused"),
+        Some(t) if t.focus => tr("Focus"),
+        _ => tr("Timer"),
+    }
+}
+/// How much of the timer is left. The ring is `size` across.
+pub fn timer_ring(ui: &mut Ui, r: Rect, size: f32) {
+    let c = ui.c;
+    let Some(t) = &ui.st.timer else { return };
+    ui.p.ring(r.cx(), r.cy(), size * 0.43, size * 0.107, t.left().as_secs_f32() / t.total.max(1) as f32, c.accent, c.track);
+    ui.p.icon(if t.focus { g::FOCUS } else { g::TIMER }, r, size * 0.39, c.dim);
+}
+/// The key of the timer, the same as that of the music.
+pub fn timer_key(ui: &mut Ui, r: Rect) {
+    let Some(t) = &ui.st.timer else { return };
+    let runs = t.paused.is_none();
+    play_key(ui, r, runs);
+    let l = if runs { tr("Pause") } else { tr("Resume") };
+    ui.spot(r, l, r.h / 2.0, Act::TimerPause).tip = Some(l.into());
+}
+/// The timer beside the song. Pointed at, its ring becomes the key, like the wave of the music does.
+fn twin(f: &mut Flow, st: &State) {
     let c = f.c;
+    let Some(t) = &st.timer else { return };
+    f.gap(7.0);
+    f.add(32.0, |ui, r| {
+        let r = r.center(32.0, 32.0);
+        if t.paused.is_some() || st.over == Some(Over::Twin) {
+            timer_key(ui, r);
+        } else {
+            timer_ring(ui, r, 28.0);
+        }
+    });
+    f.gap(8.0);
+    f.sized(&countdown(t.left().as_secs_f32().ceil() as i64), &countdown(t.total), 15.0, 600, c.text);
+    f.gap(15.0);
+}
+/// What is left of a pill while the other one is open.
+fn circle(ui: &mut Ui, i: Island) {
+    let (st, r) = (ui.st, ui.p.area());
+    if i == Island::Twin {
+        return timer_ring(ui, r, 30.0);
+    }
+    let r = r.center(30.0, 30.0);
+    match (st.cover(), &st.track) {
+        (Some(k), _) => ui.p.image(&k.pic, r, r.w * COVER_ROUND, 1.0),
+        (_, Some(t)) => ui.picture(&IconRef::App(t.app.clone()), r),
+        _ => {}
+    }
+}
+
+fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
+    let c = f.c;
+    // Two pills take no more of the bar than one does.
+    let given = if st.split() { size(st, f.sh, Ctx { folded: None, ..ctx }, Island::Twin).0 + crate::layout::GAP } else { 0.0 };
     match st.pill() {
         Pill::Idle => {
             f.gap(18.0);
@@ -644,7 +712,7 @@ fn pill(f: &mut Flow, st: &State) {
             });
             f.gap(10.0);
             let w = f.sh.measure(&t.title, 13.0, 600, None).0.max(f.sh.measure(line, 11.5, 400, None).0).ceil() + 2.0;
-            let shown = w.clamp(60.0, 210.0);
+            let shown = w.min(210.0 - given).max(60.0);
             f.add(shown, |ui, r| {
                 let full = ui.p.measure(&t.title, 13.0, 600);
                 let (title, artist) = if line.is_empty() { (r, None) } else { (rect(r.x, 6.0, r.w, 18.0), Some(rect(r.x, 23.0, r.w, 16.0))) };
@@ -675,31 +743,13 @@ fn pill(f: &mut Flow, st: &State) {
             let Some(t) = &st.timer else { return };
             let left = t.left().as_secs_f32();
             f.gap(10.0);
-            f.add(28.0, |ui, r| {
-                ui.p.ring(r.cx(), r.cy(), 12.0, 3.0, left / t.total.max(1) as f32, c.accent, c.track);
-                ui.p.icon(if t.focus { g::FOCUS } else { g::TIMER }, r, 11.0, c.dim);
-            });
+            f.add(28.0, |ui, r| timer_ring(ui, r, 28.0));
             f.gap(10.0);
             f.sized(&countdown(left.ceil() as i64), &countdown(t.total), 15.0, 600, c.text);
             f.gap(8.0);
-            f.text(
-                if t.paused.is_some() {
-                    tr("Paused")
-                } else if t.focus {
-                    tr("Focus")
-                } else {
-                    tr("Timer")
-                },
-                12.5,
-                400,
-                c.dim,
-            );
+            f.text(timer_name(st), 12.5, 400, c.dim);
             f.gap(10.0);
-            f.add(30.0, |ui, r| {
-                let r = r.center(30.0, 30.0);
-                let (gl, l) = if t.paused.is_some() { (g::PLAY, tr("Resume")) } else { (g::PAUSE, tr("Pause")) };
-                ui.icon_button(r, gl, l, Act::TimerPause);
-            });
+            f.add(32.0, |ui, r| timer_key(ui, r.center(32.0, 32.0)));
             f.gap(8.0);
         }
         Pill::Toast => {
@@ -713,7 +763,7 @@ fn pill(f: &mut Flow, st: &State) {
             });
             f.gap(13.0);
             let body = n.body.replace('\n', " · ");
-            let w = f.sh.measure(&n.title, 13.5, 600, None).0.max(f.sh.measure(&body, 12.5, 400, None).0).clamp(150.0, 330.0).ceil() + 2.0;
+            let w = f.sh.measure(&n.title, 13.5, 600, None).0.max(f.sh.measure(&body, 12.5, 400, None).0).clamp(150.0, 330.0 - given).ceil() + 2.0;
             f.add(w, |ui, r| {
                 ui.text(if n.title.is_empty() { &n.app } else { &n.title }, rect(r.x, 11.0, r.w, 20.0), 13.5, 600, c.text);
                 ui.text(if body.is_empty() { &n.app } else { &body }, rect(r.x, 31.0, r.w, 18.0), 12.5, 400, c.dim);

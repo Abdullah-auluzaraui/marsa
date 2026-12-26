@@ -1,5 +1,5 @@
 //! The pill's main panel: music, timer, things kept. And the clock's: the calendar.
-use super::bar::{greeting, music_color, play_key};
+use super::bar::{greeting, music_color, play_key, timer_key, timer_ring};
 use crate::scene::{self, Scene};
 use crate::state::*;
 use crate::ui::*;
@@ -454,6 +454,27 @@ fn media(ui: &mut Ui) {
     }
 }
 
+pub const TIMER_SIZE: (f32, f32) = (320.0, 146.0);
+/// The timer on a panel of its own, which grows out of the second pill.
+pub fn timer_panel(ui: &mut Ui) {
+    let (st, c) = (ui.st, ui.c);
+    let Some(t) = &st.timer else { return };
+    let mut a = ui.p.area().inset(18.0, 18.0);
+    ui.button(a.cut_bottom(36.0), None, tr("End"), Kind::Normal, Act::TimerStop);
+    a.cut_bottom(14.0);
+    timer_ring(ui, a.cut_left(60.0), 60.0);
+    a.cut_left(14.0);
+    timer_key(ui, a.cut_right(44.0).center(44.0, 44.0));
+    a.cut_right(8.0);
+    ui.text(&countdown(t.left().as_secs_f32().ceil() as i64), rect(a.x, a.y + 2.0, a.w, 36.0), 30.0, 600, c.text);
+    let line = match (t.paused.is_some(), t.focus) {
+        (true, _) => tr("Paused"),
+        (_, true) => tr("Focus: alerts are quiet"),
+        _ => tr("Timer"),
+    };
+    ui.text(line, rect(a.x, a.y + 39.0, a.w, 18.0), 12.0, 400, c.dim);
+}
+
 fn timer(ui: &mut Ui, r: Rect) {
     let (st, c) = (ui.st, ui.c);
     ui.card(r);
@@ -461,13 +482,12 @@ fn timer(ui: &mut Ui, r: Rect) {
     if let Some(t) = &st.timer {
         let left = t.left().as_secs_f32();
         let ring = a.cut_left(34.0);
-        ui.p.ring(ring.cx(), ring.cy(), 13.0, 3.2, left / t.total.max(1) as f32, c.accent, c.track);
+        timer_ring(ui, ring, 30.0);
         a.cut_left(10.0);
         ui.text(&countdown(left.ceil() as i64), a.cut_left(86.0), 20.0, 600, c.text);
-        ui.icon_button(a.cut_right(34.0), g::CLOSE, tr("End"), Act::TimerStop);
+        ui.icon_button(a.cut_right(34.0), g::CLOSE, tr("End"), Act::TimerStop).tip = Some(tr("End").into());
         a.cut_right(4.0);
-        let (gl, l) = if t.paused.is_some() { (g::PLAY, tr("Resume")) } else { (g::PAUSE, tr("Pause")) };
-        ui.icon_button(a.cut_right(34.0), gl, l, Act::TimerPause);
+        timer_key(ui, a.cut_right(34.0).center(32.0, 32.0));
         ui.text(if t.focus { tr("Focus: alerts are quiet") } else { tr("Timer") }, a, 12.5, 400, c.dim);
         return;
     }
