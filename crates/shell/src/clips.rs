@@ -55,6 +55,8 @@ pub struct Flight {
 /// How long a screenshot stays after somebody looked at it, and after a drag that came to nothing.
 const LINGER: Duration = Duration::from_millis(2500);
 const AGAIN: Duration = Duration::from_secs(5);
+/// The Snipping Tool copies its screenshot twice, a moment apart.
+const TWICE: Duration = Duration::from_secs(2);
 /// The Snipping Tool tells about its screenshot too.
 const SNIPPING: &str = "Microsoft.ScreenSketch_";
 /// How many large pictures stay in memory while the list is open.
@@ -295,7 +297,7 @@ impl App {
     // A screenshot on offer.
 
     fn offer(&mut self, id: u64, p: Pixels) {
-        if !self.st.cfg.alerts.shots || self.game {
+        if !self.st.cfg.alerts.shots || self.game || just_offered(self.shot_at, id, Instant::now()) {
             return;
         }
         let Some(path) = self.st.stash.get(id).and_then(|i| i.face()).map(str::to_string) else { return };
@@ -308,7 +310,7 @@ impl App {
         if self.panel() == Some(&What::Shot) {
             self.close(false);
         }
-        self.shot_at = Some(Instant::now());
+        self.shot_at = Some((id, Instant::now()));
         let away = !self.motion.flight().is_zero();
         let until = Instant::now() + Duration::from_secs(self.st.cfg.alerts.seconds as u64) + self.motion.flight();
         self.st.shot = Some(Shot { id, until, away });
@@ -353,7 +355,7 @@ impl App {
     }
     /// Is this the Snipping Tool telling what the pill already shows?
     pub fn told_by_shot(&self, aumid: &str) -> bool {
-        aumid.starts_with(SNIPPING) && self.shot_at.is_some_and(|t| t.elapsed() < Duration::from_secs(5))
+        aumid.starts_with(SNIPPING) && self.shot_at.is_some_and(|(_, t)| t.elapsed() < Duration::from_secs(5))
     }
     pub fn draw_on(&mut self, path: String) {
         self.expect();
@@ -472,5 +474,24 @@ impl App {
             }
         }
         self.aside();
+    }
+}
+
+/// Is this the screenshot that was offered a moment ago, copied once more?
+fn just_offered(last: Option<(u64, Instant)>, id: u64, now: Instant) -> bool {
+    last.is_some_and(|(was, at)| was == id && now.duration_since(at) < TWICE)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_screenshot_copied_twice_is_offered_once() {
+        let at = Instant::now();
+        let after = |ms| at + Duration::from_millis(ms);
+        assert!(!just_offered(None, 7, at));
+        assert!(just_offered(Some((7, at)), 7, after(200)));
+        assert!(!just_offered(Some((7, at)), 8, after(200)), "another one, right after");
+        assert!(!just_offered(Some((7, at)), 7, after(5000)), "the same one, copied again later");
     }
 }

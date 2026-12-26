@@ -282,8 +282,8 @@ pub struct App {
     // What was copied; see `clips`.
     pub pasting: Option<crate::clips::Pasting>,
     pub flight: Option<crate::clips::Flight>,
-    /// When the last screenshot was offered.
-    pub shot_at: Option<Instant>,
+    /// The last screenshot that was offered, and when.
+    pub shot_at: Option<(u64, Instant)>,
     /// The last version of a screenshot that is being drawn on.
     pub sketch: Option<u64>,
     /// What is being dragged into another program.
