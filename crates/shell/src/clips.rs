@@ -298,6 +298,10 @@ impl App {
         if !self.st.cfg.alerts.shots || self.game {
             return;
         }
+        // The Snipping Tool copies the same picture twice.
+        if self.st.shot.is_some_and(|s| s.id == id) {
+            return;
+        }
         let Some(path) = self.st.stash.get(id).and_then(|i| i.face()).map(str::to_string) else { return };
         let b = Bitmap::new(p.w, p.h, p.bgra);
         self.st.icons.borrow_mut().insert(format!("{BIG}{path}"), Some(b.clone()));
