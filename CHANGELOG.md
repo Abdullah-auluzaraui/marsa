@@ -33,6 +33,7 @@ those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the prog
 - Switches, choices, the tabs of the Home panel and the chosen day of the calendar glide to their new place instead of jumping there.
 - The descriptions in the settings are easier to read, and Privacy tells what clear covers send.
 - To go to where a song plays, click its title or its artist. The cover itself now makes the song larger.
+- A screenshot flies into the pill once, not twice.
 
 ## 0.7.2
 
