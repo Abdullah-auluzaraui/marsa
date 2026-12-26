@@ -655,7 +655,7 @@ fn circle(ui: &mut Ui, i: Island) {
     }
     let r = r.center(30.0, 30.0);
     match (st.cover(), &st.track) {
-        (Some(k), _) => ui.p.image(&k.pic, r, r.w * COVER_ROUND, 1.0),
+        (Some(k), _) => ui.p.image(&k.pic, r, r.w / 2.0, 1.0),
         (_, Some(t)) => ui.picture(&IconRef::App(t.app.clone()), r),
         _ => {}
     }
