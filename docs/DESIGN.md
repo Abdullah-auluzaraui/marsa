@@ -117,6 +117,10 @@ not return within the time Windows allows, it would be removed without notice, s
 its idea of the held keys with the real one, since key releases disappear behind the lock screen and administrator prompts. And a release always
 goes where its press went: if Windows saw Ctrl go down and not come up, it would stay down for every program.
 
+A game in full screen gets every key but the Windows key on its own. Left to Windows, that one would open its Start menu, which takes the game out
+of the front, so we would come back and the next press would open ours as well. Where we do not see the keys, over a program that runs as administrator,
+it opens all the same; then the next press goes to Windows, which closes it.
+
 ## Handing on the keyboard
 
 Start needs the keyboard, so its window is the one in front when something is launched from it. Windows lets a program we start take over from there,

@@ -970,6 +970,10 @@ impl App {
         };
         match k {
             Key::Win => {
+                // Pressed in a game: we have to be there again before anything can open.
+                if self.game {
+                    self.for_game(false);
+                }
                 if self.shown.panel.is_some() && !self.soft && self.panel() != Some(&What::Start) {
                     self.close(true)
                 } else {

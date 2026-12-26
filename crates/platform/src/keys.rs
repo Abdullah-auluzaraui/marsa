@@ -37,6 +37,8 @@ pub static WIN: AtomicBool = AtomicBool::new(false);
 pub static ALT_TAB: AtomicBool = AtomicBool::new(false);
 pub static VOLUME: AtomicBool = AtomicBool::new(false);
 pub static CLIPS: AtomicBool = AtomicBool::new(false);
+/// Set by the shell while a game is full screen: it gets every key but the Windows key on its own.
+pub static GAME: AtomicBool = AtomicBool::new(false);
 /// Set by the shell while the window switcher is open.
 pub static SWITCHING: AtomicBool = AtomicBool::new(false);
 static THREAD: AtomicU32 = AtomicU32::new(0);
@@ -82,6 +84,10 @@ struct On {
     volume: bool,
     clips: bool,
     switching: bool,
+    /// Only the Windows key on its own is ours.
+    game: bool,
+    /// The Start menu of Windows is open. The key closes it, as long as Windows gets to see it.
+    theirs: bool,
 }
 
 /// The modifiers as Windows sees them.
@@ -139,7 +145,7 @@ impl Machine {
                     }
                 } else {
                     self.win = false;
-                    if !self.used && (on.win || self.kept) {
+                    if !self.used && (on.win && !on.theirs || self.kept) {
                         out.mask = true;
                         if !self.kept {
                             out.key = Some(Key::Win);
@@ -194,7 +200,7 @@ impl Machine {
             if !self.alt && !self.down[VK_LCONTROL.0 as usize] && !self.down[VK_RCONTROL.0 as usize] {
                 let k = match vk {
                     0x56 if on.clips && !self.shift => Some(Key::Clips),
-                    _ if !on.win => None,
+                    _ if !on.win || on.game => None,
                     0x31..=0x39 => Some(Key::App(vk as usize - 0x31, self.shift)),
                     0x41 if !self.shift => Some(Key::Quick),
                     0x42 if !self.shift => Some(Key::Tray),
@@ -257,6 +263,20 @@ pub fn language() -> Option<String> {
         (n > 0).then(|| crate::util::text(&b).to_uppercase()).map(|s| if s == "AR" { "ع".into() } else { s })
     }
 }
+/// Is the Start menu of Windows, or its search, in front?
+fn their_start() -> bool {
+    unsafe {
+        let h = GetForegroundWindow();
+        let mut b = [0u16; 32];
+        let n = GetClassNameW(h, &mut b).max(0) as usize;
+        // Cheap to ask, and enough nearly always.
+        if String::from_utf16_lossy(&b[..n]) != "Windows.UI.Core.CoreWindow" {
+            return false;
+        }
+        let exe = crate::util::process_path(crate::wins::pid(h)).unwrap_or_default().to_lowercase();
+        ["\\startmenuexperiencehost.exe", "\\searchhost.exe"].iter().any(|e| exe.ends_with(e))
+    }
+}
 /// Is something held down that would turn Ctrl+V into something else, or Enter, which would repeat?
 pub fn busy() -> bool {
     [VK_LWIN, VK_RWIN, VK_SHIFT, VK_CONTROL, VK_MENU, VK_RETURN, VK_V].iter().any(|k| unsafe { GetAsyncKeyState(k.0 as i32) } < 0)
@@ -268,7 +288,18 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
             let k = &*(l.0 as *const KBDLLHOOKSTRUCT);
             if k.dwExtraInfo != OURS {
                 let down = matches!(w.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
-                let on = On { win: WIN.load(Relaxed), alt_tab: ALT_TAB.load(Relaxed), volume: VOLUME.load(Relaxed), clips: CLIPS.load(Relaxed), switching: SWITCHING.load(Relaxed) };
+                let game = GAME.load(Relaxed);
+                let ours = |k: &AtomicBool| !game && k.load(Relaxed);
+                let win = WIN.load(Relaxed);
+                let on = On {
+                    win,
+                    alt_tab: ours(&ALT_TAB),
+                    volume: ours(&VOLUME),
+                    clips: ours(&CLIPS),
+                    switching: SWITCHING.load(Relaxed),
+                    game,
+                    theirs: win && !down && matches!(VIRTUAL_KEY(k.vkCode as u16), VK_LWIN | VK_RWIN) && their_start(),
+                };
                 let v = STATE.with_borrow_mut(|(m, post)| {
                     let held = |v: VIRTUAL_KEY| GetAsyncKeyState(v.0 as i32) < 0;
                     let v = VIRTUAL_KEY(k.vkCode as u16);
@@ -336,7 +367,7 @@ pub fn start(post: Post<Key>) {
     });
     let _ = rx.recv_timeout(std::time::Duration::from_secs(2));
 }
-/// Remove the hook entirely, for example while a game runs.
+/// Remove the hook entirely.
 pub fn stop() {
     let t = THREAD.load(Relaxed);
     if t != 0 {
@@ -356,7 +387,7 @@ pub fn stop() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const ALL: On = On { win: true, alt_tab: true, volume: true, clips: true, switching: false };
+    const ALL: On = On { win: true, alt_tab: true, volume: true, clips: true, switching: false, game: false, theirs: false };
     fn run(m: &mut Machine, on: &On, keys: &[(u16, bool)]) -> Vec<Verdict> {
         keys.iter().map(|k| m.step(k.0, k.1, on)).collect()
     }
@@ -369,6 +400,39 @@ mod tests {
         let v = run(&mut Machine::default(), &ALL, &[(LWIN, true), (LWIN, true), (LWIN, false)]);
         assert_eq!(v[2], Verdict { swallow: false, mask: true, key: Some(Key::Win) });
         assert!(v.iter().all(|v| !v.swallow));
+    }
+    #[test]
+    fn a_game_gets_every_key_but_win_alone() {
+        // As the hook asks while a game is full screen.
+        let on = On { alt_tab: false, volume: false, clips: false, game: true, ..ALL };
+        let v = run(&mut Machine::default(), &on, &[(LWIN, true), (LWIN, false)]);
+        assert_eq!(v[1], Verdict { swallow: false, mask: true, key: Some(Key::Win) }, "never the Start menu of Windows");
+        let keys = [
+            (0x57, true),
+            (0x57, false),
+            (LWIN, true),
+            (0x31, true),
+            (0x31, false),
+            (0x41, true),
+            (0x41, false),
+            (0x56, true),
+            (LWIN, false),
+            (ALT, true),
+            (TAB, true),
+            (ALT, false),
+            (VK_VOLUME_UP.0, true),
+        ];
+        assert!(run(&mut Machine::default(), &on, &keys).iter().all(|v| *v == Verdict::default()));
+    }
+    #[test]
+    fn win_closes_the_start_menu_of_windows() {
+        // It opens without us where we do not see the keys, as over a program that runs as administrator.
+        let on = On { theirs: true, ..ALL };
+        let v = run(&mut Machine::default(), &on, &[(LWIN, true), (LWIN, false)]);
+        assert!(v.iter().all(|v| *v == Verdict::default()), "ours would open next to it");
+        // What we kept is still hidden from Windows.
+        let v = run(&mut Machine::default(), &on, &[(LWIN, true), (0x33, true), (0x33, false), (LWIN, false)]);
+        assert!(v[3].mask);
     }
     #[test]
     fn windows_shortcuts_stay_with_windows() {
@@ -440,7 +504,7 @@ mod tests {
     }
     #[test]
     fn everything_off_changes_nothing() {
-        let off = On { win: false, alt_tab: false, volume: false, clips: false, switching: false };
+        let off = On { win: false, alt_tab: false, volume: false, clips: false, ..ALL };
         let v = run(&mut Machine::default(), &off, &[(LWIN, true), (0x31, true), (0x56, true), (LWIN, false), (ALT, true), (TAB, true), (ALT, false), (VK_VOLUME_UP.0, true)]);
         assert!(v.iter().all(|v| *v == Verdict::default()));
     }

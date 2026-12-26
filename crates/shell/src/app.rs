@@ -1339,19 +1339,9 @@ impl App {
 
     /// Hide the taskbar, take the keys: whatever the settings say.
     pub fn take_over(&mut self) {
+        self.take_keys();
         let g = &self.st.cfg.general;
         let on = !self.run.trial;
-        keys::WIN.store(on && g.win_key, Relaxed);
-        keys::ALT_TAB.store(on && g.alt_tab, Relaxed);
-        keys::VOLUME.store(on && g.media_keys, Relaxed);
-        // The list of Windows does the job when ours has nothing to show.
-        let clips = g.clips_key && self.st.cfg.feeds.clipboard;
-        keys::CLIPS.store(on && clips, Relaxed);
-        if on && !self.game && (g.win_key || g.alt_tab || g.media_keys || clips) {
-            keys::start(self.link.post(Msg::Key));
-        } else {
-            keys::stop();
-        }
         if on && g.replace_taskbar {
             taskbar::hide();
             self.after(Tick::Cover, 500);
@@ -1364,6 +1354,38 @@ impl App {
             self.st.tray.clear();
         }
         self.reserve();
+    }
+    fn take_keys(&self) {
+        let g = &self.st.cfg.general;
+        let on = !self.run.trial;
+        keys::WIN.store(on && g.win_key, Relaxed);
+        keys::ALT_TAB.store(on && g.alt_tab, Relaxed);
+        keys::VOLUME.store(on && g.media_keys, Relaxed);
+        // The list of Windows does the job when ours has nothing to show.
+        let clips = g.clips_key && self.st.cfg.feeds.clipboard;
+        keys::CLIPS.store(on && clips, Relaxed);
+        keys::GAME.store(self.game, Relaxed);
+        // Without the Windows key, its Start menu would open over the game, and ours with the next press.
+        if on && (g.win_key || !self.game && (g.alt_tab || g.media_keys || clips)) {
+            keys::start(self.link.post(Msg::Key));
+        } else {
+            keys::stop();
+        }
+    }
+    /// Hide everything for a game and leave it the keys, or come back.
+    pub fn for_game(&mut self, game: bool) {
+        self.game = game;
+        if game {
+            self.close(false);
+        } else if !keys::busy() {
+            // Windows removes a hook that was too slow once, as may happen under the load of a game, and tells nobody.
+            keys::stop();
+        }
+        self.take_keys();
+        for s in &self.screens {
+            s.vanish(game);
+        }
+        self.dirty |= topic::CLOCK;
     }
     /// Keep maximised windows off the bar, or keep an eye on whether they reach it.
     fn reserve(&mut self) {
@@ -1464,23 +1486,18 @@ impl App {
                 covered.push(s.m.id);
             }
         }
-        let game = self.st.cfg.games.step_aside && !covered.is_empty() && {
+        // Start may be open over the game. Windows still says that one is running.
+        let ours = self.screens.iter().any(|s| s.input == front);
+        let game = self.st.cfg.games.step_aside && !ours && !covered.is_empty() && {
             let exe = self.st.wins.iter().find(|w| w.hwnd == front).map(|w| w.exe.to_lowercase()).unwrap_or_default();
             let known = exe.contains("\\steamapps\\common\\") || self.st.cfg.games.exes.iter().any(|e| exe.ends_with(&e.to_lowercase()));
             wins::fullscreen(front).is_some() && known || wins::game_running()
         };
         if game != self.game {
-            self.game = game;
-            if game {
-                self.close(false);
-                keys::stop();
-            } else {
+            self.for_game(game);
+            if !game {
                 self.take_over();
             }
-            for s in &self.screens {
-                s.vanish(game);
-            }
-            self.dirty |= topic::CLOCK;
         }
         if let Some(m) = self.revealed {
             // Shown by the pointer at the edge; hidden again once the pointer is elsewhere.
