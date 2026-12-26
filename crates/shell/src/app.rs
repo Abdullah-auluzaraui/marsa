@@ -673,7 +673,8 @@ impl App {
                 self.after(Tick::Gear, 5 * 60_000);
             }
             Tick::Unhover => {
-                if self.soft {
+                // Its menu reaches beyond it, so on the way there the pointer leaves the panel.
+                if self.soft && self.shown.menu.is_none() {
                     self.close(false);
                 }
             }
@@ -1734,6 +1735,7 @@ impl App {
         self.shown.tip = None;
         self.lent = None;
         let Some(p) = self.shown.panel.take() else { return };
+        self.cancel(Tick::Unhover);
         self.commit_field();
         self.set_field(None);
         self.forget_password();
@@ -1759,6 +1761,11 @@ impl App {
         if self.shown.menu.take().is_some() {
             self.focus = None;
             self.dirty |= topic::VIEW;
+            // The panel stayed for its menu. Now it leaves, unless the next repaint finds the pointer on it.
+            if self.soft {
+                self.hover = None;
+                self.later(Tick::Unhover, crate::input::LEAVE);
+            }
         }
     }
     pub fn open_menu(&mut self, what: What, monitor: isize, x: f32, y: f32) {
