@@ -50,6 +50,7 @@ pub mod g {
     pub const PASTE: char = '\u{E77F}';
     pub const CAMERA: char = '\u{E722}';
     pub const MIC: char = '\u{E720}';
+    pub const MIC_OFF: char = '\u{EC54}';
     pub const SUN: char = '\u{E706}';
     pub const NIGHT: char = '\u{F08C}';
     pub const TIMER: char = '\u{E916}';
@@ -170,6 +171,12 @@ pub enum Drawn {
     Hint(char),
     /// The key that plays and pauses.
     Key(bool),
+    /// A key that silences something, and whether it is silent.
+    Mute(char, bool),
+    /// Someone without a picture: their letter, or how many they are.
+    Face(String),
+    /// Around whoever is heard.
+    Halo(Color),
     /// How much of a timer is left, and what it is for.
     Ring(f32, char),
     /// Words that come and go by themselves: size and colour.
@@ -190,6 +197,9 @@ impl PartialEq for Drawn {
             }
             (Drawn::Hint(a), Drawn::Hint(b)) => a == b,
             (Drawn::Key(a), Drawn::Key(b)) => a == b,
+            (Drawn::Mute(a, x), Drawn::Mute(b, y)) => a == b && x == y,
+            (Drawn::Halo(a), Drawn::Halo(b)) => a == b,
+            (Drawn::Face(a), Drawn::Face(b)) => a == b,
             (Drawn::Ring(a, g), Drawn::Ring(b, h)) => a == b && g == h,
             (Drawn::Words(a, s, x), Drawn::Words(b, t, y)) => a == b && s == t && x == y,
             (Drawn::Label(a, g, x), Drawn::Label(b, h, y)) => a == b && g == h && x == y,
@@ -416,6 +426,20 @@ impl<'a, 'p> Ui<'a, 'p> {
         s.glow = None;
         s.value = v;
     }
+    /// A thin one with a knob, for a row that has its name above. Filled `from` there to the knob.
+    pub fn thin_slider(&mut self, r: Rect, from: f32, value: f32, label: &str, slide: Slide) {
+        let v = value.clamp(0.0, 1.0);
+        let b = rect(r.x, r.cy() - 3.0, r.w, 6.0);
+        self.p.fill(b, 3.0, self.c.track);
+        let at = |v: f32| b.x + 6.0 + (b.w - 12.0) * v;
+        let (x0, x1) = (if from == 0.0 { b.x } else { at(from.min(v)) }, at(from.max(v)));
+        self.p.fill(rect(x0, b.y, (x1 - x0).max(6.0), 6.0), 3.0, self.c.accent);
+        self.p.circle(at(v), b.cy(), 7.0, self.c.accent.mix(self.c.text, 0.35));
+        let s = self.spot(r, label, 0.0, Act::Slide(slide));
+        s.role = Role::Slider;
+        s.glow = None;
+        s.value = v;
+    }
     pub fn segments(&mut self, r: Rect, items: &[(String, bool, Act)]) {
         self.p.fill(r, 12.0, self.c.well);
         let cells = r.inset(3.0, 3.0).columns(items.len(), 3.0);
@@ -516,17 +540,19 @@ impl<'a, 'p> Ui<'a, 'p> {
         let a = r.center(r.w - 40.0, 78.0);
         self.p.icon(glyph, rect(a.x, a.y, a.w, 26.0), 22.0, self.c.faint);
         self.center(title, rect(a.x, a.y + 32.0, a.w, 20.0), 13.0, 600, self.c.dim);
-        self.center(sub, rect(a.x, a.y + 52.0, a.w, 18.0), 12.0, 400, self.c.faint);
+        self.center(sub, rect(a.x, a.y + 52.0, a.w, 18.0), 12.0, 400, self.c.dim);
     }
 }
 
 /// How round the corners of a small cover are, as a part of its width.
 pub const COVER_ROUND: f32 = 0.18;
 
+pub fn initial(name: &str) -> String {
+    name.chars().find(|c| c.is_alphanumeric()).unwrap_or('?').to_uppercase().collect()
+}
 pub fn letter(p: &Painter, c: &Palette, name: &str, r: Rect) {
     p.fill(r, r.h * 0.26, c.track);
-    let l: String = name.chars().next().unwrap_or('?').to_uppercase().collect();
-    p.text(&l, r, Ui::style(r.h * 0.5, 600, c.dim, Align::Center));
+    p.text(&initial(name), r, Ui::style(r.h * 0.5, 600, c.dim, Align::Center));
 }
 
 pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
@@ -546,10 +572,9 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
                 (None, i) => {
                     // Nothing may shine through from the one behind.
                     p.fill(r, q, c.solid.mix(c.text, 0.14).alpha(1.0));
-                    let at = r.center(r.w * 0.46, r.h * 0.46);
                     match i {
-                        Some(b) => p.image_fit(b, at, 1.0),
-                        None => letter(p, c, name, at),
+                        Some(b) => p.image_fit(b, r.center(r.w * 0.46, r.h * 0.46), 1.0),
+                        None => p.text(&initial(name), r, Ui::style(r.h * 0.46, 600, c.text, Align::Center)),
                     }
                 }
             }
@@ -566,6 +591,15 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
             p.circle(r.cx(), r.cy(), r.h / 2.0, c.track);
             p.icon(if *playing { g::PAUSE } else { g::PLAY }, r, r.h * 0.42, c.text);
         }
+        Drawn::Mute(glyph, muted) => {
+            p.circle(r.cx(), r.cy(), r.h / 2.0, if *muted { c.bad.alpha(0.18) } else { c.track });
+            p.icon(*glyph, r, r.h * 0.46, if *muted { c.bad } else { c.text });
+        }
+        Drawn::Face(words) => {
+            p.circle(r.cx(), r.cy(), r.h / 2.0, c.track);
+            p.text(words, r, Ui::style(r.h * 0.46, 600, c.text, Align::Center));
+        }
+        Drawn::Halo(col) => p.ring(r.cx(), r.cy(), r.h / 2.0 - 1.0, 2.0, 1.0, *col, *col),
         Drawn::Ring(left, glyph) => {
             p.ring(r.cx(), r.cy(), r.h * 0.43, r.h * 0.107, *left, c.accent, c.track);
             p.icon(*glyph, r, r.h * 0.39, c.dim);

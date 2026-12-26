@@ -50,7 +50,8 @@ pub struct Cargo {
 pub fn grows_from(st: &State, w: &What) -> Option<Island> {
     match w {
         What::Home | What::Start | What::Code | What::Clips | What::Shot | What::Update => Some(Island::Pill),
-        What::Timer => Some(if st.split() { Island::Twin } else { Island::Pill }),
+        What::Timer => Some(if st.twin() == Some(Twin::Timer) { Island::Twin } else { Island::Pill }),
+        What::Call => Some(Island::Twin),
         What::Quick(_) | What::Calendar | What::Weather => Some(Island::Status),
         // The apps have to stay in sight below their windows.
         What::Widget(i) if *i != Island::Apps => Some(st.cfg.bar.host(*i)),
@@ -336,7 +337,7 @@ impl Overlay {
         let parts = here && twin && !had;
         let shows = |i: Island| old.iter().find(|b| b.0 == i).map(|b| (b.1.timed(), matches!(b.1.what, What::Island(_))));
         let hands = match (shows(Island::Pill), shows(Island::Twin)) {
-            (Some((true, _)), None) => parts,
+            (Some((true, _)), None) => parts && st.twin() == Some(Twin::Timer),
             (Some((false, true)), Some((true, _))) => here && joins && st.pill() == Pill::Timer,
             _ => false,
         };

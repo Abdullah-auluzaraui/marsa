@@ -199,6 +199,8 @@ pub fn goal(st: &State, w: &What) -> Option<Goal> {
             _ => return goal(st, &What::Home),
         },
         What::Home => (Page::Home, "", tr("Home panel")),
+        What::Island(Island::Twin) if st.call.is_some() => (Page::Home, tr("Voice call"), tr("Voice call")),
+        What::Call => (Page::Home, tr("Voice call"), tr("Voice call")),
         What::Timer | What::Island(Island::Twin) => (Page::Home, tr("Timer and focus"), tr("Timer")),
         What::Shot => (Page::Alerts, tr("Screenshots"), tr("Screenshots")),
         What::Code => (Page::Alerts, tr("Offer login codes"), tr("Login code")),
@@ -305,6 +307,10 @@ fn rows(l: &mut List, p: Page) {
                 l.toggle(tr("Find clear covers"), tr(CLEAR), cfg.home.clear_covers, |c| c.home.clear_covers ^= true);
             }
             l.toggle(tr("Timer and focus"), "", cfg.home.timer, |c| c.home.timer ^= true);
+            l.toggle(tr("Voice call"), tr("Shows your call in Discord, with a key for the microphone"), cfg.home.call, |c| c.home.call ^= true);
+            if cfg.home.call {
+                l.toggle(tr("Quiet the music while others talk"), tr("It comes back by itself when they are silent"), cfg.home.quiet_music, |c| c.home.quiet_music ^= true);
+            }
             l.toggle(tr("Stash"), tr("Remembers what you copied"), cfg.home.stash, |c| c.home.stash ^= true);
             l.toggle(tr("To do"), "", cfg.home.todo, |c| c.home.todo ^= true);
             l.toggle(tr("Notifications"), "", cfg.home.notifications, |c| c.home.notifications ^= true);
@@ -544,7 +550,7 @@ mod tests {
     fn goals_lead_to_rows_that_exist() {
         let source = include_str!("settings.rs").split("fn rows(").nth(1).unwrap();
         let st = State::new(Config::default(), smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, tongue: Default::default() });
-        let panels = [What::Home, What::Timer, What::Island(Island::Twin), What::Shot, What::Code, What::Calendar, What::Weather, What::Start, What::Clips];
+        let panels = [What::Home, What::Timer, What::Call, What::Island(Island::Twin), What::Shot, What::Code, What::Calendar, What::Weather, What::Start, What::Clips];
         for w in panels.into_iter().chain(Island::ALL.iter().map(|i| What::Widget(*i))) {
             let Some(to) = goal(&st, &w) else { continue };
             let island = Island::ALL.iter().any(|i| !i.fixed() && island_name(*i) == to.row);

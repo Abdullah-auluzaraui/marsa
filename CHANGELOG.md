@@ -13,6 +13,13 @@ those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the prog
   beside it. They join again when either is over. Click one to open it, and the other waits next to it as a circle: click that to change over.
   Nothing else leaves the bar for it; the title of the song makes room.
 - The timer has a panel of its own there, with the time in large digits. Point at the ring in the small pill to pause.
+- In a Discord voice call the pill parts in two as well, song or no song. The small pill has a key that mutes your microphone in Discord, and a
+  ring that lights up when somebody can be heard. Click it for the call: the room, who is there, and keys to stop hearing it or to leave.
+  If a timer runs beside a song, its time takes the place of the artist until the call is over. There is nothing to set up and nothing to sign in to:
+  Marsa reads the window of Discord like a screen reader does. To do without it, turn off *Voice call* in the settings, under Home panel.
+- While somebody talks in the call, the music gets quieter by itself and comes back when they are silent. One slider in the panel of the call
+  sets how loud the call is beside everything else, for any headphones. Neither changes the volumes you have set in Windows, and both end with
+  the call. To leave the music alone, turn off *Quiet the music while others talk* below *Voice call*.
 - Browsers hand out only a tiny cover. Click *Clear cover* on the large song and Marsa looks for a sharp one, for this and every other song.
   It sends the title and the artist to the search of Apple and of YouTube, so it is off until you ask for it.
 - The panel opens the way you left it, with the song large or small. To always open it small, turn off *Remember the size of the song* in the

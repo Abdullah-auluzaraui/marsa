@@ -560,6 +560,8 @@ impl App {
                     self.dirty |= topic::MEDIA;
                 }
             }
+            // The middle is easy to find again.
+            Slide::Balance => self.set(|c| c.home.balance = if (v - 0.5).abs() < 0.04 { 0.5 } else { v }),
             Slide::Tint => self.set(|c| c.look.tint = 0.3 + 0.65 * v),
         }
     }

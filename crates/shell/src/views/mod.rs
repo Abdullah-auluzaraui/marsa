@@ -1,5 +1,6 @@
 //! What each piece of glass shows. Views only read the state; clicking returns an `Act`.
 pub mod bar;
+pub mod call;
 pub mod clips;
 pub mod home;
 pub mod menu;
@@ -42,6 +43,7 @@ pub mod topic {
     pub const VIEW: u32 = 1 << 22;
     pub const UPDATE: u32 = 1 << 23;
     pub const KEYS: u32 = 1 << 24;
+    pub const CALL: u32 = 1 << 25;
     pub const ALL: u32 = u32::MAX;
 }
 
@@ -51,6 +53,7 @@ pub fn title(st: &State, w: &What) -> String {
     match w {
         What::Home => tr("Home").into(),
         What::Timer => tr("Timer").into(),
+        What::Call => tr("Voice call").into(),
         What::Calendar => tr("Calendar").into(),
         What::Start => tr("Start").into(),
         What::Code => tr("Login code").into(),
@@ -68,6 +71,7 @@ pub fn title(st: &State, w: &What) -> String {
         What::Menu(_) => tr("Menu").into(),
         What::Tip(t) => t.clone(),
         What::Island(i) if st.cfg.bar.together().contains(i) => tr("Disk, memory and processor").into(),
+        What::Island(smooth_core::config::Island::Twin) if st.call.is_some() => tr("Voice call").into(),
         What::Island(i) | What::Widget(i) => settings::island_name(*i).into(),
     }
 }
@@ -76,9 +80,10 @@ pub fn topics(w: &What) -> u32 {
     use smooth_core::config::Island as I;
     use topic::*;
     match w {
-        What::Island(I::Pill) => PILL | MEDIA | TIMER | NOTES | ICONS | AGENDA | CLOCK | SOUND | LISTS,
-        What::Island(I::Twin) => TIMER | MEDIA,
+        What::Island(I::Pill) => PILL | MEDIA | TIMER | NOTES | ICONS | AGENDA | CLOCK | SOUND | LISTS | CALL,
+        What::Island(I::Twin) => TIMER | MEDIA | CALL | ICONS,
         What::Timer => TIMER | VIEW,
+        What::Call => CALL | SOUND | ICONS | VIEW,
         What::Island(I::Status) => CLOCK | NET | SOUND | POWER | WEATHER | PRIVACY | KEYS,
         What::Island(I::Apps) | What::Widget(I::Apps) => APPS | ICONS,
         What::Island(I::Memory | I::Cpu | I::Disk | I::Network) => STATS,
@@ -101,7 +106,7 @@ pub fn topics(w: &What) -> u32 {
         What::Windows(_) | What::Carried(_) => APPS | ICONS,
         What::Menu(_) => VIEW,
         What::Tip(_) => 0,
-        What::Settings(_) | What::Welcome(_) => VIEW | EDIT | ICONS | UPDATE,
+        What::Settings(_) | What::Welcome(_) => VIEW | EDIT | ICONS | UPDATE | CALL,
     }
 }
 
@@ -113,7 +118,8 @@ pub fn key(st: &State, ctx: Ctx, w: &What) -> String {
     match w {
         What::Island(i) if ctx.folded == Some(*i) => format!("folded{}", st.cover().map_or("", |_| st.track.as_ref().map_or("", |t| t.title.as_str()))),
         // The same as the timer has in the first pill: one becomes the other.
-        What::Island(I::Twin) => TIMED.into(),
+        What::Island(I::Twin) if st.twin() == Some(Twin::Timer) => TIMED.into(),
+        What::Island(I::Twin) => "call".into(),
         What::Island(I::Pill) => match st.pill() {
             Pill::Media => format!("m{}", st.track.as_ref().map_or("", |t| t.title.as_str())),
             Pill::Shot => format!("s{}", st.shot.map_or(0, |s| s.id)),
@@ -125,6 +131,7 @@ pub fn key(st: &State, ctx: Ctx, w: &What) -> String {
         What::Island(i) => format!("{i:?}"),
         What::Widget(i) if st.cfg.bar.together().contains(i) => "gauges".into(),
         What::Timer => TIMED.into(),
+        What::Call => "call".into(),
         What::Home if home::large(st) => "music".into(),
         What::Home => format!("home{:?}", st.tab),
         What::Calendar => format!("calendar{}", st.month),
@@ -141,6 +148,7 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
         What::Island(i) => bar::size(st, sh, ctx, *i),
         What::Home => home::size(st, ctx),
         What::Timer => home::TIMER_SIZE,
+        What::Call => call::size(st),
         What::Calendar => home::calendar_size(st, ctx),
         What::Start => start::size(st, ctx),
         What::Code => bar::CODE_SIZE,
@@ -193,6 +201,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
         What::Island(i) => bar::draw(ui, *i),
         What::Home => home::draw(ui),
         What::Timer => home::timer_panel(ui),
+        What::Call => call::draw(ui),
         What::Calendar => home::calendar(ui),
         What::Start => start::draw(ui),
         What::Code => bar::code(ui),

@@ -2,9 +2,12 @@
 #![allow(non_snake_case)] // for `IPolicyConfig`, whose names are not ours
 use crate::util::{process_path, take};
 use crate::Post;
-use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+use smooth_core::mix::towards;
+use std::collections::{BTreeSet, HashMap};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Win32::Devices::Properties::DEVPKEY_Device_FriendlyName;
 use windows::Win32::Foundation::PROPERTYKEY;
@@ -375,6 +378,139 @@ fn fft(re: &mut [f32], im: &mut [f32]) {
             }
         }
         len <<= 1;
+    }
+}
+
+/// The sound one program has open, in either direction and on any device.
+pub struct Line {
+    all: Vec<(IAudioSessionControl2, IAudioMeterInformation, bool)>,
+}
+impl Line {
+    /// `ours` is asked for each program that has something open.
+    pub fn of(ours: impl Fn(&str) -> bool) -> Line {
+        let find = |flow| unsafe {
+            let c = enumerator()?.EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE)?;
+            let mut out = vec![];
+            for i in 0..c.GetCount()? {
+                for (s, ..) in controls(&c.Item(i)?).unwrap_or_default().into_iter().filter(|s| ours(&s.2)) {
+                    let m = s.cast()?;
+                    out.push((s, m, flow == eRender));
+                }
+            }
+            Ok::<_, Error>(out)
+        };
+        Line { all: [eRender, eCapture].into_iter().flat_map(|f| find(f).unwrap_or_default()).collect() }
+    }
+    pub fn open(&self) -> bool {
+        self.all.iter().any(|s| unsafe { s.0.GetState() }.is_ok_and(|s| s == AudioSessionStateActive))
+    }
+    /// How loud what comes in from there is right now, 0–1.
+    pub fn loud(&self) -> f32 {
+        self.all.iter().filter(|s| s.2).map(|s| unsafe { s.1.GetPeakValue() }.unwrap_or(0.0)).fold(0.0, f32::max)
+    }
+}
+
+/// How loud each program is, on top of the volume it has in Windows: that number stays what the user made it. Windows
+/// remembers this one too, and shows it nowhere, so whatever is lowered is also written down until it is put back.
+pub struct Mixer {
+    file: PathBuf,
+    /// Programs that are lowered, or were when they closed.
+    owed: BTreeSet<String>,
+    open: Vec<(String, IChannelAudioVolume)>,
+    now: HashMap<String, f32>,
+    looked: Option<Instant>,
+}
+static OWES: AtomicBool = AtomicBool::new(false);
+/// Give the last command a moment: what is lowered now would stay so without us.
+pub fn settled(wait: Duration) {
+    let end = Instant::now() + wait;
+    while OWES.load(Relaxed) && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+impl Mixer {
+    pub fn new(file: PathBuf) -> Mixer {
+        let owed = std::fs::read_to_string(&file).unwrap_or_default().lines().filter(|l| !l.is_empty()).map(String::from).collect();
+        Mixer { file, owed, open: vec![], now: HashMap::new(), looked: None }
+    }
+    pub fn owes(&self) -> bool {
+        !self.owed.is_empty()
+    }
+    fn look(&mut self) {
+        let all = || unsafe {
+            let c = enumerator()?.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
+            let mut out = vec![];
+            for i in 0..c.GetCount()? {
+                out.extend(controls(&c.Item(i)?).unwrap_or_default().into_iter().filter(|s| !s.2.is_empty()).filter_map(|s| Some((s.2, s.0.cast().ok()?))));
+            }
+            Ok::<_, Error>(out)
+        };
+        let own = std::env::current_exe().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
+        self.open = all().unwrap_or_default();
+        self.open.retain(|s| !s.0.eq_ignore_ascii_case(&own));
+        self.looked = Some(Instant::now());
+        // One that comes back has what Windows remembers, not what it had here.
+        self.now.retain(|exe, _| self.open.iter().any(|o| o.0 == *exe));
+    }
+    fn write(&self) -> bool {
+        let text: Vec<_> = self.owed.iter().map(String::as_str).collect();
+        std::fs::write(&self.file, text.join("\n")).is_ok()
+    }
+    /// One step of `dt` seconds towards what `want` says for each program. `true` while there is some way to go.
+    pub fn step(&mut self, want: impl Fn(&str) -> f32, dt: f32) -> bool {
+        if self.looked.is_none_or(|t| t.elapsed() > Duration::from_secs(2)) {
+            self.look();
+        }
+        let exes: BTreeSet<String> = self.open.iter().map(|o| o.0.clone()).collect();
+        let mut on_its_way = false;
+        for exe in exes {
+            let (to, known) = (want(&exe), self.now.get(&exe).copied());
+            let is = known.unwrap_or(1.0);
+            // Whatever nobody wants changed is not touched at all.
+            if to == is && (known.is_some() || !self.owed.contains(&exe)) {
+                if known.is_none() {
+                    self.now.insert(exe, is);
+                } else if to < 1.0 {
+                    // A second line of the same program.
+                    self.set(&exe, to);
+                }
+                continue;
+            }
+            if to < 1.0 && self.owed.insert(exe.clone()) {
+                OWES.store(true, Relaxed);
+                if !self.write() {
+                    self.owed.remove(&exe);
+                    continue;
+                }
+            }
+            let x = towards(is, to, dt);
+            if self.set(&exe, x) {
+                on_its_way |= x != to;
+                self.now.insert(exe, x);
+            }
+        }
+        OWES.store(self.now.values().any(|x| *x < 1.0), Relaxed);
+        on_its_way
+    }
+    /// Everything as it was, at once. What is not open now follows when it is.
+    pub fn restore(&mut self) {
+        if self.owes() {
+            self.looked = None;
+            self.step(|_| 1.0, f32::INFINITY);
+            let left: BTreeSet<_> = self.owed.iter().filter(|e| self.now.get(*e) != Some(&1.0)).cloned().collect();
+            if left != self.owed {
+                self.owed = left;
+                self.write();
+            }
+        }
+    }
+    fn set(&self, exe: &str, x: f32) -> bool {
+        let mut done = false;
+        for (_, v) in self.open.iter().filter(|o| o.0 == exe) {
+            let n = unsafe { v.GetChannelCount() }.unwrap_or(0) as usize;
+            done |= n > 0 && unsafe { v.SetAllVolumes(&vec![x; n], std::ptr::null()) }.is_ok();
+        }
+        done
     }
 }
 

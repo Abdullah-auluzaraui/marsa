@@ -5,6 +5,7 @@ use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Agents, Config, Island};
 use smooth_core::date::Date;
+use smooth_core::discord::Call;
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Town, Weather};
 use smooth_core::ics::Event;
@@ -27,6 +28,8 @@ pub enum What {
     Island(Island),
     Home,
     Timer,
+    /// The voice call.
+    Call,
     Calendar,
     Start,
     Code,
@@ -147,6 +150,8 @@ pub enum Slide {
     App(String),
     Seek,
     Tint,
+    /// Between the call and everything else.
+    Balance,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -196,6 +201,8 @@ pub enum Act {
     Timer(i64),
     Focus,
     TimerPause,
+    /// The keys of the voice call.
+    Call(os::discord::Cmd),
     TimerStop,
     Tab(Tab),
     /// Copy it and put it where the user was writing.
@@ -383,6 +390,14 @@ pub enum Pill {
     Idle,
 }
 
+/// What has the second pill.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Twin {
+    Call,
+    /// The song keeps the first.
+    Timer,
+}
+
 pub struct Cover {
     pub px: Arc<Pixels>,
     pub pic: Rc<Bitmap>,
@@ -484,6 +499,12 @@ pub struct State {
     pub wallpapers: Vec<String>,
     pub recent: Vec<(String, String)>,
     pub timer: Option<Timer>,
+    /// The voice call the second pill shows.
+    pub call: Option<Call>,
+    /// Since when, as far as we have seen it.
+    pub call_since: Instant,
+    /// What Discord says right now.
+    pub discord: os::discord::Report,
 
     // The interface itself.
     pub tab: Tab,
@@ -574,6 +595,9 @@ impl State {
             wallpapers: vec![],
             recent: vec![],
             timer: None,
+            call: None,
+            call_since: Instant::now(),
+            discord: Default::default(),
             tab: Tab::Stash,
             day: Date::of(now),
             month: true,
@@ -661,6 +685,18 @@ impl State {
         let app = || self.apps.iter().find(|a| a.id == id).or_else(|| self.apps.iter().find(|a| program(&a.target)));
         window.and_then(|w| self.owner.get(&w.hwnd).cloned()).or_else(|| Some(app()?.id.clone()))
     }
+    /// The programs that may be playing the song, by their file names.
+    pub fn music_programs(&self) -> Vec<String> {
+        let Some(t) = &self.track else { return vec![] };
+        let id = self.player(&t.app);
+        let mine = |w: &&os::wins::Win| id.is_some() && self.owner.get(&w.hwnd) == id.as_ref();
+        let target = id.as_ref().and_then(|i| self.app(i)).map(|a| os::util::file_stem(&a.target).to_string());
+        let mut v: Vec<String> = self.wins.iter().filter(mine).map(|w| os::util::file_stem(&w.exe).to_string()).chain(target).chain([t.app.trim_end_matches(".exe").to_string()]).collect();
+        v.retain(|p| !p.is_empty());
+        v.sort();
+        v.dedup();
+        v
+    }
     pub fn app_name(&self, id: &str) -> String {
         if let Some(a) = self.app(id) {
             return a.name.clone();
@@ -686,7 +722,7 @@ impl State {
             Pill::Toast
         } else if self.code.as_ref().is_some_and(|c| c.until > now) {
             Pill::Code
-        } else if self.timer.is_some() && !self.split() {
+        } else if self.timer.is_some() && !self.listens() {
             Pill::Timer
         } else if self.listens() {
             Pill::Media
@@ -704,11 +740,21 @@ impl State {
     fn listens(&self) -> bool {
         self.track.as_ref().is_some_and(|t| t.playing || self.paused_until.is_some_and(|t| t > Instant::now()))
     }
-    /// There are two pills: the song keeps the first, and the timer has one of its own.
+    /// The second pill. There are never three: during a call the time goes to the song.
+    pub fn twin(&self) -> Option<Twin> {
+        match () {
+            _ if self.call.is_some() => Some(Twin::Call),
+            _ if self.timer.is_some() && self.listens() => Some(Twin::Timer),
+            _ => None,
+        }
+    }
     pub fn split(&self) -> bool {
-        self.timer.is_some() && self.listens()
+        self.twin().is_some()
     }
     /// T3 Code, if it is installed.
+    pub fn discord_app(&self) -> Option<&os::apps::App> {
+        self.apps.iter().find(|a| a.name.starts_with("Discord"))
+    }
     pub fn t3(&self) -> Option<&os::apps::App> {
         self.apps.iter().find(|a| a.name.starts_with("T3 Code"))
     }

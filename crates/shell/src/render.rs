@@ -8,6 +8,7 @@ use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{rgb, Color, Palette};
 use smooth_core::config::{Agents, Config, Island};
 use smooth_core::date::Date;
+use smooth_core::discord::{Call, Person};
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Sky, Town, Weather};
 use smooth_core::i18n::tr;
@@ -95,6 +96,36 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 "twin" => What::Island(Island::Twin),
                 "timer" => What::Timer,
                 _ => return Some(vec![]),
+            }
+        }
+        // The call beside the song, whose artist gives way to the time.
+        "call" | "call-quiet" | "call-muted" | "call-more" | "call-alone" | "call-timer" | "call-panel" | "call-panel-alone" | "call-panel-long" | "bar-call" => {
+            let person = |name: &str, muted| Person { name: name.into(), muted };
+            let mut people = vec![person("Grace", false), person("Linus", true), person("سارة", false)];
+            match name {
+                "call-more" | "call-panel" => {}
+                "call-alone" | "call-panel-alone" => people.clear(),
+                "call-panel-long" => people.extend((0..5).map(|i| person("عبدالرحمن | Night Shift Captain of the Northern Harbour", i % 2 == 0))),
+                _ => people.truncate(1),
+            }
+            let muted = name == "call-muted" || name == "call-panel-alone";
+            (st.call, st.code) = (Some(Call { room: "Harbour".into(), server: "The Quiet Hours".into(), people, muted, deaf: false }), None);
+            st.call_since = Instant::now().checked_sub(Duration::from_secs(754)).unwrap_or_else(Instant::now);
+            st.discord.voice = !matches!(name, "call-quiet" | "call-alone" | "call-panel-alone");
+            if name == "call-panel-long" {
+                st.cfg.home.balance = 0.25;
+            }
+            if let Some(c) = st.call.as_mut().filter(|_| name == "call-panel-long") {
+                (c.room, c.server, c.deaf) = ("سوالف آخر الليل | Late Night Talk Room".into(), "The Quiet Hours of the Northern Harbour".into(), true);
+            }
+            if name == "call-timer" {
+                st.timer = Some(Timer { total: 1500, ends: Instant::now() + Duration::from_secs(1112), paused: None, focus: true });
+            }
+            match name {
+                "call-timer" => What::Island(Island::Pill),
+                "bar-call" => return Some(vec![]),
+                "call-panel" | "call-panel-alone" | "call-panel-long" => What::Call,
+                _ => What::Island(Island::Twin),
             }
         }
         // The song alone, without another one, and pointed at.

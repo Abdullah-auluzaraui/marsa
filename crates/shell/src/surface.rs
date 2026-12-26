@@ -336,7 +336,7 @@ pub const STEP: f32 = 6.0;
 /// What the pills show and what opens out of them hold the same things: a cover, a ring, a key. Those move
 /// from one page to the next instead of fading.
 fn kin(a: &What, b: &What) -> bool {
-    [a, b].iter().all(|w| matches!(w, What::Home | What::Timer | What::Island(Island::Pill | Island::Twin)))
+    [a, b].iter().all(|w| matches!(w, What::Home | What::Timer | What::Call | What::Island(Island::Pill | Island::Twin)))
 }
 
 /// One content of the glass. When the content becomes something else, a new page fades in.
@@ -694,7 +694,7 @@ impl Page {
                     }
                     // Another song, or rounder corners: its cover comes out from under the one before. A key
                     // that says something else springs up in front of what it said.
-                    let turns = matches!((&live.sprite.draw, &s.draw), (Drawn::Key(a), Drawn::Key(b)) if a != b);
+                    let turns = matches!((&live.sprite.draw, &s.draw), (Drawn::Key(a), Drawn::Key(b)) | (Drawn::Mute(_, a), Drawn::Mute(_, b)) if a != b);
                     let swaps = turns
                         || matches!((&live.sprite.draw, &s.draw), (Drawn::Cover { pic: Some(_), round: a, .. }, Drawn::Cover { pic: Some(_), round: b, .. }) if changed && (live.sprite.r.w == s.r.w || a != b));
                     if swaps {

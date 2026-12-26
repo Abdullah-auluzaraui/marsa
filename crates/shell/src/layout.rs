@@ -231,6 +231,24 @@ mod tests {
         assert!(st.pill() == crate::state::Pill::Timer && islands(&st, &sh, &mut ctx, None).iter().all(|p| p.0 != Island::Twin));
     }
     #[test]
+    fn a_call_has_the_second_pill_and_the_timer_the_first() {
+        use crate::state::{Pill, Twin};
+        let (sh, (mut ctx, mut st)) = (shared(), screen(1920.0, 1080.0));
+        two_pills(&mut st);
+        let timer = st.timer.take();
+        let pill = |v: &[(Island, Rect)], i| v.iter().find(|p| p.0 == i).map(|p| p.1);
+        let song = pill(&islands(&st, &sh, &mut ctx, None), Island::Pill).unwrap().w;
+        (st.timer, st.call) = (timer, Some(Default::default()));
+        let v = islands(&st, &sh, &mut ctx, None);
+        assert!(st.pill() == Pill::Media && st.twin() == Some(Twin::Call));
+        assert!(pill(&v, Island::Twin).unwrap().right() - pill(&v, Island::Pill).unwrap().x <= song);
+        // With nobody singing the timer has the whole first pill.
+        st.track = None;
+        assert!(st.pill() == Pill::Timer && pill(&islands(&st, &sh, &mut ctx, None), Island::Twin).is_some());
+        (st.timer, st.call) = (None, None);
+        assert_eq!(st.twin(), None);
+    }
+    #[test]
     fn a_full_bar_gives_up_widgets_before_apps() {
         let sh = shared();
         let mut st = screen(0.0, 0.0).1;

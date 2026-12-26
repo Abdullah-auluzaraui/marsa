@@ -15,6 +15,7 @@ use smooth_core::config::{Agents, Config, Edge, Glass, Hide, Island, Lang, Look,
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
 use smooth_core::i18n::Tongue;
+use smooth_core::mix::Mix;
 use smooth_core::release::{Memory, News, Version};
 use smooth_core::stash::StashKind;
 use smooth_core::store::{self, KeptTimer};
@@ -22,7 +23,7 @@ use smooth_core::usage::{self, Turn};
 use smooth_core::{rect, Rect};
 use smooth_motion::{Motion, Speed, Style};
 use smooth_platform as os;
-use smooth_platform::{audio, keys, media, net, notify, power, taskbar, tray, util, wins};
+use smooth_platform::{audio, discord, keys, media, net, notify, power, taskbar, tray, util, wins};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -85,6 +86,8 @@ pub enum Tick {
     Update,
     /// What an update has left behind can go.
     Clean,
+    /// Somebody has been in a call, or out of it, for long enough to say so.
+    Call,
     Save,
     Restyle,
     Wallpaper,
@@ -201,6 +204,7 @@ pub struct Services {
     pub audio: Sender<audio::Cmd>,
     pub media: Sender<media::Cmd>,
     pub net: Sender<net::Cmd>,
+    pub discord: Sender<discord::Cmd>,
     pub notes: Sender<notify::Cmd>,
     pub light: Sender<power::Cmd>,
     pub stats: Sender<Option<bool>>,
@@ -275,6 +279,9 @@ pub struct App {
     pub game: bool,
     visible: bool,
     listening: bool,
+    /// Somebody can see the call.
+    ears: bool,
+    mix: Mix,
     used: (String, i64),
     /// The last notification shown, and when.
     said: (String, Instant),
@@ -334,6 +341,7 @@ impl App {
             audio: audio::start(link.post(Msg::Sound)),
             media: media::start(link.post(Msg::Track)),
             net: net::start(link.post(Msg::Net)),
+            discord: discord::start(link.post(Msg::Discord), file("lowered.txt")),
             notes: notify::start(link.post(Msg::Notes)),
             light: power::brightness(link.post(Msg::Screens)),
             stats: jobs::stats(&link),
@@ -380,6 +388,8 @@ impl App {
             game: false,
             visible: true,
             listening: false,
+            ears: false,
+            mix: Mix::default(),
             used: (String::new(), util::now()),
             said: (String::new(), Instant::now()),
             failed: 0,
@@ -407,6 +417,7 @@ impl App {
         a.windows();
         a.build()?;
         a.take_over();
+        let _ = a.to.discord.send(discord::Cmd::On(a.st.cfg.home.call));
         // Everything else arrives while the bar is already there.
         wins::watch(a.link.post(Msg::Windows));
         os::privacy::watch(a.link.post(Msg::InUse));
@@ -579,8 +590,20 @@ impl App {
         if let Some(left) = running {
             let ms = left.subsec_millis() as u64 + 2;
             self.after(Tick::Second, if ms > 990 || left.is_zero() { 1 } else { ms });
-        } else if home && counts {
+        } else if home && counts || self.panel() == Some(&What::Call) {
             self.after(Tick::Second, 1000);
+        }
+        if self.ears != bar {
+            self.ears = bar;
+            let _ = self.to.discord.send(discord::Cmd::Watch(bar));
+        }
+        if self.st.call.is_some() || self.st.discord.call.is_some() {
+            let h = &self.st.cfg.home;
+            let mix = Mix { balance: h.balance, music: if h.quiet_music { self.st.music_programs() } else { vec![] } };
+            if self.mix != mix {
+                self.mix.clone_from(&mix);
+                let _ = self.to.discord.send(discord::Cmd::Mix(mix));
+            }
         }
         // When does what the pill shows run out?
         let now = Instant::now();
@@ -617,7 +640,8 @@ impl App {
                 if self.st.timer.as_ref().is_some_and(|t| t.paused.is_none() && t.left().is_zero()) {
                     self.timer_done();
                 }
-                self.dirty |= topic::TIMER | if self.shown.panel.as_ref().is_some_and(|p| p.what == What::Home) { topic::MEDIA } else { 0 };
+                self.dirty |=
+                    topic::TIMER | if self.panel() == Some(&What::Call) { topic::CALL } else { 0 } | if self.shown.panel.as_ref().is_some_and(|p| p.what == What::Home) { topic::MEDIA } else { 0 };
             }
             Tick::Language => self.language(),
             Tick::Stats => {
@@ -672,6 +696,15 @@ impl App {
                 keys.sort();
                 keys.dedup();
                 jobs::icons(&self.link, keys);
+            }
+            Tick::Call => {
+                let was = std::mem::replace(&mut self.st.call, self.st.discord.call.clone());
+                match (&was, &self.st.call) {
+                    (None, Some(_)) => self.st.call_since = Instant::now(),
+                    (_, None) if self.panel() == Some(&What::Call) => self.close(true),
+                    _ => {}
+                }
+                self.dirty |= topic::CALL;
             }
             Tick::Tip => self.show_tip(),
             Tick::Raise => {
@@ -1037,6 +1070,24 @@ impl App {
                 self.dirty |= topic::MEDIA;
                 self.clear_cover();
                 self.hear();
+            }
+            Msg::Discord(r) => {
+                st.discord = r;
+                self.dirty |= topic::CALL;
+                match (&st.call, &st.discord.call) {
+                    (Some(_), Some(c)) => {
+                        st.call = Some(c.clone());
+                        self.cancel(Tick::Call);
+                    }
+                    (None, None) => self.cancel(Tick::Call),
+                    // A room only passed through is no news, and neither is the moment between two rooms.
+                    (was, _) => {
+                        let ms = if was.is_none() { 2000 } else { 400 };
+                        if !self.waiting(Tick::Call) {
+                            self.after(Tick::Call, ms);
+                        }
+                    }
+                }
             }
             Msg::Cover(app, title, p) => {
                 if let Some(c) = st.clear.iter_mut().find(|c| (&c.0, &c.1) == (&app, &title)) {
@@ -1664,7 +1715,8 @@ impl App {
             What::Widget(i) => self.st.cfg.bar.host(*i),
             What::Weather | What::Calendar | What::Quick(_) => Island::Status,
             What::Windows(_) => Island::Apps,
-            What::Timer if self.st.split() => Island::Twin,
+            What::Timer if self.st.twin() == Some(Twin::Timer) => Island::Twin,
+            What::Call => Island::Twin,
             _ => Island::Pill,
         };
         let from = from.or_else(|| {
@@ -2120,6 +2172,9 @@ impl App {
         if now.general.updates && !was.general.updates {
             self.look_for_update();
         }
+        if was.home.call != now.home.call {
+            let _ = self.to.discord.send(discord::Cmd::On(now.home.call));
+        }
         if was.feeds.github != now.feeds.github {
             self.st.github.clear();
             self.later(Tick::Github, 0);
@@ -2177,6 +2232,8 @@ impl App {
     fn leave(&mut self) {
         self.screen_time();
         self.save();
+        let _ = self.to.discord.send(discord::Cmd::On(false));
+        audio::settled(Duration::from_millis(600));
         audio::stop_listening();
         keys::stop();
         tray::stop();

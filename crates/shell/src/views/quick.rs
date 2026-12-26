@@ -386,14 +386,7 @@ pub fn body(ui: &mut Ui, q: Quick) {
                 ui.text(&name, top, 12.5, 600, c.text);
                 let line = r.cut_top(18.0);
                 let v = if s.muted { 0.0 } else { s.volume };
-                let b = rect(line.x, line.cy() - 3.0, line.w, 6.0);
-                ui.p.fill(b, 3.0, c.track);
-                ui.p.fill(rect(b.x, b.y, (b.w * v).max(6.0), 6.0), 3.0, c.accent);
-                ui.p.circle(b.x + 6.0 + (b.w - 12.0) * v, b.cy(), 7.0, c.accent.mix(c.text, 0.35));
-                let s = ui.spot(line, &name, 0.0, Act::Slide(Slide::App(s.exe.clone())));
-                s.role = Role::Slider;
-                s.glow = None;
-                s.value = v;
+                ui.thin_slider(line, 0.0, v, &name, Slide::App(s.exe.clone()));
             }
         }
         _ => {}

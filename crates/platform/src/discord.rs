@@ -1,0 +1,301 @@
+//! The voice call in Discord, read and used the way a screen reader does it. Nothing is asked of Discord's servers, and
+//! there is nothing to set up.
+use crate::audio::{Line, Mixer};
+use crate::util::{self, file_stem, process_path};
+use crate::Post;
+use smooth_core::discord::{open, read, Call, Key, Keys, Kind, Node, Presses, Then};
+use smooth_core::mix::{Ear, Mix};
+use std::path::PathBuf;
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
+use std::time::{Duration, Instant};
+use windows::core::*;
+use windows::Win32::Foundation::*;
+use windows::Win32::System::Com::*;
+use windows::Win32::System::Variant::VARIANT;
+use windows::Win32::UI::Accessibility::*;
+use windows::Win32::UI::WindowsAndMessaging::*;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Cmd {
+    Mute,
+    Deafen,
+    Leave,
+    /// Whether anyone sees the call.
+    Watch(bool),
+    /// Look for calls at all.
+    On(bool),
+    /// How loud everything is while there is a call.
+    Mix(Mix),
+}
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Report {
+    pub call: Option<Call>,
+    /// Somebody can be heard.
+    pub voice: bool,
+}
+
+/// Between two looks whether Discord has its sound open.
+/// shortcut: a call shows up to three seconds late; `IAudioSessionNotification` would tell at once.
+const LOOK: Duration = Duration::from_secs(3);
+/// It has, but there is no call: a video, or the test in its settings.
+const NO_CALL: Duration = Duration::from_secs(12);
+/// Reading the whole window costs Discord a tenth of a second, so who is there is not news at once.
+const PEOPLE: Duration = Duration::from_secs(10);
+const PATIENCE: u32 = 1500;
+
+/// Runs until the sender is dropped. `lowered` is where it writes down which programs it made quieter.
+pub fn start(post: Post<Report>, lowered: PathBuf) -> Sender<Cmd> {
+    let (tx, rx) = channel();
+    util::thread("call", move || {
+        let mut w = Watcher { rx, post, told: Report::default(), seen: true, on: false, mix: Mix::default(), mixer: Mixer::new(lowered) };
+        while w.wait_for_call().is_some() {}
+        w.mixer.restore();
+    });
+    tx
+}
+fn ours(exe: &str) -> bool {
+    // `DiscordPTB` and `DiscordCanary` too.
+    file_stem(exe).starts_with("Discord")
+}
+
+struct Watcher {
+    rx: Receiver<Cmd>,
+    post: Post<Report>,
+    told: Report,
+    seen: bool,
+    on: bool,
+    mix: Mix,
+    mixer: Mixer,
+}
+impl Watcher {
+    fn tell(&mut self, call: Option<Call>, voice: bool) {
+        let r = Report { call, voice };
+        if r != self.told {
+            self.told = r.clone();
+            (self.post)(r);
+        }
+    }
+    /// Something to press, nothing for now, or an error when nobody will ask any more.
+    fn next(&mut self, wait: Duration) -> std::result::Result<Option<Cmd>, ()> {
+        let c = if self.on || self.mixer.owes() { self.rx.recv_timeout(wait) } else { self.rx.recv().map_err(|_| RecvTimeoutError::Disconnected) };
+        match c {
+            Ok(Cmd::Watch(s)) => self.seen = s,
+            Ok(Cmd::On(o)) => self.on = o,
+            Ok(Cmd::Mix(m)) => self.mix = m,
+            Ok(c) => return Ok(Some(c)),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(_) => return Err(()),
+        }
+        Ok(None)
+    }
+    /// `None` when the program ends.
+    fn wait_for_call(&mut self) -> Option<()> {
+        self.tell(None, false);
+        // Also a program that was closed while it was quieter, and what an end without warning left behind.
+        self.mixer.restore();
+        self.next(LOOK).ok()?;
+        if !self.on {
+            return Some(());
+        }
+        let line = Line::of(ours);
+        if !line.open() {
+            return Some(());
+        }
+        let Some(page) = Page::find() else {
+            self.next(NO_CALL).ok()?;
+            return Some(());
+        };
+        self.stay(page, line)
+    }
+    fn stay(&mut self, mut page: Page, mut line: Line) -> Option<()> {
+        let (mut read, mut checked, mut heard) = (Instant::now(), Instant::now(), None::<Instant>);
+        let mut presses = Presses::default();
+        let (mut ear, mut stepped) = (Ear::default(), Instant::now());
+        while self.on {
+            let mixes = !self.mix.idle() || self.mixer.owes();
+            let dt = std::mem::replace(&mut stepped, Instant::now()).elapsed().as_secs_f32().min(0.2);
+            if (self.seen || mixes) && ear.hear(line.loud(), dt) {
+                heard = Some(Instant::now());
+            }
+            let talk = ear.talk();
+            let gain = |exe: &str| self.mix.gain(&file_stem(exe), ours(exe), talk);
+            let ramps = mixes && self.mixer.step(gain, dt);
+            // Between two words there is a moment of silence.
+            let voice = self.seen && heard.is_some_and(|t| t.elapsed() < Duration::from_millis(450));
+            // A key shows at once what it was pressed for; Discord takes half a second to say the same.
+            let mut shown = page.call.clone();
+            (shown.muted, shown.deaf) = presses.shown((shown.muted, shown.deaf));
+            self.tell(Some(shown), voice);
+            let pressed = self
+                .next(Duration::from_millis(match (ramps, self.seen || mixes) {
+                    (true, _) => 30,
+                    (_, true) => 100,
+                    _ => 1000,
+                }))
+                .ok()?;
+            let key = match pressed {
+                Some(Cmd::Leave) => {
+                    page.press(&page.leave);
+                    continue;
+                }
+                Some(Cmd::Mute) => Some(Key::Mute),
+                Some(Cmd::Deafen) => Some(Key::Deafen),
+                _ => None,
+            };
+            if let Some(k) = key {
+                // It may have been pressed in Discord itself a moment ago.
+                if !presses.waits() {
+                    page.refresh();
+                }
+                if presses.press(k, (page.call.muted, page.call.deaf), Instant::now()) {
+                    page.key(k);
+                }
+                continue;
+            }
+            if checked.elapsed() < Duration::from_millis(if presses.waits() { 100 } else { 400 }) {
+                continue;
+            }
+            checked = Instant::now();
+            let stands = page.refresh();
+            let then = presses.look((page.call.muted, page.call.deaf), Instant::now());
+            if let (true, Then::Press(k)) = (stands, then) {
+                page.key(k);
+            }
+            if !stands || then == Then::Lost || self.seen && read.elapsed() > PEOPLE {
+                // The page may have been drawn anew, so look once more before the call is over.
+                page = match Page::find() {
+                    Some(p) => p,
+                    None => return Some(()),
+                };
+                (read, line) = (Instant::now(), Line::of(ours));
+            }
+        }
+        Some(())
+    }
+}
+
+/// What was found in the window of Discord.
+struct Page {
+    window: HWND,
+    call: Call,
+    panel: IUIAutomationElement,
+    mute: IUIAutomationElement,
+    deafen: IUIAutomationElement,
+    leave: IUIAutomationElement,
+}
+impl Page {
+    fn find() -> Option<Page> {
+        windows().into_iter().find_map(|w| Page::in_window(w).ok().flatten())
+    }
+    fn in_window(w: HWND) -> Result<Option<Page>> {
+        unsafe {
+            let ui: IUIAutomation2 = CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER)?;
+            ui.SetConnectionTimeout(PATIENCE)?;
+            ui.SetTransactionTimeout(PATIENCE)?;
+            let want = ui.CreateCacheRequest()?;
+            for p in [UIA_ControlTypePropertyId, UIA_NamePropertyId, UIA_ClassNamePropertyId, UIA_IsTogglePatternAvailablePropertyId, UIA_ToggleToggleStatePropertyId] {
+                want.AddProperty(p)?;
+            }
+            // What tells of a call is a frame without a name, which the other views leave out.
+            want.SetTreeFilter(&ui.RawViewCondition()?)?;
+            let root = ui.ElementFromHandle(w)?;
+            let mut out = None;
+            // Discord only begins to describe its page when somebody asks, so the first answer may be nearly empty.
+            for wait in [0, 400, 1200] {
+                std::thread::sleep(Duration::from_millis(wait));
+                let all = root.FindAllBuildCache(TreeScope_Descendants, &ui.CreateTrueCondition()?, &want)?;
+                let n = all.Length()?;
+                let nodes = (0..n).map(|i| node(&all.GetElement(i)?)).collect::<Result<Vec<_>>>()?;
+                if let Some((call, Keys { panel, mute, deafen, leave })) = read(&nodes) {
+                    let at = |i: usize| all.GetElement(i as i32);
+                    out = Some(Page { window: w, call, panel: at(panel)?, mute: at(mute)?, deafen: at(deafen)?, leave: at(leave)? });
+                    break;
+                }
+                if n > 60 {
+                    break;
+                }
+            }
+            Ok(out)
+        }
+    }
+    /// Look at the keys again. `false`: this call is over, or another one.
+    fn refresh(&mut self) -> bool {
+        let on = |e: &IUIAutomationElement| unsafe { Ok::<_, Error>(e.GetCurrentPatternAs::<IUIAutomationTogglePattern>(UIA_TogglePatternId)?.CurrentToggleState()? == ToggleState_On) };
+        let class = unsafe { self.panel.CurrentClassName() }.map(|c| c.to_string()).unwrap_or_default();
+        let (Ok(mute), Ok(deaf)) = (on(&self.mute), on(&self.deafen)) else { return false };
+        (self.call.muted, self.call.deaf) = (mute || deaf, deaf);
+        open(&class)
+    }
+    fn key(&self, k: Key) {
+        self.press(match k {
+            Key::Mute => &self.mute,
+            Key::Deafen => &self.deafen,
+        });
+    }
+    fn press(&self, e: &IUIAutomationElement) {
+        // The patterns for keys and switches bring Discord to the front; this older way leaves every window where it is.
+        let Ok(name) = (unsafe { e.CurrentName() }) else { return };
+        if let Some(k) = old_way(self.window, &name.to_string()) {
+            let _ = unsafe { k.accDoDefaultAction(&VARIANT::from(0i32)) };
+        }
+    }
+}
+/// The key of that name, for the older interface. Nothing leads from one interface to the other.
+fn old_way(w: HWND, name: &str) -> Option<IAccessible> {
+    let me = VARIANT::from(0i32);
+    let end = Instant::now() + Duration::from_millis(PATIENCE as u64 * 2);
+    unsafe {
+        let page = FindWindowExW(Some(w), None, w!("Chrome_RenderWidgetHostHWND"), None).unwrap_or(w);
+        let mut root = None::<IAccessible>;
+        AccessibleObjectFromWindow(page, OBJID_CLIENT.0 as u32, &IAccessible::IID, &mut root as *mut _ as _).ok()?;
+        let mut next = vec![root?];
+        while let Some(a) = next.pop().filter(|_| Instant::now() < end) {
+            if a.get_accName(&me).is_ok_and(|n| n == name) && a.get_accDefaultAction(&me).is_ok_and(|d| !d.is_empty()) {
+                return Some(a);
+            }
+            let mut kids = vec![VARIANT::default(); a.accChildCount().unwrap_or(0).max(0) as usize];
+            let mut n = 0;
+            if !kids.is_empty() && AccessibleChildren(&a, 0, &mut kids, &mut n).is_ok() {
+                next.extend(kids.iter().take(n as usize).filter_map(|k| IDispatch::try_from(k).ok()?.cast().ok()));
+            }
+        }
+        None
+    }
+}
+#[allow(non_upper_case_globals)]
+fn node(e: &IUIAutomationElement) -> Result<Node> {
+    unsafe {
+        let kind = match e.CachedControlType()? {
+            UIA_ButtonControlTypeId | UIA_CheckBoxControlTypeId => Kind::Button,
+            UIA_HyperlinkControlTypeId => Kind::Link,
+            UIA_TextControlTypeId => Kind::Text,
+            _ => Kind::Other,
+        };
+        let switch = bool::try_from(&e.GetCachedPropertyValue(UIA_IsTogglePatternAvailablePropertyId)?).unwrap_or(false);
+        let on = i32::try_from(&e.GetCachedPropertyValue(UIA_ToggleToggleStatePropertyId)?).ok().filter(|_| switch).map(|s| s == ToggleState_On.0);
+        Ok(Node { kind, on, class: e.CachedClassName()?.to_string(), name: e.CachedName()?.to_string() })
+    }
+}
+/// The windows of Discord, hidden beside the clock too.
+fn windows() -> Vec<HWND> {
+    unsafe extern "system" fn add(w: HWND, l: LPARAM) -> BOOL {
+        unsafe {
+            let mut b = [0u16; 64];
+            let n = GetClassNameW(w, &mut b).max(0) as usize;
+            if String::from_utf16_lossy(&b[..n]).starts_with("Chrome_WidgetWin") && GetWindowTextLengthW(w) > 0 {
+                (*(l.0 as *mut Vec<HWND>)).push(w);
+            }
+        }
+        true.into()
+    }
+    let mut v: Vec<HWND> = vec![];
+    unsafe {
+        let _ = EnumWindows(Some(add), LPARAM(&mut v as *mut _ as isize));
+    }
+    v.retain(|w| {
+        let mut pid = 0;
+        unsafe { GetWindowThreadProcessId(*w, Some(&mut pid)) };
+        process_path(pid).is_some_and(|p| ours(&p))
+    });
+    v
+}

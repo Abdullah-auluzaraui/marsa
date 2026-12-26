@@ -1,4 +1,5 @@
 //! The bar: the islands and the pill at rest.
+use super::call::{face, mic_key, MIC_KEY};
 use super::settings::bar_menu;
 use crate::state::*;
 use crate::ui::*;
@@ -106,6 +107,11 @@ fn detail(st: &State, i: Island) -> String {
             what + &all.join(", ")
         }
         Island::ScreenTime => span(st.screen.total(Date::of(st.now))),
+        Island::Twin if st.call.is_some() => {
+            let c = st.call.as_ref().unwrap();
+            let names: Vec<_> = c.people.iter().map(|p| p.name.as_str()).collect();
+            [c.room.as_str(), &names.join(", "), if c.muted { tr("Muted") } else { "" }].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", ")
+        }
         Island::Twin => st.timer.as_ref().map_or(String::new(), |t| countdown(t.left().as_secs_f32().ceil() as i64)),
         _ => String::new(),
     }
@@ -118,6 +124,7 @@ fn whole(st: &State, i: Island, folded: bool) -> Option<(String, Act)> {
     }
     let w = |s: &'static str| Some((tr(s).to_string(), Act::Toggle(What::Widget(i))));
     match i {
+        Island::Twin if st.call.is_some() => Some((tr("Voice call").into(), Act::Toggle(What::Call))),
         Island::Twin => Some((timer_name(st).into(), Act::Toggle(What::Timer))),
         Island::Pill if folded => Some((st.track.as_ref().map_or(tr("Home").to_string(), |t| t.title.clone()), Act::Toggle(What::Home))),
         Island::Pill => Some(match st.pill() {
@@ -649,6 +656,14 @@ pub fn timer_key(ui: &mut Ui, r: Rect) {
 /// The timer beside the song. Pointed at, its ring becomes the key, like the wave of the music does.
 fn twin(f: &mut Flow, st: &State) {
     let c = f.c;
+    if st.call.is_some() {
+        f.gap(9.0);
+        f.add(28.0, |ui, r| face(ui, r.center(28.0, 28.0)));
+        f.gap(9.0);
+        f.add(32.0, |ui, r| mic_key(ui, r.center(32.0, 32.0)));
+        f.gap(7.0);
+        return;
+    }
     let Some(t) = &st.timer else { return };
     // The ring and the time are where the first pill has them, so they stay when one becomes the other.
     f.gap(8.0);
@@ -668,7 +683,15 @@ fn twin(f: &mut Flow, st: &State) {
 fn circle(ui: &mut Ui, i: Island) {
     let (st, r) = (ui.st, ui.p.area());
     if i == Island::Twin {
-        return timer_ring(ui, r, 30.0);
+        if st.call.is_none() {
+            return timer_ring(ui, r, 30.0);
+        }
+        face(ui, r.center(30.0, 30.0));
+        if st.call.as_ref().is_some_and(|c| c.muted) {
+            let b = rect(r.cx() + 4.0, r.cy() + 4.0, 15.0, 15.0);
+            ui.out.sprites.push(Sprite { key: MIC_KEY.into(), r: b, draw: Drawn::Mute(g::MIC_OFF, true), magnify: false });
+        }
+        return;
     }
     cover(ui, st, r.center(30.0, 30.0), 0.5);
 }
@@ -717,19 +740,30 @@ fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
             f.gap(8.0);
             f.add(30.0, |ui, r| cover(ui, st, r.center(30.0, 30.0), 0.4));
             f.gap(10.0);
-            let w = f.sh.measure(&t.title, 13.0, 600, None).0.max(f.sh.measure(line, 11.5, 400, None).0).ceil() + 2.0;
+            // The call has the second pill, so the time is told here.
+            let time = st.timer.as_ref().filter(|_| st.call.is_some());
+            let left = time.map(|t| countdown(t.left().as_secs_f32().ceil() as i64));
+            let told = time.map(|t| format!("{} {}", countdown(t.total), timer_name(st)));
+            let more = if time.is_some() { 16.0 } else { 0.0 };
+            let w = f.sh.measure(&t.title, 13.0, 600, None).0.max(f.sh.measure(told.as_deref().unwrap_or(line), 11.5, 400, None).0 + more).ceil() + 2.0;
             let shown = w.min(210.0 - given).max(60.0);
             f.add(shown, |ui, r| {
                 let full = ui.p.measure(&t.title, 13.0, 600);
-                let (title, artist) = if line.is_empty() { (r, None) } else { (rect(r.x, 6.0, r.w, 18.0), Some(rect(r.x, 23.0, r.w, 16.0))) };
+                let (title, artist) = if line.is_empty() && time.is_none() { (r, None) } else { (rect(r.x, 6.0, r.w, 18.0), Some(rect(r.x, 23.0, r.w, 16.0))) };
                 let style = Ui::style(13.0, 600, c.text, Align::Left);
                 if full > r.w && st.cfg.look.marquee && st.look.animations {
                     ui.out.marquee = Some((title, t.title.clone(), style));
                 } else {
                     ui.p.text(&t.title, title, style);
                 }
-                if let Some(a) = artist {
-                    ui.text(line, a, 11.5, 400, c.dim);
+                match (artist, time, &left) {
+                    (Some(mut a), Some(t), Some(left)) => {
+                        let ring = a.cut_left(more);
+                        ui.p.ring(ring.x + 6.0, ring.cy(), 4.5, 2.0, t.left().as_secs_f32() / t.total.max(1) as f32, c.accent, c.track);
+                        ui.text(&format!("{left} {}", timer_name(st)), a, 11.5, 400, c.dim);
+                    }
+                    (Some(a), ..) => ui.text(line, a, 11.5, 400, c.dim),
+                    _ => {}
                 }
             });
             f.gap(10.0);

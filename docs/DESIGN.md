@@ -177,6 +177,15 @@ reaches it), whether the pointer called it back, whether something of it is open
   width would cost somebody a place on the bar. It lies below the first while it comes out or goes back (`Surface::part` and `join`).
   Meanwhile one outline goes around both (`compose::Liquid`): its frames are worked out ahead from the springs of the two, and the glasses only show
   what they hold. The surface that shows the timer stays with it, so it is the pill at one time and the second pill at another.
+- `State::twin` says whose the second pill is. A call always has it, so a timer beside a song and a call is told in the line of the artist.
+- `platform/discord.rs` reads the call from what Discord tells screen readers, and `core/discord.rs` knows where in that list things are. It goes by the
+  names of classes, which are the same in every language but may change with a new Discord: then there is no call to be seen, never a wrong one.
+  The window is only read while Discord has its sound open. Keys are pressed through the old `IAccessible`; the patterns of UI Automation
+  do the same, but bring Discord to the front. Whether somebody is heard is the level of Discord's sound, so nobody can tell who it is.
+- Around a call `audio::Mixer` makes programs quieter through the volumes of their channels, a factor on top of the volume in Windows, which stays what
+  it was. The level Discord reports comes before both. Windows remembers these volumes too and shows them nowhere, so the programs that were lowered
+  are in `lowered.txt` until they are put back: after the call, at the end, or when Marsa or the program itself starts again.
+  `core/mix.rs` decides how loud, and tells people who talk from a fan next to them.
 - The islands are one row in the middle of the screen. A pill that comes out alone takes the middle itself, and slides to its place in the row
   if the rest of the bar follows.
 - With nothing to show, the window is hidden too, so the system can hand the screen to a video or a game directly.
@@ -332,7 +341,7 @@ Every file is written next to the old one and then swapped in, so a power cut le
 
 - `marsa --try` starts beside the taskbar and takes no keys.
 - `marsa --render <view> out.png [light] [ar] [scale=1.5] [wall=picture.jpg]` paints one view with made-up data and no window: `bar`, `home`,
-  `calendar`, `todo`, `notes`, `start`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `pill-timer`, `twin`, `timer`, `bar-twin`, `update`, `updating`…
+  `calendar`, `todo`, `notes`, `start`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `pill-timer`, `twin`, `timer`, `bar-twin`, `call`, `call-muted`, `call-timer`, `call-panel`, `bar-call`, `update`, `updating`…
 - `marsa --render layers <folder> <view>…` takes views apart: the content without the glass, icons on their own, and `layers.json` with where it all goes.
   Views can have a value there, such as `pill-volume:0.4` or `search:timer 10`. Pictures are put together from these.
 - `SMOOTH_HOME` is the data folder. Two copies with different folders can run at once.

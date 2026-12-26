@@ -199,6 +199,12 @@ pub struct Home {
     /// Look for a better cover where the player has only a small one. That tells Apple what is playing.
     pub clear_covers: bool,
     pub timer: bool,
+    /// Voice calls in Discord.
+    pub call: bool,
+    /// The music makes way while others talk.
+    pub quiet_music: bool,
+    /// Between the call and everything else, 0–1.
+    pub balance: f32,
     pub stash: bool,
     pub todo: bool,
     pub notifications: bool,
@@ -356,7 +362,21 @@ impl Bar {
 }
 impl Default for Home {
     fn default() -> Self {
-        Self { media: true, keep_music_size: true, large_music: false, clear_covers: false, timer: true, stash: true, todo: true, notifications: true, focus_minutes: 25, timer_sound: true }
+        Self {
+            media: true,
+            keep_music_size: true,
+            large_music: false,
+            clear_covers: false,
+            timer: true,
+            call: true,
+            quiet_music: true,
+            balance: 0.5,
+            stash: true,
+            todo: true,
+            notifications: true,
+            focus_minutes: 25,
+            timer_sound: true,
+        }
     }
 }
 impl Default for WeatherCfg {
@@ -448,6 +468,7 @@ impl Config {
         }
         self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
         self.home.focus_minutes = self.home.focus_minutes.clamp(1, 240);
+        self.home.balance = if self.home.balance.is_finite() { self.home.balance.clamp(0.0, 1.0) } else { 0.5 };
     }
     pub fn load(path: &Path) -> Config {
         let Some(t) = crate::store::read(path) else { return Config::default() };
