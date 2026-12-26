@@ -106,7 +106,7 @@ To remove Marsa, use *Installed apps* in Windows settings.
 
 ## Privacy
 
-No account, no tracking, and your data stays on your computer. Marsa checks GitHub for updates and reads your Claude limits through your own Claude Code; you can turn both off. Weather, calendars and GitHub contributions are off until you turn them on.
+No account, no tracking, and your data stays on your computer. Marsa checks GitHub for updates and reads your Claude limits through your own Claude Code; you can turn both off. Weather, calendars, GitHub contributions and clear covers for songs are off until you turn them on.
 
 ## Building
 

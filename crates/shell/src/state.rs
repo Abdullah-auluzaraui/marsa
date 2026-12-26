@@ -1,4 +1,5 @@
 //! Everything the interface can show, and everything it can ask for.
+use crate::scene::Scene;
 use smooth_compose::Bitmap;
 use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{Color, Palette};
@@ -14,7 +15,7 @@ use smooth_core::tasks::Task;
 use smooth_core::usage::Plan;
 use smooth_platform as os;
 use smooth_platform::image::Pixels;
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -187,6 +188,8 @@ pub enum Act {
     Media(os::media::Cmd),
     /// Go to where the music comes from.
     Source,
+    /// The song takes the whole panel, or gives it back.
+    Enlarge,
     /// It is this tab of those in `State::tabs`.
     SourceTab(usize),
     Timer(i64),
@@ -348,6 +351,12 @@ pub struct Code {
     pub until: Instant,
 }
 
+/// What shows more while it is pointed at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Over {
+    Pill,
+    Cover,
+}
 /// A screenshot the pill has on offer.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shot {
@@ -370,6 +379,23 @@ pub enum Pill {
     Media,
     Next(usize),
     Idle,
+}
+
+pub struct Cover {
+    pub px: Arc<Pixels>,
+    pub pic: Rc<Bitmap>,
+    /// For what is drawn in its colour, if it has one.
+    pub tint: Option<Color>,
+    /// Made when the song has the whole panel for the first time.
+    scene: OnceCell<Scene>,
+}
+impl Cover {
+    pub fn new(px: Arc<Pixels>) -> Cover {
+        Cover { pic: Bitmap::new(px.w, px.h, px.bgra.clone()), tint: smooth_core::color::accent(&px.shrink(96, 96).rgba()), scene: OnceCell::new(), px }
+    }
+    pub fn scene(&self) -> &Scene {
+        self.scene.get_or_init(|| Scene::new(&self.px))
+    }
 }
 
 pub struct State {
@@ -404,7 +430,15 @@ pub struct State {
     pub aim: &'static str,
     /// The tabs it may come from, while that is being asked.
     pub tabs: Vec<os::tabs::Tab>,
-    pub cover: Option<(Arc<Pixels>, Rc<Bitmap>, Option<Color>)>,
+    /// By player.
+    pub covers: HashMap<String, Cover>,
+    /// The app, the title, and the better cover, if there was one. The last few.
+    pub clear: VecDeque<(String, String, Option<Arc<Pixels>>)>,
+    /// The song takes the whole panel.
+    pub large: bool,
+    /// Something was paused just now: until then the pill keeps it at hand.
+    pub paused_until: Option<Instant>,
+    pub over: Option<Over>,
     pub levels: [f32; os::audio::BANDS],
     pub sound: os::audio::Sound,
     pub net: os::net::Net,
@@ -497,7 +531,11 @@ impl State {
             track: None,
             aim: "",
             tabs: vec![],
-            cover: None,
+            covers: Default::default(),
+            clear: VecDeque::new(),
+            large: false,
+            paused_until: None,
+            over: None,
             levels: Default::default(),
             sound: Default::default(),
             net: Default::default(),
@@ -592,6 +630,24 @@ impl State {
         let app = self.apps.iter().find(|a| a.id == *id).or_else(|| self.apps.iter().filter(|a| under(&a.id)).max_by_key(|a| a.id.len()));
         app.or_else(|| self.apps.iter().find(|a| !name.is_empty() && a.name == *name)).map_or(id, |a| &a.id).clone()
     }
+    /// The cover of what is playing.
+    pub fn cover(&self) -> Option<&Cover> {
+        self.covers.get(&self.track.as_ref()?.app)
+    }
+    /// Whether what is playing has only a small cover, although a better one could be found.
+    pub fn small_cover(&self) -> bool {
+        self.track.as_ref().is_some_and(|t| !t.artist.is_empty() && t.cover.as_ref().is_none_or(|p| p.w.min(p.h) < 300))
+    }
+    /// The covers of all players; clear ones where they have been found.
+    pub fn renew_covers(&mut self) {
+        let mut old = std::mem::take(&mut self.covers);
+        for s in self.track.iter().flat_map(|t| &t.sources) {
+            let clear = self.clear.iter().find(|c| self.cfg.home.clear_covers && (&c.0, &c.1) == (&s.app, &s.title)).and_then(|c| c.2.as_ref());
+            let Some(p) = clear.or(s.cover.as_ref()) else { continue };
+            let c = old.remove(&s.app).filter(|c| Arc::ptr_eq(&c.px, p)).unwrap_or_else(|| Cover::new(p.clone()));
+            self.covers.insert(s.app.clone(), c);
+        }
+    }
     /// The app that plays the music.
     pub fn source(&self) -> Option<String> {
         self.player(&self.track.as_ref()?.app)
@@ -630,7 +686,7 @@ impl State {
             Pill::Code
         } else if self.timer.is_some() {
             Pill::Timer
-        } else if self.track.as_ref().is_some_and(|t| t.playing) {
+        } else if self.track.as_ref().is_some_and(|t| t.playing || self.paused_until.is_some_and(|t| t > now)) {
             Pill::Media
         } else if let Some(i) = self.next_event() {
             Pill::Next(i)

@@ -115,6 +115,7 @@ pub fn key(st: &State, w: &What) -> String {
         What::Island(i) if st.cfg.bar.together().contains(i) => "gauges".into(),
         What::Island(i) => format!("{i:?}"),
         What::Widget(i) if st.cfg.bar.together().contains(i) => "gauges".into(),
+        What::Home if home::large(st) => "music".into(),
         What::Home => format!("home{:?}", st.tab),
         What::Calendar => format!("calendar{}", st.month),
         What::Clips => format!("clips{:?}", st.sort),

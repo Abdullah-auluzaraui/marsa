@@ -202,6 +202,50 @@ that can be heard.
 Many pages take the title away once they are paused. So the tab is looked up once when a song begins, and only its id is kept, in memory. If it
 could still be more than one, Marsa asks; if none fits, only the window comes forward.
 
+Each player is listened to for its title and cover, because those behind show theirs too; where the piece is matters only for the one in front.
+When one starts, it comes to the front and the others are paused. What was playing before Marsa started is left alone.
+Those that were paused go on when the one they made room for is over: its session is gone, or it stopped at the end of its piece. Chromium takes the
+session away in both cases, so the clock tells them apart (`Held`): after an end the next video has ten seconds to follow, after a page was closed two.
+Only a clip is an interruption. Whoever starts another song has chosen it, so what waited is only offered (`Held::music`).
+After a quarter of an hour nothing starts by itself any more: what waited only comes to the front.
+
+A pause by hand is not an end. What was playing before then comes to the front, but does not start. A pause of less than 350 ms does not count,
+because players pause for a moment between two pieces. After a pause from Marsa itself nothing moves until the pointer has left (`Cmd::Settle`),
+or the key would belong to another song at the second click. What an app started from Marsa replaces is not held: that was a choice, not an interruption.
+Windows does not say what is music: browsers call everything that. `Song::musical` goes by the artist, which a page like TikTok leaves empty, and
+by the length. A clip that is paused makes room for the last song of the past hour, even if nothing was interrupted; a song never does for a clip.
+Whoever turns away from the page of a paused clip is done with it, so then the song goes on by itself (`Held::turn`). The page is known by the title of
+the window in front, without asking the browser for its tabs. Some pages pause by themselves when they are out of sight, which counts as well;
+a clip that is paused from afar later on does not.
+
+At most one other player is shown, below the first, and none that has been paused for an hour. Tabs of one browser are one player to Windows.
+
+If another page of the browser was paused before, the session stays and shows that one again; another title by
+another artist, then, means the page is gone too.
+Windows hands out the current session as an object of its own, not the one from its list, so the two are told apart by the app.
+
+Music looks the same in the pill, on its card and on the whole panel:
+
+- Colour is for what plays: the wave, and how far the piece is. What is paused has none.
+- The key that plays and pauses is one (`bar::play_key`): a quiet disc, and only the sign on it changes.
+- Signs on a cover are white on a dark disc or shade, whatever the theme.
+- What waits is in the dim ink, and its button looks like any other.
+
+The covers are pictures of their own (`Drawn::Cover`), not part of the page. When the song grows to the whole panel, or back, the page
+is a new one, but it takes the covers over from the old one, so they set out from where they are. A cover is painted once, at the larger of
+its two sizes, and scaled there by the compositor.
+
+What the large song lies on is made by `scene.rs`: the cover from edge to edge, transparent towards the title, and below it a blurred copy as
+large as the panel. The copy decides about white or black ink, and each of its pixels is moved away from the ink until the dim text can be read.
+The cover itself is shaded only below the time, and only as much as that needs. Square covers get a taller panel than the pictures of videos.
+
+Chromium hands covers to Windows at 150 pixels, too few for that. If the user wants it (`clear_covers`), the title and the artist go to
+Apple's search, and the cover of the song it finds is used. `feeds::cover` accepts one only if the names agree. Apple writes Arabic names in Latin
+letters, so there the consonants are compared. What Apple does not have is mostly an ordinary video. YouTube has the picture the browser made
+small, so `feeds::video` looks for the video on its page of results, by the same title and the same channel. Both are asked at once: the picture
+of the video is shown as soon as it is there, and gives way to the cover of the song if there is one. Older videos have that picture only
+at 480×360 with black bars, which `Pixels::without_bars` takes off.
+
 ## Notification-area icons
 
 Programs send their icons to the window of class `Shell_TrayWnd`. Marsa has one of the same name in front of Explorer's, reads each request, and

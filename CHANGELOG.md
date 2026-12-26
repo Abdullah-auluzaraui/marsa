@@ -3,6 +3,31 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the program was Smooth.
 
+## 0.8.0
+
+### New
+
+- Click the cover of what is playing and the song takes the whole panel: the cover from edge to edge, melting into its own colours.
+  Click it again to go back. Shuffle and repeat are there too, for players that have them.
+- Browsers hand out only a tiny cover. Click *Clear cover* on the large song and Marsa looks for a sharp one, for this and every other song.
+  It sends the title and the artist to the search of Apple and of YouTube, so it is off until you ask for it.
+- The panel opens the way you left it, with the song large or small. To always open it small, turn off *Remember the size of the song* in the
+  settings, under Home panel.
+
+### Better
+
+- Play something in another app or browser, and what was playing before pauses by itself. It waits in a row below the new one, which says when
+  it goes on. Click the row to go back to it right away. This takes the place of the row of icons next to the title.
+- A song that was paused for a clip goes on by itself when the clip ends or its page is closed. If you start another song instead, that was
+  your choice, and the first one only waits in its row. After more than 15 minutes it only comes back to
+  the pill and waits for you to press play.
+- Marsa tells music from clips. Pause a clip yourself, and the pill shows the song you had on before it, ready to go on with one click, even
+  if you had paused that song first.
+- Pause a clip and turn to another tab or another program, and the song it had interrupted goes on after two seconds. As long as you stay on
+  the page, to read the comments for example, it stays quiet.
+- Pause right from the pill: point at the music there and the wave turns into a pause key.
+- To go to where a song plays, click its title or its artist. The cover itself now makes the song larger.
+
 ## 0.7.2
 
 ### Better

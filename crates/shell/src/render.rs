@@ -27,7 +27,7 @@ use std::time::{Duration, Instant};
 use windows::core::Result;
 use windows::Win32::System::WinRT::*;
 
-/// `what out.png [light] [ar] [scale=1.5] [wall=picture.jpg] [accent=#rrggbb]`; with an accent the
+/// `what out.png [light] [ar] [scale=1.5] [wall=picture.jpg] [accent=#rrggbb] [cover=picture.jpg]`; with an accent the
 /// picture is used as it is, so that several views can be put back into one scene.
 pub fn run(args: &[String]) -> Result<()> {
     unsafe {
@@ -39,7 +39,13 @@ pub fn run(args: &[String]) -> Result<()> {
         smooth_core::i18n::speak(if has("ar") { Tongue::Arabic } else { Tongue::English });
         let gfx = Gfx::new()?;
         let scale: f32 = val("scale").and_then(|s| s.parse().ok()).unwrap_or(1.0);
+        let covered = |st: &mut State| {
+            if let Some(p) = val("cover").and_then(|p| os::image::load(p, 640).ok()) {
+                st.covers.insert("MSEdge".into(), Cover::new(Arc::new(p)));
+            }
+        };
         let mut st = demo(!has("light"), val("wall"), val("accent").and_then(Color::parse));
+        covered(&mut st);
         let name = args.first().map_or("bar", |s| s.as_str());
         if name == "layers" {
             let dir = std::path::PathBuf::from(args.get(1).map_or(".", |s| s.as_str()));
@@ -52,10 +58,7 @@ pub fn run(args: &[String]) -> Result<()> {
             let staged = || {
                 let mut st = demo(!has("light"), None, val("accent").and_then(Color::parse));
                 st.notes[0].face = val("face").map(|f| smooth_core::toast::Face { path: f.into(), round: true });
-                if let Some(p) = val("cover").and_then(|p| os::image::load(p, 640).ok()) {
-                    let tint = smooth_core::color::accent(&p.rgba());
-                    st.cover = Some((Arc::new(p.clone()), Bitmap::new(p.w, p.h, p.bgra), tint));
-                }
+                covered(&mut st);
                 st
             };
             return layers(&gfx, staged, icons, &dir, &names, scale);
@@ -85,6 +88,20 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
     Some(vec![match name {
         "bar" => return Some(vec![]),
         "home" => What::Home,
+        // The song alone, without another one, and pointed at.
+        "music" | "music-one" | "music-over" | "music-paused" | "home-one" | "home-over" | "home-paused" => {
+            st.large = name.starts_with("music");
+            if let Some(t) = &mut st.track {
+                if name.ends_with("one") {
+                    t.sources.truncate(1);
+                }
+                if name.ends_with("paused") {
+                    (t.playing, t.waits) = (false, false);
+                }
+            }
+            st.over = name.ends_with("over").then_some(Over::Cover);
+            What::Home
+        }
         "calendar" => What::Calendar,
         "todo" => {
             st.tab = Tab::Todo;
@@ -173,7 +190,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             Some(("settings", p)) => What::Settings(page(p)?),
             Some(("widget", i)) => What::Widget(island(i)?),
             Some(("pill", mode)) => {
-                if mode != "music" {
+                if !matches!(mode, "music" | "over" | "paused") {
                     st.track = None;
                 }
                 let soon = Instant::now() + Duration::from_secs(60);
@@ -182,6 +199,11 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                     "agent" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Question)]),
                     "agents" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Working), agent("Release notes", Phase::Working)]),
                     "code" => {}
+                    "over" => st.over = Some(Over::Pill),
+                    "paused" => {
+                        st.paused_until = Some(soon);
+                        st.track.iter_mut().for_each(|t| t.playing = false);
+                    }
                     "volume" => st.volume_until = Some(soon),
                     "timer" => st.timer = Some(Timer { total: 1500, ends: Instant::now() + Duration::from_secs(1112), paused: None, focus: true }),
                     _ => {}
@@ -365,8 +387,11 @@ fn glass(p: &mut Painter, st: &State, r: Rect, radius: f32) {
 pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
     let mut out = Out::default();
     p.inner(r, |p| {
+        // What lies under it may reach out for the glass to cut it off.
+        p.clip(p.area());
+        views::under(&mut Ui::new(p, st, ctx), w);
+        p.unclip();
         let mut ui = Ui::new(p, st, ctx);
-        views::under(&mut ui, w);
         views::draw(&mut ui, w);
         out = ui.finish();
         if let Some((r, q)) = out.ring {
@@ -525,13 +550,13 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         }
     }
     let cover = Arc::new(Pixels { w: 96, h: 96, bgra: cover });
-    let tint = smooth_core::color::accent(&cover.rgba());
-    st.cover = Some((cover.clone(), Bitmap::new(96, 96, cover.bgra.clone()), tint));
+    let other = Arc::new(Pixels { w: 96, h: 96, bgra: (0..96 * 96).flat_map(|i| if (i / 96 + i % 96 / 8) % 24 < 5 { [214, 211, 111, 255] } else { [86, 60, 18, 255] }).collect() });
+    st.covers = [("MSEdge", &cover), ("Notes", &other)].map(|(id, c)| (id.to_string(), Cover::new(c.clone()))).into();
     st.track = Some(os::media::Track {
         app: "MSEdge".into(),
         title: "Northern Lights".into(),
         artist: "The Quiet Hours".into(),
-        cover: Some(cover),
+        cover: Some(cover.clone()),
         playing: true,
         position: 83.0,
         duration: 214.0,
@@ -539,7 +564,11 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         can_next: true,
         can_prev: true,
         can_seek: true,
-        sources: vec!["MSEdge".into(), "Notes".into()],
+        shuffle: Some(false),
+        repeat: Some(os::media::Repeat::All),
+        sources: [("MSEdge", "Northern Lights", cover), ("Notes", "Harbour Talk", other)].map(|(a, t, c)| os::media::Source { app: a.into(), title: t.into(), cover: Some(c) }).into(),
+        waits: true,
+        due: None,
     });
     let dev = |id: &str, name: &str, h| os::audio::Device { id: id.into(), name: name.into(), headphones: h };
     let ses = |exe: &str, volume, muted| os::audio::Session { exe: exe.into(), volume, muted, playing: true };

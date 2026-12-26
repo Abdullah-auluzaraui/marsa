@@ -11,6 +11,7 @@ use smooth_core::date::{countdown, minutes, span, Date};
 use smooth_core::feeds::Sky;
 use smooth_core::i18n::{plural, tr, weekday_short};
 use smooth_core::{rect, Rect};
+use smooth_platform::media::Cmd;
 
 pub const H: f32 = 40.0;
 pub const PILL_H: f32 = 46.0;
@@ -578,9 +579,14 @@ pub fn greeting(st: &State) -> String {
         format!("{hello}{} {name}", if smooth_core::i18n::arabic() { "،" } else { "," })
     }
 }
+/// The key that plays and pauses, the same wherever there is music. It is quiet: colour is for what plays.
+pub fn play_key(ui: &mut Ui, r: Rect, playing: bool) {
+    ui.p.circle(r.cx(), r.cy(), r.h / 2.0, ui.c.track);
+    ui.p.icon(if playing { g::PAUSE } else { g::PLAY }, r, r.h * 0.42, ui.c.text);
+}
 /// The colour of the album cover, if that is wanted and there is one.
 pub fn music_color(st: &State) -> Color {
-    st.cover.as_ref().and_then(|c| c.2).filter(|_| st.cfg.look.album_colour).unwrap_or(st.pal.accent)
+    st.cover().and_then(|c| c.tint).filter(|_| st.cfg.look.album_colour).unwrap_or(st.pal.accent)
 }
 
 /// Where the picture of a screenshot sits in the pill.
@@ -628,20 +634,21 @@ fn pill(f: &mut Flow, st: &State) {
         }
         Pill::Media => {
             let Some(t) = &st.track else { return };
+            let line = if t.playing { t.artist.as_str() } else { tr("Go on listening") };
             f.gap(8.0);
             f.add(30.0, |ui, r| {
                 let r = r.center(30.0, 30.0);
-                match &st.cover {
-                    Some(k) => ui.p.image(&k.1, r, 9.0, 1.0),
+                match st.cover() {
+                    Some(k) => ui.p.image(&k.pic, r, 9.0, 1.0),
                     None => ui.picture(&IconRef::App(t.app.clone()), r),
                 }
             });
             f.gap(10.0);
-            let w = f.sh.measure(&t.title, 13.0, 600, None).0.max(f.sh.measure(&t.artist, 11.5, 400, None).0).ceil() + 2.0;
+            let w = f.sh.measure(&t.title, 13.0, 600, None).0.max(f.sh.measure(line, 11.5, 400, None).0).ceil() + 2.0;
             let shown = w.clamp(60.0, 210.0);
             f.add(shown, |ui, r| {
                 let full = ui.p.measure(&t.title, 13.0, 600);
-                let (title, artist) = if t.artist.is_empty() { (r, None) } else { (rect(r.x, 6.0, r.w, 18.0), Some(rect(r.x, 23.0, r.w, 16.0))) };
+                let (title, artist) = if line.is_empty() { (r, None) } else { (rect(r.x, 6.0, r.w, 18.0), Some(rect(r.x, 23.0, r.w, 16.0))) };
                 let style = Ui::style(13.0, 600, c.text, Align::Left);
                 if full > r.w && st.cfg.look.marquee && st.look.animations {
                     ui.out.marquee = Some((title, t.title.clone(), style));
@@ -649,12 +656,21 @@ fn pill(f: &mut Flow, st: &State) {
                     ui.p.text(&t.title, title, style);
                 }
                 if let Some(a) = artist {
-                    ui.text(&t.artist, a, 11.5, 400, c.dim);
+                    ui.text(line, a, 11.5, 400, c.dim);
                 }
             });
-            f.gap(14.0);
-            f.add(26.0, |ui, r| ui.out.wave = Some((r.center(26.0, 20.0), music_color(st))));
-            f.gap(16.0);
+            f.gap(10.0);
+            f.add(34.0, |ui, r| {
+                let b = r.center(34.0, 34.0);
+                // Pointed at, the wave becomes the key. What is paused shows it anyway: the same key, so nothing jumps at a click.
+                if !t.playing || st.over == Some(Over::Pill) {
+                    play_key(ui, b.center(32.0, 32.0), t.playing);
+                } else {
+                    ui.out.wave = Some((r.center(26.0, 20.0), music_color(st)));
+                }
+                ui.spot(b, if t.playing { tr("Pause") } else { tr("Play") }, 17.0, Act::Media(Cmd::Toggle)).alt = Act::Open(What::Menu(bar_menu(st, &What::Island(Island::Pill))));
+            });
+            f.gap(8.0);
         }
         Pill::Timer => {
             let Some(t) = &st.timer else { return };

@@ -25,6 +25,8 @@ pub mod g {
     pub const SIGN_OUT: char = '\u{F3B1}';
     pub const PLAY: char = '\u{F5B0}';
     pub const PAUSE: char = '\u{F8AE}';
+    pub const LARGER: char = '\u{E740}';
+    pub const SMALLER: char = '\u{E73F}';
     pub const NEXT: char = '\u{F8AD}';
     pub const PREV: char = '\u{F8AC}';
     pub const BELL: char = '\u{EA8F}';
@@ -69,6 +71,9 @@ pub mod g {
     pub const SHIELD: char = '\u{EA18}';
     pub const PICTURE: char = '\u{E8B9}';
     pub const TEXT: char = '\u{E8D2}';
+    pub const SHUFFLE: char = '\u{E8B1}';
+    pub const REPEAT: char = '\u{E8EE}';
+    pub const REPEAT_ONE: char = '\u{E8ED}';
     pub const MORE: char = '\u{E712}';
     pub const LEAF: char = '\u{EC0A}';
     pub const SPEED: char = '\u{EC4A}';
@@ -137,6 +142,12 @@ pub struct Sprite {
     /// Grows when the pointer comes near.
     pub magnify: bool,
 }
+impl Sprite {
+    /// It may change its size, and does so on the way to its new place.
+    pub fn travels(&self) -> bool {
+        !self.magnify && !matches!(self.draw, Drawn::Dot(_) | Drawn::Mark)
+    }
+}
 #[derive(Clone)]
 pub enum Drawn {
     Icon(Rc<Bitmap>, f32),
@@ -145,6 +156,20 @@ pub enum Drawn {
     Dot(Color),
     /// The mark of Start.
     Mark,
+    /// The cover of a song. Without one it is the icon of the app that plays it.
+    Cover {
+        pic: Option<Rc<Bitmap>>,
+        icon: Option<Rc<Bitmap>>,
+        name: String,
+        /// Paused while another one plays: it lies in the shade.
+        behind: bool,
+        /// How round its corners are, as a part of its width: the same shape at every size on its way.
+        round: f32,
+    },
+    /// What a click on the cover does.
+    Hint(char),
+    /// A few words and a glyph, where they lie on a cover.
+    Label(String, char, Color),
 }
 impl PartialEq for Drawn {
     fn eq(&self, o: &Self) -> bool {
@@ -153,6 +178,12 @@ impl PartialEq for Drawn {
             (Drawn::Letter(a), Drawn::Letter(b)) => a == b,
             (Drawn::Dot(a), Drawn::Dot(b)) => a == b,
             (Drawn::Mark, Drawn::Mark) => true,
+            (Drawn::Cover { pic, icon, name, behind, round }, Drawn::Cover { pic: p, icon: i, name: n, behind: b, round: r }) => {
+                let same = |a: &Option<Rc<Bitmap>>, b: &Option<Rc<Bitmap>>| a.as_ref().map(Rc::as_ptr) == b.as_ref().map(Rc::as_ptr);
+                same(pic, p) && same(icon, i) && name == n && behind == b && round == r
+            }
+            (Drawn::Hint(a), Drawn::Hint(b)) => a == b,
+            (Drawn::Label(a, g, x), Drawn::Label(b, h, y)) => a == b && g == h && x == y,
             _ => false,
         }
     }
@@ -176,6 +207,8 @@ pub struct Out {
     pub marquee: Option<(Rect, String, TextStyle)>,
     /// Text fields: where the text starts, how wide it is, its size.
     pub edits: Vec<(Field, Rect, f32)>,
+    /// Colours of its own, for what lights up on it.
+    pub pal: Option<Palette>,
 }
 
 pub struct Ui<'a, 'p> {
@@ -414,6 +447,9 @@ impl<'a, 'p> Ui<'a, 'p> {
     }
 }
 
+/// How round the corners of a small cover are, as a part of its width.
+pub const COVER_ROUND: f32 = 0.11;
+
 pub fn letter(p: &Painter, c: &Palette, name: &str, r: Rect) {
     p.fill(r, r.h * 0.26, c.track);
     let l: String = name.chars().next().unwrap_or('?').to_uppercase().collect();
@@ -425,6 +461,34 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
         Drawn::Icon(b, o) => p.image_fit(b, r, *o),
         Drawn::Letter(n) => letter(p, c, n, r),
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
+        Drawn::Label(words, glyph, ink) => {
+            let mut a = r;
+            p.icon(*glyph, a.cut_right(34.0), 15.0, *ink);
+            p.text(words, a, Ui::style(15.0, 600, *ink, Align::Right));
+        }
+        Drawn::Cover { pic, icon, name, behind, round } => {
+            let q = r.w * round;
+            match (pic, icon) {
+                (Some(b), _) => p.image(b, r, q, 1.0),
+                (None, i) => {
+                    // Nothing may shine through from the one behind.
+                    p.fill(r, q, c.solid.mix(c.text, 0.14).alpha(1.0));
+                    let at = r.center(r.w * 0.46, r.h * 0.46);
+                    match i {
+                        Some(b) => p.image_fit(b, at, 1.0),
+                        None => letter(p, c, name, at),
+                    }
+                }
+            }
+            if *behind {
+                p.fill(r, q, Color::BLACK.alpha(0.55));
+                p.icon(g::PAUSE, r, r.h * 0.38, Color::WHITE);
+            }
+        }
+        Drawn::Hint(glyph) => {
+            p.circle(r.cx(), r.cy(), r.h / 2.0, Color::BLACK.alpha(0.55));
+            p.icon(*glyph, r, r.h * 0.44, Color::WHITE);
+        }
         // Four drops around a point.
         Drawn::Mark => {
             for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {

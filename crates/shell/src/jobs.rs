@@ -26,6 +26,8 @@ use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 pub enum Msg {
     Key(os::keys::Key),
     Track(Option<os::media::Track>),
+    /// A better cover: the app, the title, and what was found.
+    Cover(String, String, Pixels),
     /// The tab a song comes from, found out while it plays: the app, the title and the tab.
     Heard(String, String, os::tabs::Tab),
     /// Where to go for the music: a window, or some tabs to choose from.
@@ -367,6 +369,32 @@ pub fn files(link: &Link, query: String) {
         // Something else was typed in the meantime.
         if QUERY.load(SeqCst) == turn {
             link.send(Msg::Files(query, hits));
+        }
+    });
+}
+
+/// Look for the cover of a song, and for the picture of the video it may be. Only its title and its artist are sent.
+pub fn cover(link: &Link, app: String, title: String, artist: String) {
+    let link = link.clone();
+    let get = |u: &str| os::web::fetch(u, 8 << 20, |_| {}).ok();
+    let decode = |b: Vec<u8>| os::image::decode(&b, 800).ok();
+    thread("cover", move || {
+        let (t, a) = (title.clone(), artist.clone());
+        // Apple takes a second, or ten.
+        let song = std::thread::spawn(move || {
+            let url = format!("https://itunes.apple.com/search?media=music&entity=song&limit=10&term={}", smooth_core::search::encode(&feeds::song(&t, &a)));
+            get(&feeds::cover(&os::web::get(&url).ok()?, &t, &a)?)
+        });
+        let url = format!("https://www.youtube.com/results?search_query={}", smooth_core::search::encode(&format!("{title} {artist}")));
+        // It translates some titles to the language of the country, and now and then sends a page without data.
+        let id = ["", "&hl=en"].iter().find_map(|l| feeds::video(&os::web::get(&format!("{url}{l}")).ok()?, &title, &artist));
+        // The large ones are there only if the video is.
+        let picture = |id: String| ["maxresdefault", "sddefault", "hqdefault"].iter().find_map(|n| get(&format!("https://i.ytimg.com/vi/{id}/{n}.jpg")));
+        if let Some(p) = id.and_then(picture).and_then(decode) {
+            link.send(Msg::Cover(app.clone(), title.clone(), p.without_bars()));
+        }
+        if let Some(p) = song.join().ok().flatten().and_then(decode) {
+            link.send(Msg::Cover(app, title, p));
         }
     });
 }

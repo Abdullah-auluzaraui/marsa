@@ -13,6 +13,8 @@ use std::rc::Rc;
 
 pub const W: f32 = 880.0;
 pub const H: f32 = 620.0;
+/// What it takes to find clear covers.
+pub const CLEAR: &str = "Browsers hand out tiny ones. Sends the title and the artist to the search of Apple and of YouTube";
 const NAV: f32 = 216.0;
 
 fn page(p: Page) -> (char, &'static str) {
@@ -295,6 +297,10 @@ fn rows(l: &mut List, p: Page) {
         Page::Home => {
             l.section(tr("What the pill opens"));
             l.toggle(tr("Music"), "", cfg.home.media, |c| c.home.media ^= true);
+            if cfg.home.media {
+                l.toggle(tr("Remember the size of the song"), tr("The panel opens the way you left it: large or small"), cfg.home.keep_music_size, |c| c.home.keep_music_size ^= true);
+                l.toggle(tr("Find clear covers"), tr(CLEAR), cfg.home.clear_covers, |c| c.home.clear_covers ^= true);
+            }
             l.toggle(tr("Timer and focus"), "", cfg.home.timer, |c| c.home.timer ^= true);
             l.toggle(tr("Stash"), tr("Remembers what you copied"), cfg.home.stash, |c| c.home.stash ^= true);
             l.toggle(tr("To do"), "", cfg.home.todo, |c| c.home.todo ^= true);

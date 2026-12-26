@@ -26,6 +26,128 @@ pub fn towns(json: &str) -> Vec<Town> {
         .collect()
 }
 
+/// The name of a song without what videos add to it: “(Official Video)”, “ft. …”.
+fn plain(title: &str) -> String {
+    let (mut out, mut deep) = (String::new(), 0);
+    for c in title.chars() {
+        match c {
+            '(' | '[' => deep += 1,
+            ')' | ']' => deep -= 1,
+            _ if deep <= 0 => out.push(c),
+            _ => {}
+        }
+    }
+    let low = out.to_ascii_lowercase();
+    let end = [" ft.", " ft ", " feat"].iter().filter_map(|m| low.find(m)).min().unwrap_or(out.len());
+    out[..end].trim().to_string()
+}
+/// What to search for.
+pub fn song(title: &str, artist: &str) -> String {
+    format!("{} {artist}", plain(title)).trim().to_string()
+}
+/// Letters and numbers only, words apart by one space.
+fn words(s: &str) -> String {
+    let s: String = s.chars().map(|c| if c.is_alphanumeric() { crate::search::fold(c) } else { ' ' }).collect();
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+/// The consonants of an Arabic name, the same whether it is written in Arabic or in Latin letters.
+fn bones(s: &str) -> String {
+    let mut out = String::new();
+    let low = s.to_lowercase();
+    let mut it = low.chars().peekable();
+    while let Some(c) = it.next() {
+        // “sh”, “kh”, “gh”, “th” and “dh” are one letter each.
+        let two = it.peek() == Some(&'h');
+        let b = match c {
+            'ب' => 'b',
+            'ت' | 'ط' => 't',
+            'ث' => 'θ',
+            't' if two => 'θ',
+            'ج' | 'g' if !two => 'j',
+            'ح' | 'ه' => 'h',
+            'خ' => 'x',
+            'k' if two => 'x',
+            'د' | 'ض' => 'd',
+            'ذ' | 'ظ' => 'z',
+            'd' if two => 'z',
+            'ر' => 'r',
+            'ز' => 'z',
+            'س' | 'ص' => 's',
+            'ش' => 'š',
+            's' if two => 'š',
+            'غ' => 'ğ',
+            'g' => 'ğ',
+            'ف' => 'f',
+            'ق' | 'ك' | 'q' => 'k',
+            'ل' => 'l',
+            'م' => 'm',
+            'ن' => 'n',
+            'b' | 't' | 'j' | 'h' | 'k' | 'd' | 'z' | 'r' | 's' | 'f' | 'l' | 'm' | 'n' => c,
+            _ => continue,
+        };
+        if two && matches!(c, 't' | 'k' | 'd' | 's' | 'g') {
+            it.next();
+        }
+        if !out.ends_with(b) {
+            out.push(b);
+        }
+    }
+    out
+}
+
+/// The address of the cover in an answer of Apple's search. It lists what is only similar too, so the
+/// names have to agree: a wrong cover is worse than a small one.
+pub fn cover(json: &str, title: &str, artist: &str) -> Option<String> {
+    let v: Value = serde_json::from_str(json).unwrap_or_default();
+    let arabic = |s: &str| s.chars().any(|c| ('\u{620}'..='\u{64a}').contains(&c));
+    // Videos are often called “Artist - Title”.
+    let ours: Vec<String> = plain(title).replace(" | ", " - ").replace(" – ", " - ").split(" - ").map(|s| if arabic(s) { bones(s) } else { words(s) }).filter(|s| !s.is_empty()).collect();
+    let singers = words(artist);
+    let fits = |r: &&Value| {
+        let (Some(t), Some(a)) = (r["trackName"].as_str(), r["artistName"].as_str()) else { return false };
+        let t = plain(t.split(" - ").next().unwrap_or(t));
+        if arabic(title) && !arabic(&t) {
+            let t = bones(&t);
+            // Two consonants say too little.
+            return ours.iter().any(|o| o.chars().count() > 2 && t.starts_with(o.as_str()));
+        }
+        let t = if arabic(title) { bones(&t) } else { words(&t) };
+        let theirs = words(a);
+        ours.contains(&t) && theirs.split(' ').any(|w| w.len() > 2 && w != "the" && singers.split(' ').any(|s| s == w))
+    };
+    let all: Vec<&Value> = v["results"].as_array()?.iter().filter(fits).collect();
+    // The song itself rather than a concert or a remix.
+    let exact = all.iter().find(|r| r["trackName"].as_str().is_some_and(|t| words(t) == words(title)));
+    let url = exact.or(all.first())?["artworkUrl100"].as_str()?;
+    let host = url.strip_prefix("https://")?.split('/').next()?;
+    (host.ends_with(".mzstatic.com")).then(|| url.replace("/100x100bb.", "/800x800bb."))
+}
+
+/// The id of a video on YouTube's page of results: the one with this very title, from this very channel.
+// shortcut: reads the data inside the page, which YouTube may change; then nothing is found and the small cover stays.
+pub fn video(page: &str, title: &str, channel: &str) -> Option<String> {
+    fn find(v: &Value, fits: &dyn Fn(&Value) -> bool) -> Option<String> {
+        match v {
+            Value::Object(o) => match o.get("videoRenderer").filter(|r| fits(r)) {
+                Some(r) => r["videoId"].as_str().map(str::to_string),
+                None => o.values().find_map(|v| find(v, fits)),
+            },
+            Value::Array(a) => a.iter().find_map(|v| find(v, fits)),
+            _ => None,
+        }
+    }
+    let data = page.split_once("ytInitialData = ")?.1;
+    let data = serde_json::Deserializer::from_str(data).into_iter::<Value>().next()?.ok()?;
+    let same = |v: &Value, ours: &str| {
+        let theirs: String = v["runs"].as_array().into_iter().flatten().filter_map(|r| r["text"].as_str()).collect();
+        let (theirs, ours) = (theirs.trim().trim_end_matches(" - Topic"), ours.trim().trim_end_matches(" - Topic"));
+        theirs == ours || !words(ours).is_empty() && words(theirs) == words(ours)
+    };
+    let id = find(&data, &|r| same(&r["title"], title) && same(&r["ownerText"], channel))?;
+    // It becomes part of an address.
+    (id.len() == 11 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')).then_some(id)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sky {
     Clear,
@@ -139,6 +261,44 @@ pub fn vdf<'a>(text: &'a str, key: &str) -> Vec<&'a str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn covers_only_of_the_same_song() {
+        let answer = |songs: &[(&str, &str)]| {
+            let r: Vec<Value> =
+                songs.iter().enumerate().map(|(i, s)| serde_json::json!({ "trackName": s.0, "artistName": s.1, "artworkUrl100": format!("https://is1-ssl.mzstatic.com/{i}/100x100bb.jpg") })).collect();
+            serde_json::json!({ "results": r }).to_string()
+        };
+        let hit = |songs: &[(&str, &str)], t: &str, a: &str| cover(&answer(songs), t, a).map(|u| u.split('/').nth(3).unwrap().to_string());
+        let line = [("Stressed Out", "twenty one pilots"), ("The Line (from the series Arcane)", "twenty one pilots, Arcane"), ("The Line (Live)", "twenty one pilots")];
+        assert_eq!(hit(&line, "The Line", "Twenty One Pilots").as_deref(), Some("1"));
+        assert_eq!(hit(&line, "Twenty One Pilots - The Line (Official Video)", "Twenty One Pilots").as_deref(), Some("1"));
+        assert_eq!(hit(&line, "The Line", "Somebody Else"), None);
+        assert_eq!(hit(&line, "Another Line", "Twenty One Pilots"), None);
+        let just = [("Something Just Like This (Alesso Remix)", "The Chainsmokers & Coldplay"), ("Something Just Like This", "The Chainsmokers & Coldplay")];
+        assert_eq!(hit(&just, "Something Just Like This", "The Chainsmokers & Coldplay").as_deref(), Some("1"));
+        assert_eq!(hit(&[("Heavy Is the Crown", "LINKIN PARK")], "Heavy Is The Crown ft. Linkin Park (Official Music Video)", "Linkin Park").as_deref(), Some("0"));
+        // Apple writes Arabic names in Latin letters.
+        for (t, theirs) in [("الأماكن", "Al Amaken"), ("يا طيب القلب", "Ya Tayeb Lqalb - Kuwait 2024"), ("زي الهوا", "Zay Elhawa Live Record"), ("تملي معاك", "Tamly Maak")]
+        {
+            assert_eq!(hit(&[("Ma Kan Lh Daee", "x"), (theirs, "x")], t, "س").as_deref(), Some("1"), "{t}");
+        }
+        assert_eq!(cover("", "a", "b"), None);
+        assert_eq!(cover(&answer(&line).replace("is1-ssl.mzstatic.com", "example.com"), "The Line", "Twenty One Pilots"), None);
+        assert_eq!(song("Birds (Animated Video)", "Imagine Dragons"), "Birds Imagine Dragons");
+    }
+    #[test]
+    fn a_video_is_found_by_its_title_and_its_channel() {
+        let page = |id: &str| {
+            let one = |id: &str, t: &str, c: &str| serde_json::json!({ "videoRenderer": { "videoId": id, "title": { "runs": [{ "text": t }] }, "ownerText": { "runs": [{ "text": c }] } } });
+            let all = serde_json::json!({ "contents": [{ "x": [one("aaaaaaaaaaa", "A Party", "Else"), one("bbbbbbbbbbb", "A Party (Live)", "Me"), one(id, "A Party", "Me")] }] });
+            format!("<script>var ytInitialData = {all};</script><p>")
+        };
+        assert_eq!(video(&page("gSsOn-hqh_4"), "A  party", "Me - Topic").as_deref(), Some("gSsOn-hqh_4"));
+        assert_eq!(video(&page("gSsOn-hqh_4"), "A Party", "Nobody"), None);
+        assert_eq!(video(&page("../../../ab"), "A Party", "Me"), None);
+        assert_eq!(video("<p>", "A Party", "Me"), None);
+        assert_eq!(video("ytInitialData = {", "A Party", "Me"), None);
+    }
     #[test]
     fn picks_a_london() {
         let t = towns(

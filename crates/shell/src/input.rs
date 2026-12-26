@@ -226,6 +226,9 @@ impl App {
             return;
         }
         let was = std::mem::replace(&mut self.hover, hit);
+        if was.map(|w| (w.0, w.1)) != hit.map(|h| (h.0, h.1)) {
+            self.look_away();
+        }
         // Another surface than before: that one loses its highlight.
         if let Some((w, slot, _)) = was.filter(|w| hit.is_none_or(|h| (h.0, h.1) != (w.0, w.1))) {
             if let Some(k) = self.index(w) {
@@ -248,6 +251,15 @@ impl App {
             }
         }
         let spot = hit.and_then(|(_, s, p)| self.screens[n].spot(s, p?)).map(|(s, _)| s.clone());
+        let over = match (hit, spot.as_ref().map(|s| &s.act)) {
+            // The panel grows out of the pill and has its place, so this comes first.
+            (_, Some(Act::Enlarge)) => Some(Over::Cover),
+            (Some((_, Slot::Bar(Island::Pill), _)), _) => Some(Over::Pill),
+            _ => None,
+        };
+        if std::mem::replace(&mut self.st.over, over) != over {
+            self.dirty |= topic::MEDIA;
+        }
         win::text_cursor(spot.as_ref().is_some_and(|s| s.role == Role::Field));
         // Pointing chooses in the switcher.
         if let (Some(What::Switcher), Some(Act::Window(w))) = (self.panel(), spot.as_ref().map(|s| &s.act)) {
@@ -1139,7 +1151,8 @@ impl App {
                 };
                 self.carry_over(app);
                 if on_pill && self.shown.panel.is_none() && self.st.cfg.home.stash {
-                    self.st.tab = Tab::Stash;
+                    // Only this once: the stash has to be there to drop something on it.
+                    (self.st.tab, self.st.large) = (Tab::Stash, false);
                     if let (m, Some(r)) = (self.screens[n].m.id, self.screens[n].island(Island::Pill)) {
                         self.open_soft(What::Home, m, r);
                     }

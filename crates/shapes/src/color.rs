@@ -31,6 +31,15 @@ impl Color {
         let (a, b) = (self.luminance(), o.luminance());
         (a.max(b) + 0.05) / (a.min(b) + 0.05)
     }
+    /// How far it has to go towards black or white until ink of the strength `a` can be read on it.
+    pub fn yield_to(self, ink: Color, a: f32) -> f32 {
+        let away = if ink.luminance() > 0.5 { Color::BLACK } else { Color::WHITE };
+        let reads = |t: f32| {
+            let c = self.mix(away, t);
+            c.mix(ink, a).contrast(c) >= 4.7
+        };
+        (0..20).map(|i| i as f32 * 0.05).find(|t| reads(*t)).unwrap_or(1.0)
+    }
     pub fn hsl(self) -> (f32, f32, f32) {
         let (mx, mn) = (self.r.max(self.g).max(self.b), self.r.min(self.g).min(self.b));
         let (l, d) = ((mx + mn) / 2.0, mx - mn);
@@ -97,8 +106,7 @@ pub fn accent(rgba: &[u8]) -> Option<Color> {
     if w[i] < n * 0.004 || w[i] == 0.0 {
         return None;
     }
-    let c = Color { r: sum[i].0 / w[i], g: sum[i].1 / w[i], b: sum[i].2 / w[i], a: 1.0 };
-    Some(vivid(c))
+    Some(vivid(Color { r: sum[i].0 / w[i], g: sum[i].1 / w[i], b: sum[i].2 / w[i], a: 1.0 }))
 }
 
 /// Same hue, in the range where it works as an accent on dark and light glass.
@@ -143,6 +151,35 @@ pub struct Palette {
 }
 
 impl Palette {
+    /// How strong the dim text of `on` is.
+    pub const DIM: f32 = 0.72;
+    /// For what lies on one opaque colour: white ink, or black where it is really light. Where that is not
+    /// enough for the dim text, the colour gives way.
+    pub fn on(self, ground: Color) -> Self {
+        let black = rgb(0x101014);
+        let dark = ground.luminance() < 0.36;
+        let (ink, paper) = if dark { (Color::WHITE, black) } else { (black, Color::WHITE) };
+        let away = if dark { Color::BLACK } else { Color::WHITE };
+        let top = ground.alpha(1.0);
+        let top = top.mix(away, top.yield_to(ink, Self::DIM));
+        Self {
+            dark,
+            text: ink,
+            dim: ink.alpha(Self::DIM),
+            faint: ink.alpha(0.5),
+            card: ink.alpha(0.08),
+            track: ink.alpha(0.18),
+            well: ink.alpha(0.08),
+            raised: ink.alpha(0.2),
+            glow: ink.alpha(0.09),
+            line: ink.alpha(0.12),
+            accent: ink,
+            on_accent: paper,
+            tint: (top, top.mix(away, if dark { 0.16 } else { 0.1 })),
+            solid: top,
+            ..self
+        }
+    }
     pub fn new(dark: bool, accent: Color, strength: f32) -> Self {
         let (h, _, _) = accent.hsl();
         let strength = strength.clamp(0.3, 0.95);
@@ -222,6 +259,23 @@ mod tests {
         assert!(!(20.0..=330.0).contains(&h), "{h}");
         assert_eq!(accent(&img(0x404040, 100)), None);
         assert_eq!(accent(&[]), None);
+    }
+    #[test]
+    fn text_is_readable_on_every_cover() {
+        let glass = Palette::new(true, rgb(0x7aa2f7), 0.7);
+        for r in (0..=255).step_by(17) {
+            for g in (0..=255).step_by(17) {
+                for b in (0..=255).step_by(17) {
+                    let c = rgb(r << 16 | g << 8 | b);
+                    let p = glass.on(c);
+                    for bg in [p.tint.0, p.tint.1] {
+                        let dim = bg.mix(p.dim.alpha(1.0), p.dim.a).contrast(bg);
+                        assert!(dim >= 4.5, "{}: {dim}", c.hex());
+                    }
+                    assert!(p.on_accent.contrast(p.accent) > 7.0);
+                }
+            }
+        }
     }
     #[test]
     fn text_is_readable_on_every_accent() {

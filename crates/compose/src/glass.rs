@@ -392,23 +392,44 @@ impl Glass {
 
 /// Run one number on a spring in the compositor, starting from where it is and how fast it moves.
 pub fn drive(c: &Compositor, props: &CompositionPropertySet, name: &HSTRING, a: &mut Animated, target: f32, spring: Option<Spring>, now: Instant) -> Result<()> {
+    if !steer(c, props, name, a, target, 1.0, spring, now)? {
+        props.InsertScalar(name, target)?;
+        put(props, name, target)?;
+    }
+    Ok(())
+}
+/// The same for a number of anything that can move; what it gets is the value times `k`. `false`: there is
+/// nowhere to go, so it has to be put there.
+#[allow(clippy::too_many_arguments)]
+fn steer(c: &Compositor, o: &impl Interface, name: &HSTRING, a: &mut Animated, target: f32, k: f32, spring: Option<Spring>, now: Instant) -> Result<bool> {
     let from = a.value(now);
     let v = a.go(now, target, spring);
-    match spring {
-        Some(s) if !a.settled(now) => {
-            let x = c.CreateSpringScalarAnimation()?;
-            x.SetDampingRatio(s.zeta)?;
-            x.SetPeriod(span(s.period()))?;
-            x.SetInitialValue(&single(from)?)?;
-            x.SetInitialVelocity(v)?;
-            x.SetFinalValue(&single(target)?)?;
-            props.StartAnimation(name, &x)
-        }
-        _ => {
-            props.InsertScalar(name, target)?;
-            put(props, name, target)
+    let Some(s) = spring.filter(|_| !a.settled(now)) else { return Ok(false) };
+    let x = c.CreateSpringScalarAnimation()?;
+    x.SetDampingRatio(s.zeta)?;
+    x.SetPeriod(span(s.period()))?;
+    x.SetInitialValue(&single(from * k)?)?;
+    x.SetInitialVelocity(v * k)?;
+    x.SetFinalValue(&single(target * k)?)?;
+    o.cast::<CompositionObject>()?.StartAnimation(name, &x)?;
+    Ok(true)
+}
+/// Bring a square picture painted `r.w` wide to `r`, growing or shrinking on the way. `at`: where it is
+/// and how wide, in pixels.
+pub fn travel(v: &impl Interface, at: &mut [Animated; 3], r: Rect, spring: Option<Spring>) -> Result<()> {
+    let v: Visual = v.cast()?;
+    let (c, now) = (v.Compositor()?, Instant::now());
+    let k = 1.0 / r.w.max(1.0);
+    for (a, (target, k, names)) in at.iter_mut().zip([(r.x, 1.0, &[h!("Offset.X")][..]), (r.y, 1.0, &[h!("Offset.Y")]), (r.w, k, &SIDES)]) {
+        let was = *a;
+        for n in names {
+            *a = was;
+            if !steer(&c, &v, n, a, target, k, spring, now)? {
+                put(&v, n, target * k)?;
+            }
         }
     }
+    Ok(())
 }
 
 pub fn fade(v: &impl Interface, from: Option<f32>, to: f32, time: Duration, delay: Duration) -> Result<()> {

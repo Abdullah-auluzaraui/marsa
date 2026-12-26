@@ -136,6 +136,7 @@ impl App {
             }
 
             Act::Source => self.source(at),
+            Act::Enlarge => self.enlarge(),
             Act::SourceTab(i) => {
                 if let Some(t) = self.st.tabs.get(i).cloned() {
                     self.close(false);
@@ -147,6 +148,8 @@ impl App {
                     // Do not wait for the player to answer.
                     if let Some(t) = &mut self.st.track {
                         (t.position, t.at, t.playing) = (t.now(), Instant::now(), !t.playing);
+                        self.st.paused_until = (!t.playing).then(|| Instant::now() + crate::app::PAUSED);
+                        self.touched = true;
                         self.dirty |= topic::MEDIA;
                     }
                 }
@@ -434,7 +437,7 @@ impl App {
             // It plays without a window; starting it again brings that back.
             return self.launch(id, false);
         }
-        let heard = self.heard.as_ref().filter(|h| h.0 == t.app).map(|h| (h.2.clone(), h.1 == t.title));
+        let heard = self.heard.get(&t.app).map(|h| (h.1.clone(), h.0 == t.title));
         jobs::source(&self.link, t.title.clone(), t.playing, windows, heard);
         self.asked = Some(at);
     }

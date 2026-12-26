@@ -45,6 +45,23 @@ impl Pixels {
         }
         Pixels { w, h, bgra: out }
     }
+    /// The picture without the black bars around it, which are taken for bars up to a quarter from each side.
+    pub fn without_bars(&self) -> Pixels {
+        let (w, h) = (self.w as usize, self.h as usize);
+        let px = self.bgra.as_chunks::<4>().0;
+        let black = |p: &[u8; 4]| p[..3].iter().all(|v| *v < 28);
+        let bar = |n: usize, line: &dyn Fn(usize) -> bool| match (0..n / 4).take_while(|i| line(*i)).count() {
+            0 => 0,
+            // Compression smears the edge.
+            c => c + 2,
+        };
+        let row = |y: usize| px[y * w..][..w].iter().all(black);
+        let column = |x: usize| (0..h).all(|y| black(&px[y * w + x]));
+        let (top, bottom) = (bar(h, &row), bar(h, &|i| row(h - 1 - i)));
+        let (left, right) = (bar(w, &column), bar(w, &|i| column(w - 1 - i)));
+        let bgra = (top..h - bottom).flat_map(|y| px[y * w + left..(y + 1) * w - right].as_flattened()).copied().collect();
+        Pixels { w: (w - left - right) as u32, h: (h - top - bottom) as u32, bgra }
+    }
     /// Three box passes: close to a Gaussian and fast.
     pub fn blur(&mut self, radius: usize) {
         let (w, h) = (self.w as usize, self.h as usize);
@@ -233,6 +250,17 @@ pub fn trim(p: Pixels) -> Pixels {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn bars_go_and_dark_pictures_stay() {
+        let picture = |f: &dyn Fn(u32, u32) -> bool| Pixels { w: 48, h: 36, bgra: (0..48 * 36).flat_map(|i| [if f(i % 48, i / 48) { 200 } else { 9 }; 4]).collect() };
+        let size = |p: Pixels| (p.w, p.h, p.bgra.len() as u32 / 4);
+        assert_eq!(size(picture(&|_, y| (4..32).contains(&y)).without_bars()), (48, 24, 48 * 24));
+        assert_eq!(size(picture(&|x, _| x >= 6).without_bars()), (40, 36, 40 * 36));
+        assert_eq!(size(picture(&|_, _| true).without_bars()), (48, 36, 48 * 36));
+        // All black: something is left.
+        assert_eq!(size(picture(&|_, _| false).without_bars()), (20, 14, 20 * 14));
+        assert_eq!(size(Pixels { w: 1, h: 1, bgra: vec![0; 4] }.without_bars()), (1, 1, 1));
+    }
     #[test]
     fn trimming_keeps_the_drawing() {
         let mut p = Pixels { w: 32, h: 32, bgra: vec![0; 32 * 32 * 4] };

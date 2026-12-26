@@ -33,6 +33,9 @@ use windows::core::Result;
 use windows::Win32::System::WinRT::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
+/// How long the pill keeps what was paused, before it goes back to what is next.
+pub const PAUSED: Duration = Duration::from_secs(120);
+
 /// Things that happen at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tick {
@@ -253,8 +256,12 @@ pub struct App {
     before: isize,
     active: bool,
     passing: Option<Passing>,
-    /// The tab the last song came from: the app, the title and the tab.
-    pub heard: Option<(String, String, os::tabs::Tab)>,
+    /// The tab the last song of each app came from, and its title.
+    pub heard: HashMap<String, (String, os::tabs::Tab)>,
+    /// Something was paused or played here, and the pointer is still there.
+    pub touched: bool,
+    /// The title of the window in front, as the music knows it.
+    looking: String,
     /// The song whose tab was looked for last.
     listened: (String, String),
     /// Where the way to the music was asked for.
@@ -361,7 +368,9 @@ impl App {
             soft: false,
             before: 0,
             passing: None,
-            heard: None,
+            heard: HashMap::new(),
+            touched: false,
+            looking: String::new(),
             listened: Default::default(),
             asked: None,
             active: false,
@@ -565,21 +574,22 @@ impl App {
         // The second hand: a running timer, or a song that is being looked at.
         let home = self.shown.panel.as_ref().is_some_and(|p| p.what == What::Home);
         let playing = self.st.track.as_ref().is_some_and(|t| t.playing);
+        let counts = playing || self.st.track.as_ref().is_some_and(|t| t.due.is_some());
         let running = self.st.timer.as_ref().filter(|t| t.paused.is_none()).map(|t| t.left());
         if let Some(left) = running {
             let ms = left.subsec_millis() as u64 + 2;
             self.after(Tick::Second, if ms > 990 || left.is_zero() { 1 } else { ms });
-        } else if home && playing {
+        } else if home && counts {
             self.after(Tick::Second, 1000);
         }
         // When does what the pill shows run out?
         let now = Instant::now();
-        let ends = [self.st.volume_until, self.st.toast.as_ref().map(|t| t.until), self.st.code.as_ref().map(|c| c.until), self.st.shot.map(|s| s.until)];
+        let ends = [self.st.volume_until, self.st.toast.as_ref().map(|t| t.until), self.st.code.as_ref().map(|c| c.until), self.st.shot.map(|s| s.until), self.st.paused_until];
         if let Some(t) = ends.into_iter().flatten().filter(|t| *t > now).min() {
             self.cancel(Tick::Pill);
             self.at(Tick::Pill, t);
         }
-        let dance = self.visible && !self.game && playing && !self.motion.reduced && self.screens.iter().any(|s| s.has_wave());
+        let dance = self.visible && !self.game && playing && !self.motion.reduced && (self.st.over == Some(Over::Pill) || self.screens.iter().any(|s| s.has_wave()));
         if dance != self.listening {
             self.listening = dance;
             if dance {
@@ -1004,6 +1014,11 @@ impl App {
             self.dirty |= topic::APPS;
         }
         self.used.0 = self.st.owner.get(&h).cloned().unwrap_or_default();
+        let title = self.st.wins.iter().find(|w| w.hwnd == h).map(|w| w.title.as_str()).unwrap_or_default();
+        if title != self.looking {
+            self.looking = title.into();
+            let _ = self.to.media.send(media::Cmd::Look(self.looking.clone()));
+        }
     }
 
     pub fn message(&mut self, m: Msg) {
@@ -1011,21 +1026,26 @@ impl App {
         match m {
             Msg::Key(k) => self.key(k),
             Msg::Track(t) => {
-                let new = t.as_ref().and_then(|t| t.cover.clone());
-                match new {
-                    Some(p) => {
-                        if !st.cover.as_ref().is_some_and(|c| std::sync::Arc::ptr_eq(&c.0, &p)) {
-                            let tint = smooth_core::color::accent(&p.rgba());
-                            st.cover = Some((p.clone(), Bitmap::new(p.w, p.h, p.bgra.clone()), tint));
-                        }
-                    }
-                    None => st.cover = None,
+                let plays = |t: &Option<media::Track>| t.as_ref().is_some_and(|t| t.playing);
+                if plays(&t) {
+                    st.paused_until = None;
+                } else if plays(&st.track) {
+                    st.paused_until = Some(Instant::now() + PAUSED);
                 }
                 st.track = t;
+                st.renew_covers();
                 self.dirty |= topic::MEDIA;
+                self.clear_cover();
                 self.hear();
             }
-            Msg::Heard(app, title, tab) => self.heard = Some((app, title, tab)),
+            Msg::Cover(app, title, p) => {
+                if let Some(c) = st.clear.iter_mut().find(|c| (&c.0, &c.1) == (&app, &title)) {
+                    c.2 = Some(std::sync::Arc::new(p));
+                    st.renew_covers();
+                    self.dirty |= topic::MEDIA;
+                }
+            }
+            Msg::Heard(app, title, tab) => drop(self.heard.insert(app, (title, tab))),
             Msg::Source(r) => self.found(r),
             Msg::Levels(v) => {
                 st.levels = v;
@@ -1394,6 +1414,12 @@ impl App {
         self.set(|c| (c.bar.pins, c.bar.start_pins) = (bar, start));
     }
 
+    /// The pointer has gone elsewhere, so what the pill and the panel show may change again.
+    pub fn look_away(&mut self) {
+        if std::mem::take(&mut self.touched) {
+            let _ = self.to.media.send(media::Cmd::Settle);
+        }
+    }
     /// A song has begun: see which tab it comes from, once.
     fn hear(&mut self) {
         let Some(t) = self.st.track.as_ref().filter(|t| t.playing && (&t.app, &t.title) != (&self.listened.0, &self.listened.1)) else { return };
@@ -1403,6 +1429,18 @@ impl App {
         if !windows.is_empty() {
             self.listened = song.clone();
             jobs::hear(&self.link, song.0, song.1, windows);
+        }
+    }
+    /// Look for a better cover of what is playing, once for each song.
+    fn clear_cover(&mut self) {
+        let st = &mut self.st;
+        let Some(t) = st.track.as_ref().filter(|_| st.cfg.home.clear_covers && st.small_cover()) else { return };
+        if !st.clear.iter().any(|c| (&c.0, &c.1) == (&t.app, &t.title)) {
+            jobs::cover(&self.link, t.app.clone(), t.title.clone(), t.artist.clone());
+            st.clear.push_back((t.app.clone(), t.title.clone(), None));
+            if st.clear.len() > 8 {
+                st.clear.pop_front();
+            }
         }
     }
     /// Read the list of windows and match them with apps.
@@ -1689,7 +1727,10 @@ impl App {
                 }
             }
             What::Clips => self.open_clips(),
-            What::Home => self.st.now = util::local_now(),
+            What::Home => {
+                self.st.now = util::local_now();
+                self.st.large = self.st.cfg.home.keep_music_size && self.st.cfg.home.large_music;
+            }
             What::Calendar => {
                 self.st.day = self.st.today();
                 self.st.now = util::local_now();
@@ -1737,6 +1778,7 @@ impl App {
         self.shown.tip = None;
         self.lent = None;
         let Some(p) = self.shown.panel.take() else { return };
+        self.look_away();
         self.commit_field();
         self.set_field(None);
         self.forget_password();
@@ -2053,6 +2095,10 @@ impl App {
             self.st.events.clear();
             self.later(Tick::Calendars, 0);
         }
+        if was.home.clear_covers != now.home.clear_covers {
+            self.st.renew_covers();
+            self.clear_cover();
+        }
         if was.alerts.agents != now.alerts.agents {
             self.after(Tick::Agents, 0);
         }
@@ -2076,6 +2122,15 @@ impl App {
             self.after(Tick::Restyle, 0);
         }
         self.dirty = topic::ALL;
+    }
+
+    /// The song takes the whole panel, or gives it back; the next time it is as it was left.
+    pub fn enlarge(&mut self) {
+        self.st.large ^= true;
+        self.st.cfg.home.large_music = self.st.large;
+        self.dirty |= topic::VIEW;
+        self.unsaved.config = true;
+        self.after(Tick::Save, 400);
     }
 
     pub fn save(&mut self) {

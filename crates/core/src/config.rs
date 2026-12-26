@@ -188,6 +188,12 @@ pub struct Bar {
 #[serde(default)]
 pub struct Home {
     pub media: bool,
+    /// Open with the music as large as it was left.
+    pub keep_music_size: bool,
+    /// How it was left.
+    pub large_music: bool,
+    /// Look for a better cover where the player has only a small one. That tells Apple what is playing.
+    pub clear_covers: bool,
     pub timer: bool,
     pub stash: bool,
     pub todo: bool,
@@ -346,7 +352,7 @@ impl Bar {
 }
 impl Default for Home {
     fn default() -> Self {
-        Self { media: true, timer: true, stash: true, todo: true, notifications: true, focus_minutes: 25, timer_sound: true }
+        Self { media: true, keep_music_size: true, large_music: false, clear_covers: false, timer: true, stash: true, todo: true, notifications: true, focus_minutes: 25, timer_sound: true }
     }
 }
 impl Default for WeatherCfg {
