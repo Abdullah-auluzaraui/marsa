@@ -529,7 +529,5 @@ Go on listening = كمّل من حيث وقفت
 Paused, goes on in {} = وقف مؤقتًا، يكمل بعد {}
 Paused, goes on when this is closed = وقف مؤقتًا، يكمل إذا أغلقت هذا
 Arrange windows = رتّب النوافذ
-Windows side by side = النوافذ جنب بعض
-They share the screen by themselves; drop one on another to swap them = تتقاسم الشاشة تلقائيًا؛ أفلت نافذة على ثانية وتتبادلان
 Windows side by side, and back = النوافذ جنب بعض، ثم كما كانت
 There are no windows to arrange here = ما فيه نوافذ تُرتّب هنا

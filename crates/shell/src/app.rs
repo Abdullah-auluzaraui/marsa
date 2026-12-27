@@ -676,7 +676,6 @@ impl App {
             Tick::Windows => {
                 self.windows();
                 self.look_around();
-                self.keep_tiled(false);
             }
             Tick::Tile => self.lay_again(),
             Tick::Passing => {
@@ -1131,15 +1130,6 @@ impl App {
             Msg::Tray(e) => self.tray(e),
             Msg::Windows(wins::Change::List) => self.after(Tick::Windows, 40),
             Msg::Windows(wins::Change::Moved) => self.after(Tick::Look, 60),
-            Msg::Windows(wins::Change::Dropped) => {
-                if wins::FOLLOW.load(Relaxed) {
-                    self.after(Tick::Look, 60);
-                }
-                if self.st.cfg.general.tile {
-                    self.windows();
-                    self.keep_tiled(true);
-                }
-            }
             Msg::Windows(wins::Change::Taskbar) => {
                 if !self.run.trial {
                     taskbar::cover();
@@ -2200,9 +2190,6 @@ impl App {
         if g(&was) != g(&now) {
             self.take_over();
             self.look_around();
-        }
-        if now.general.tile && !was.general.tile {
-            self.after(Tick::Windows, 0);
         }
         if was.weather.town != now.weather.town {
             self.st.weather = None;

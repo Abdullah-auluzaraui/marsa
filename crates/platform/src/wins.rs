@@ -246,6 +246,13 @@ pub fn raise(h: isize) {
         }
     }
 }
+/// Each right under the one before it. However slow a window is to follow, they end up in this order.
+pub fn pile(list: &[isize]) {
+    for p in list.windows(2) {
+        let how = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
+        let _ = unsafe { SetWindowPos(hwnd(p[1]), Some(hwnd(p[0])), 0, 0, 0, 0, how) };
+    }
+}
 /// Give it the keyboard, whatever state it is in.
 pub fn front(h: isize) {
     crate::util::earn_foreground();
@@ -504,8 +511,6 @@ pub enum Change {
     List,
     /// The window in front moved or changed size; only with `FOLLOW`.
     Moved,
-    /// The user has let go of a window that was being moved or sized.
-    Dropped,
     /// A taskbar window of Explorer was shown.
     Taskbar,
 }
@@ -530,7 +535,8 @@ pub fn watch(post: Post<Change>) {
         }
         let what = match ev {
             EVENT_SYSTEM_FOREGROUND => return follow(h),
-            EVENT_SYSTEM_MOVESIZEEND => Change::Dropped,
+            EVENT_SYSTEM_MOVESIZEEND if !FOLLOW.load(Relaxed) => return,
+            EVENT_SYSTEM_MOVESIZEEND => Change::Moved,
             EVENT_OBJECT_LOCATIONCHANGE => {
                 let now = Instant::now();
                 if unsafe { GetAncestor(h, GA_ROOT) } != h || MOVED.get().is_some_and(|t| now - t < MOVES) {
