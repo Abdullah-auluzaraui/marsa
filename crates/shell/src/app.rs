@@ -2096,7 +2096,6 @@ impl App {
             None => {}
         }
     }
-    /// A word about a version; a click on it shows more.
     /// Begin or end with the downloads, as the settings say.
     fn watch_downs(&mut self) {
         self.st.downs.clear();
@@ -2106,6 +2105,7 @@ impl App {
         }
         self.dirty |= topic::PILL;
     }
+    /// A word about a version; a click on it shows more.
     fn say_update(&mut self, title: &str, body: &str) {
         self.say(title, body);
         if let Some(t) = &mut self.st.toast {
