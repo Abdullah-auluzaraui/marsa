@@ -33,6 +33,7 @@ those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the prog
 - A song in a browser can be repeated too: Marsa sends it back to its beginning. Next to that is a key that goes back 10 seconds.
 - In the small song as well, the one to go back to looks out from behind the cover now, in place of the row below.
 - The words are found for many more songs, also for videos with long names, in Arabic and in Latin letters.
+- A Discord call shows on the bar about a second after you join, instead of up to five.
 - Signing out, restarting and shutting down ask first.
 - The number of notifications that wait is beside the clock. A click shows them.
 - Alt+Tab can be a list with a large picture of the chosen window. Choose between it and the grid in the settings.

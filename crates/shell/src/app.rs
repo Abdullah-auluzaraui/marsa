@@ -1135,9 +1135,9 @@ impl App {
                         self.cancel(Tick::Call);
                     }
                     (None, None) => self.cancel(Tick::Call),
-                    // A room only passed through is no news, and neither is the moment between two rooms.
+                    // It shows at once, but the moment between two rooms is no news.
                     (was, _) => {
-                        let ms = if was.is_none() { 2000 } else { 400 };
+                        let ms = if was.is_none() { 0 } else { 400 };
                         if !self.waiting(Tick::Call) {
                             self.after(Tick::Call, ms);
                         }
