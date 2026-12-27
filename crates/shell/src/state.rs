@@ -192,6 +192,8 @@ pub enum Act {
     ResetIcon(String),
     /// Go to a space.
     Space(usize),
+    /// As it was before that.
+    SpaceBack,
     /// It holds what is open now.
     SpaceTake(usize),
     CloseApp(String),
@@ -328,6 +330,8 @@ pub enum To {
     /// A thread of T3 Code.
     Thread(String),
     Update,
+    /// Back out of a space.
+    Before,
 }
 
 /// What is known about new versions.

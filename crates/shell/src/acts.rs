@@ -96,6 +96,7 @@ impl App {
                 }
             }
             Act::Space(n) => self.space(n),
+            Act::SpaceBack => self.space_back(),
             Act::SpaceTake(n) => self.space_take(n),
             Act::HideApp(id) => self.set(|c| c.bar.hidden_apps.push(id)),
             Act::ChooseIcon(id) => {

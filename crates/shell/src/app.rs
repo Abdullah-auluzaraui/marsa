@@ -40,6 +40,8 @@ pub const PAUSED: Duration = Duration::from_secs(120);
 /// Things that happen at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tick {
+    /// Windows have had time to come to the front.
+    Raised,
     Minute,
     Second,
     Stats,
@@ -308,6 +310,10 @@ pub struct App {
     apps_at: Option<Instant>,
     /// About updates, from one run to the next.
     memory: Memory,
+    /// How it was before the last space.
+    pub before_space: Option<crate::spaces::Before>,
+    /// Windows that were just raised, front to back.
+    pub raised: Vec<isize>,
     /// The pins the order of the apps was made for.
     pins_were: Vec<String>,
     quit: bool,
@@ -406,6 +412,8 @@ impl App {
             reveal: false,
             apps_at: None,
             memory: store::load(&crate::update::memory_file()),
+            before_space: None,
+            raised: vec![],
             pins_were: vec![],
             quit: false,
         };
@@ -682,6 +690,7 @@ impl App {
                     }
                 }
             }
+            Tick::Raised => self.raise_again(),
             Tick::Haul => self.haul(),
             Tick::Look => {
                 self.look_around();
@@ -2153,11 +2162,10 @@ impl App {
         let was = self.st.cfg.clone();
         f(&mut self.st.cfg);
         self.st.cfg.repair();
-        // What somebody switched on by hand stays unless a space has a say in it.
-        let quiet = smooth_core::spaces::quiet(&self.st.cfg.spaces);
-        if quiet != smooth_core::spaces::quiet(&was.spaces) {
-            self.st.cfg.alerts.do_not_disturb = quiet;
-        }
+        let quiet = |c: &Config| (smooth_core::spaces::quiet(&c.spaces), c.alerts.do_not_disturb);
+        let now = quiet(&self.st.cfg);
+        let a = &mut self.st.cfg.alerts;
+        a.do_not_disturb = smooth_core::spaces::disturb(quiet(&was), now, &mut a.undisturbed);
         let now = self.st.cfg.clone();
         if was == now {
             return;

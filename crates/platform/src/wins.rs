@@ -246,6 +246,13 @@ pub fn raise(h: isize) {
         }
     }
 }
+/// Each right under the one before it. However slow a window is to follow, they end up in this order.
+pub fn pile(list: &[isize]) {
+    for p in list.windows(2) {
+        let how = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
+        let _ = unsafe { SetWindowPos(hwnd(p[1]), Some(hwnd(p[0])), 0, 0, 0, 0, how) };
+    }
+}
 /// Give it the keyboard, whatever state it is in.
 pub fn front(h: isize) {
     crate::util::earn_foreground();
