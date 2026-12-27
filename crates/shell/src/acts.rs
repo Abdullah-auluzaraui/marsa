@@ -288,15 +288,6 @@ impl App {
                 let _ = self.to.net.send(net::Cmd::WifiPower(on));
                 self.dirty |= topic::NET;
             }
-            Act::Airplane => {
-                let (wifi, bluetooth) = self.st.take_off();
-                if let Some(on) = wifi {
-                    self.act(Act::Wifi(on), at);
-                }
-                if let Some(on) = bluetooth {
-                    self.act(Act::Bluetooth(on), at);
-                }
-            }
             Act::NightLight => {
                 if power::flip_night().is_none() {
                     return self.act(Act::Url(NIGHT.into()), at);

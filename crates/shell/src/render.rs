@@ -204,10 +204,6 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "carried" => What::Carried(61),
         "quick" => What::Quick(Quick::Main),
         "wifi" => What::Quick(Quick::Wifi),
-        "airplane" => {
-            (st.net.wifi, st.net.bluetooth) = (Some(false), Some(false));
-            What::Quick(Quick::Wifi)
-        }
         "bluetooth" => What::Quick(Quick::Bluetooth),
         "sound" => What::Quick(Quick::Sound),
         "power" => What::Quick(Quick::Power),

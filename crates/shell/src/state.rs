@@ -234,8 +234,6 @@ pub enum Act {
     Result(usize),
     Session(Session),
     Wifi(bool),
-    /// Wi-Fi and Bluetooth off together, or back as they were.
-    Airplane,
     NightLight,
     Bluetooth(bool),
     Connect(String, bool),
@@ -473,8 +471,6 @@ pub struct State {
     pub screens: Vec<os::power::Screen>,
     pub mode: Option<os::power::Mode>,
     pub night: Option<bool>,
-    /// Which of Wi-Fi and Bluetooth come back after the airplane mode.
-    pub grounded: Option<(bool, bool)>,
     pub plans: Vec<os::power::Plan>,
     pub in_use: os::privacy::InUse,
 
@@ -577,7 +573,6 @@ impl State {
             screens: vec![],
             mode: None,
             night: None,
-            grounded: None,
             plans: vec![],
             in_use: Default::default(),
             stats: Default::default(),
@@ -787,23 +782,6 @@ impl State {
     fn next_event(&self) -> Option<usize> {
         self.events.iter().position(|e| !e.all_day && e.start >= self.now - 300 && e.start <= self.now + 3600)
     }
-    /// Both radios are off, or the only one there is.
-    pub fn airplane(&self) -> bool {
-        let n = &self.net;
-        (n.wifi.is_some() || n.bluetooth.is_some()) && n.wifi != Some(true) && n.bluetooth != Some(true)
-    }
-    /// What the airplane mode does to Wi-Fi and Bluetooth: only what has to change.
-    pub fn take_off(&mut self) -> (Option<bool>, Option<bool>) {
-        let (w, b) = (self.net.wifi, self.net.bluetooth);
-        let to = if self.airplane() {
-            // Without a memory of it, at least the way to the internet comes back.
-            self.grounded.take().unwrap_or((w.is_some(), w.is_none()))
-        } else {
-            self.grounded = Some((w == Some(true), b == Some(true)));
-            (false, false)
-        };
-        (w.filter(|on| *on != to.0).map(|_| to.0), b.filter(|on| *on != to.1).map(|_| to.1))
-    }
     /// Events of one day, own ones included, in order: start, end, title, place, index of an own event.
     pub fn agenda(&self, day: Date) -> Vec<(i64, i64, String, String, Option<usize>)> {
         let (a, b) = (day.at(0), day.add(1).at(0));
@@ -825,21 +803,6 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn the_airplane_lands_as_it_took_off() {
-        let mut st = State::new(Default::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, tongue: Default::default() });
-        let mut fly = |w, b| {
-            (st.net.wifi, st.net.bluetooth) = (w, b);
-            (st.take_off(), st.airplane())
-        };
-        assert_eq!(fly(Some(true), Some(false)).0, (Some(false), None));
-        assert_eq!(fly(Some(false), Some(false)), ((Some(true), None), true));
-        assert_eq!(fly(Some(true), Some(true)).0, (Some(false), Some(false)));
-        assert_eq!(fly(Some(false), Some(false)).0, (Some(true), Some(true)));
-        assert_eq!(fly(Some(false), Some(false)).0, (Some(true), None));
-        assert_eq!(fly(None, Some(false)).0, (None, Some(true)));
-        assert!(!fly(None, None).1);
-    }
     #[test]
     fn a_holiday_lasts_all_day() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, tongue: Default::default() });

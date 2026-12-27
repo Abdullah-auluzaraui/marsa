@@ -225,15 +225,10 @@ fn wifi(ui: &mut Ui, mut a: Rect) {
     let on = st.net.wifi.unwrap_or(false);
     head(ui, &mut a, "Wi-Fi", st.net.wifi.map(|on| (on, Act::Wifi(!on))));
     let foot = a.cut_bottom(36.0);
-    let away = st.airplane();
-    if let [l, r] = foot.columns(2, 8.0)[..] {
-        ui.button(l, Some(g::PLANE), tr("Airplane mode"), if away { Kind::Primary } else { Kind::Normal }, Act::Airplane).role = Role::Toggle(away);
-        ui.button(r, None, tr("Network settings"), Kind::Normal, Act::Url("ms-settings:network-wifi".into()));
-    }
+    ui.button(foot, None, tr("Network settings"), Kind::Normal, Act::Url("ms-settings:network-wifi".into()));
     a.cut_bottom(10.0);
     if !on {
-        let sub = if away && st.net.bluetooth.is_some() { tr("And so is Bluetooth") } else { "" };
-        ui.empty(a, g::WIFI[0], tr("Wi-Fi is off"), sub);
+        ui.empty(a, g::WIFI[0], tr("Wi-Fi is off"), "");
     } else if st.net.blocked {
         ui.empty(rect(a.x, a.y, a.w, a.h - 40.0), g::PLACE, tr("Windows hides the network list"), tr("Allow location access for desktop apps"));
         ui.button(rect(a.cx() - 90.0, a.bottom() - 110.0, 180.0, 34.0), None, tr("Open settings"), Kind::Normal, Act::Url("ms-settings:privacy-location".into()));
