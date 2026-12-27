@@ -70,8 +70,34 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     // Below the last part there is the margin instead of the gap.
     (W, (y - 10.0 + PAD).min(ctx.h - 24.0))
 }
+/// Elsewhere, in the calendar; as many as fit beside each other.
+const CITIES: usize = 4;
+fn cities_height(st: &State) -> f32 {
+    if st.cfg.feeds.cities.is_empty() {
+        0.0
+    } else {
+        56.0
+    }
+}
+fn cities(ui: &mut Ui, r: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    let n = st.cfg.feeds.cities.len().min(CITIES);
+    for (((name, _), ahead), r) in st.cfg.feeds.cities.iter().zip(&st.ahead).zip(r.columns(n.max(1), 8.0)) {
+        ui.p.fill(r, 12.0, c.card);
+        let q = r.inset(10.0, 0.0);
+        let (m, day) = smooth_core::zones::there(st.now, *ahead);
+        let mut top = rect(q.x, q.y + 6.0, q.w, 16.0);
+        ui.text(&clock(m, st.h24()), rect(q.x, q.y + 21.0, q.w, 20.0), 13.5, 600, c.text);
+        if day != 0 {
+            // The mark keeps the sign in front in Arabic.
+            ui.right(&format!("\u{200e}{day:+}"), top.cut_right(18.0), 11.0, 600, c.dim);
+        }
+        ui.text(name, top, 11.5, 400, c.dim);
+    }
+}
+
 pub fn calendar_size(st: &State, ctx: Ctx) -> (f32, f32) {
-    let y = PAD + 28.0 + 8.0 + 34.0 + 22.0 + weeks(st) as f32 * 40.0 + 8.0 + agenda_height(st) + 8.0 + 40.0 + PAD - 4.0;
+    let y = PAD + 28.0 + 8.0 + 34.0 + 22.0 + weeks(st) as f32 * 40.0 + 8.0 + cities_height(st) + agenda_height(st) + 8.0 + 40.0 + PAD - 4.0;
     (CALENDAR_W, y.min(ctx.h - 24.0))
 }
 
@@ -466,10 +492,11 @@ pub fn timer_panel(ui: &mut Ui) {
     a.cut_left(14.0);
     timer_key(ui, a.cut_right(44.0).center(44.0, 44.0));
     a.cut_right(8.0);
-    ui.text(&countdown(t.left().as_secs_f32().ceil() as i64), rect(a.x, a.y + 2.0, a.w, 36.0), 30.0, 600, c.text);
+    ui.text(&t.reads(), rect(a.x, a.y + 2.0, a.w, 36.0), 30.0, 600, c.text);
     let line = match (t.paused.is_some(), t.focus) {
         (true, _) => tr("Paused"),
         (_, true) => tr("Focus: alerts are quiet"),
+        _ if t.up() => tr("Stopwatch"),
         _ => tr("Timer"),
     };
     ui.text(line, rect(a.x, a.y + 39.0, a.w, 18.0), 12.0, 400, c.dim);
@@ -480,15 +507,26 @@ fn timer(ui: &mut Ui, r: Rect) {
     ui.card(r);
     let mut a = r.inset(10.0, 9.0);
     if let Some(t) = &st.timer {
-        let left = t.left().as_secs_f32();
         let ring = a.cut_left(34.0);
         timer_ring(ui, ring, 30.0);
         a.cut_left(10.0);
-        ui.text(&countdown(left.ceil() as i64), a.cut_left(86.0), 20.0, 600, c.text);
+        ui.text(&t.reads(), a.cut_left(86.0), 20.0, 600, c.text);
         ui.icon_button(a.cut_right(34.0), g::CLOSE, tr("End"), Act::TimerStop).tip = Some(tr("End").into());
         a.cut_right(4.0);
         timer_key(ui, a.cut_right(34.0).center(32.0, 32.0));
-        ui.text(if t.focus { tr("Focus: alerts are quiet") } else { tr("Timer") }, a, 12.5, 400, c.dim);
+        ui.text(
+            if t.focus {
+                tr("Focus: alerts are quiet")
+            } else if t.up() {
+                tr("Stopwatch")
+            } else {
+                tr("Timer")
+            },
+            a,
+            12.5,
+            400,
+            c.dim,
+        );
         return;
     }
     let focus = a.cut_right(118.0);
@@ -499,11 +537,11 @@ fn timer(ui: &mut Ui, r: Rect) {
         ui.button(a.cut_right(if n > 9 { 62.0 } else { 55.0 }), None, &format!("{n} {}", tr("min")), Kind::Normal, Act::Timer(n * 60)).label = format!("{} {n} {}", tr("Timer"), tr("min"));
         a.cut_right(6.0);
     }
+    let watch = ui.icon_button(a.cut_left(26.0).center(30.0, 30.0), g::TIMER, tr("Stopwatch"), Act::Timer(0));
+    watch.tip = Some(tr("Stopwatch").into());
     let s = ui.spot(a, tr("Set a timer"), 10.0, Act::Field(Field::Timer));
     s.role = Role::Field;
     s.glow = None;
-    ui.p.icon(g::TIMER, a.cut_left(20.0), 15.0, c.dim);
-    a.cut_left(6.0);
     ui.edit(a, Field::Timer, tr("Timer: 1h 30…"), 13.0);
 }
 
@@ -667,6 +705,11 @@ pub fn calendar(ui: &mut Ui) {
     }
     ui.slide("days", grid, chosen, front).inlay = true;
     a.cut_top(8.0);
+    if !st.cfg.feeds.cities.is_empty() {
+        let mut r = a.cut_top(cities_height(st));
+        r.cut_bottom(8.0);
+        cities(ui, r);
+    }
     let list = st.agenda(st.day);
     if list.is_empty() {
         ui.text(tr("Nothing planned"), a.cut_top(40.0).inset(4.0, 0.0), 13.0, 400, c.dim);

@@ -132,6 +132,7 @@ pub enum Field {
     Timer,
     WifiPassword,
     Town,
+    City,
     Github,
     Calendar,
     /// A file or address with limits.
@@ -247,6 +248,8 @@ pub enum Act {
     Reveal(String),
     Copy(String),
     Town(Town),
+    /// Its name and time zone.
+    City(String, String),
     Set(Change),
     Autostart(bool),
     ClaudeSetup,
@@ -294,14 +297,39 @@ impl Hit {
 
 #[derive(Clone, Debug)]
 pub struct Timer {
+    /// Seconds; 0 is a stopwatch.
     pub total: i64,
+    /// Or when it began.
     pub ends: Instant,
     pub paused: Option<Duration>,
     pub focus: bool,
 }
 impl Timer {
     pub fn left(&self) -> Duration {
-        self.paused.unwrap_or_else(|| self.ends.saturating_duration_since(Instant::now()))
+        self.paused.unwrap_or_else(|| if self.up() { self.ends.elapsed() } else { self.ends.saturating_duration_since(Instant::now()) })
+    }
+    /// It counts up, and has no end.
+    pub fn up(&self) -> bool {
+        self.total == 0
+    }
+    /// What it says.
+    pub fn reads(&self) -> String {
+        let s = self.left().as_secs_f32();
+        smooth_core::date::countdown(if self.up() { s.floor() } else { s.ceil() } as i64)
+    }
+    /// How much of the ring is there: what is left, or the seconds of this minute.
+    pub fn part(&self) -> f32 {
+        let s = self.left().as_secs_f32();
+        if self.up() {
+            s % 60.0 / 60.0
+        } else {
+            s / self.total as f32
+        }
+    }
+    /// Goes on from what was `left`.
+    pub fn resume(&mut self, left: Duration) {
+        let now = Instant::now();
+        self.ends = if self.up() { now.checked_sub(left).unwrap_or(now) } else { now + left };
     }
 }
 
@@ -486,6 +514,10 @@ pub struct State {
 
     pub weather: Option<Weather>,
     pub towns: Vec<Town>,
+    /// All time zones, once somebody looks for a city.
+    pub zones: Vec<(String, String)>,
+    /// How many seconds the cities of `Feeds::cities` are ahead of the clock here, in the same order.
+    pub ahead: Vec<i64>,
     pub events: Vec<Event>,
     pub own: Vec<OwnEvent>,
     pub todos: Vec<Todo>,
@@ -582,6 +614,8 @@ impl State {
             tray: vec![],
             weather: None,
             towns: vec![],
+            zones: vec![],
+            ahead: vec![],
             events: vec![],
             own: vec![],
             todos: vec![],

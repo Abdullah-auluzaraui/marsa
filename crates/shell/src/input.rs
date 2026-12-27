@@ -747,6 +747,7 @@ impl App {
                 self.dirty |= topic::SEARCH;
             }
             Field::Town => self.later(Tick::Towns, 350),
+            Field::City if self.st.zones.is_empty() => self.st.zones = smooth_platform::zones::all(),
             Field::Filter => self.filter_switcher(),
             Field::Clips => self.first_clip(),
             _ => {}

@@ -22,6 +22,7 @@ pub mod tabs;
 pub mod tasks;
 pub mod toast;
 pub mod usage;
+pub mod zones;
 
 pub use smooth_shapes::{color, geom, rect, Rect};
 

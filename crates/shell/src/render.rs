@@ -143,6 +143,27 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Home
         }
         "calendar" => What::Calendar,
+        "cities" | "cities-settings" => {
+            st.cfg.feeds.cities = [("Riyadh", 3), ("New York", -4), ("طوكيو", 9), ("Port-au-Prince", -9)].map(|(n, _)| (n.into(), n.into())).to_vec();
+            st.ahead = [1, -6, 8, -17].map(|h| h * 3600).to_vec();
+            if name == "cities" {
+                What::Calendar
+            } else {
+                st.cfg.feeds.cities.truncate(1);
+                st.zones = os::zones::all();
+                st.drafts.insert(Field::City, TextBox::new("to"));
+                What::Settings(Page::Feeds)
+            }
+        }
+        "stopwatch" | "stopwatch-home" | "stopwatch-pill" => {
+            st.timer = Some(Timer { total: 0, ends: Instant::now(), paused: Some(Duration::from_secs(754)), focus: false });
+            (st.code, st.track) = (None, None);
+            match name {
+                "stopwatch" => What::Timer,
+                "stopwatch-home" => What::Home,
+                _ => return Some(vec![]),
+            }
+        }
         "todo" => {
             st.tab = Tab::Todo;
             What::Home

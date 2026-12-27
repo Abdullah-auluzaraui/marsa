@@ -112,7 +112,7 @@ fn detail(st: &State, i: Island) -> String {
             let names: Vec<_> = c.people.iter().map(|p| p.name.as_str()).collect();
             [c.room.as_str(), &names.join(", "), if c.muted { tr("Muted") } else { "" }].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", ")
         }
-        Island::Twin => st.timer.as_ref().map_or(String::new(), |t| countdown(t.left().as_secs_f32().ceil() as i64)),
+        Island::Twin => st.timer.as_ref().map_or(String::new(), |t| t.reads()),
         _ => String::new(),
     }
 }
@@ -637,13 +637,22 @@ fn timer_name(st: &State) -> &'static str {
     match &st.timer {
         Some(t) if t.paused.is_some() => tr("Paused"),
         Some(t) if t.focus => tr("Focus"),
+        Some(t) if t.up() => tr("Stopwatch"),
         _ => tr("Timer"),
+    }
+}
+/// The widest it is going to be, to make room for.
+fn most(t: &Timer) -> String {
+    if t.up() {
+        t.reads()
+    } else {
+        countdown(t.total)
     }
 }
 /// How much of the timer is left. The ring is `size` across.
 pub fn timer_ring(ui: &mut Ui, r: Rect, size: f32) {
     let Some(t) = &ui.st.timer else { return };
-    let draw = Drawn::Ring(t.left().as_secs_f32() / t.total.max(1) as f32, if t.focus { g::FOCUS } else { g::TIMER });
+    let draw = Drawn::Ring(t.part(), if t.focus { g::FOCUS } else { g::TIMER });
     ui.out.sprites.push(Sprite { key: "timer".into(), r: r.center(size, size), draw, magnify: false });
 }
 /// The key of the timer, the same as that of the music.
@@ -678,7 +687,7 @@ fn twin(f: &mut Flow, st: &State) {
         }
     });
     f.gap(8.0);
-    f.sized(&countdown(t.left().as_secs_f32().ceil() as i64), &countdown(t.total), 15.0, 600, c.text);
+    f.sized(&t.reads(), &most(t), 15.0, 600, c.text);
     f.gap(15.0);
 }
 /// What is left of a pill while the other one is open.
@@ -744,8 +753,8 @@ fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
             f.gap(10.0);
             // The call has the second pill, so the time is told here.
             let time = st.timer.as_ref().filter(|_| st.call.is_some());
-            let left = time.map(|t| countdown(t.left().as_secs_f32().ceil() as i64));
-            let told = time.map(|t| format!("{} {}", countdown(t.total), timer_name(st)));
+            let left = time.map(|t| t.reads());
+            let told = time.map(|t| format!("{} {}", most(t), timer_name(st)));
             let more = if time.is_some() { 16.0 } else { 0.0 };
             let w = f.sh.measure(&t.title, 13.0, 600, None).0.max(f.sh.measure(told.as_deref().unwrap_or(line), 11.5, 400, None).0 + more).ceil() + 2.0;
             let shown = w.min(210.0 - given).max(60.0);
@@ -761,7 +770,7 @@ fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
                 match (artist, time, &left) {
                     (Some(mut a), Some(t), Some(left)) => {
                         let ring = a.cut_left(more);
-                        ui.p.ring(ring.x + 6.0, ring.cy(), 4.5, 2.0, t.left().as_secs_f32() / t.total.max(1) as f32, c.accent, c.track);
+                        ui.p.ring(ring.x + 6.0, ring.cy(), 4.5, 2.0, t.part(), c.accent, c.track);
                         ui.text(&format!("{left} {}", timer_name(st)), a, 11.5, 400, c.dim);
                     }
                     (Some(a), ..) => ui.text(line, a, 11.5, 400, c.dim),
@@ -784,11 +793,10 @@ fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
         }
         Pill::Timer => {
             let Some(t) = &st.timer else { return };
-            let left = t.left().as_secs_f32();
             f.gap(10.0);
             f.add(28.0, |ui, r| timer_ring(ui, r, 28.0));
             f.gap(10.0);
-            f.sized(&countdown(left.ceil() as i64), &countdown(t.total), 15.0, 600, c.text);
+            f.sized(&t.reads(), &most(t), 15.0, 600, c.text);
             f.gap(8.0);
             let name = timer_name(st);
             let w = f.sh.measure(name, 12.5, 400, None).0.ceil() + 1.0;

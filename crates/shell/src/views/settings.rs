@@ -465,6 +465,26 @@ fn rows(l: &mut List, p: Page) {
                 );
             }
             l.field(tr("Add a calendar"), tr("Private .ics address from Google, Outlook or Apple"), Field::Calendar, "https://…");
+            for (i, (name, _)) in cfg.feeds.cities.iter().enumerate() {
+                l.button(
+                    name,
+                    tr("In the calendar"),
+                    tr("Remove"),
+                    Act::Set(Rc::new(move |c| {
+                        if i < c.feeds.cities.len() {
+                            c.feeds.cities.remove(i);
+                        }
+                    })),
+                );
+            }
+            // As many as the calendar has room for.
+            if cfg.feeds.cities.len() < 4 {
+                l.field(tr("The time elsewhere"), tr("A large city; shown in the calendar"), Field::City, tr("Search for a city"));
+                let typed = st.draft(Field::City).trim();
+                for (n, z) in smooth_core::zones::cities(&st.zones, typed).into_iter().take(if typed.is_empty() { 0 } else { 5 }) {
+                    l.button(n, st.zones.iter().find(|x| x.0 == z).map_or("", |x| &x.1), tr("Choose"), Act::City(n.into(), z.into()));
+                }
+            }
             l.section(tr("Weather"));
             match &cfg.weather.town {
                 Some(t) => l.button(

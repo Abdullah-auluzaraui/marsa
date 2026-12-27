@@ -589,8 +589,9 @@ impl App {
         let counts = playing || self.st.track.as_ref().is_some_and(|t| t.due.is_some());
         let running = self.st.timer.as_ref().filter(|t| t.paused.is_none()).map(|t| t.left());
         if let Some(left) = running {
-            let ms = left.subsec_millis() as u64 + 2;
-            self.after(Tick::Second, if ms > 990 || left.is_zero() { 1 } else { ms });
+            let up = self.st.timer.as_ref().is_some_and(|t| t.up());
+            let ms = if up { 1000 - left.subsec_millis() as u64 } else { left.subsec_millis() as u64 } + 2;
+            self.after(Tick::Second, if !up && (ms > 990 || left.is_zero()) { 1 } else { ms });
         } else if home && counts || self.panel() == Some(&What::Call) {
             self.after(Tick::Second, 1000);
         }
@@ -638,7 +639,7 @@ impl App {
                 self.after(Tick::Minute, (60 - self.st.now.rem_euclid(60)) as u64 * 1000 + 20);
             }
             Tick::Second => {
-                if self.st.timer.as_ref().is_some_and(|t| t.paused.is_none() && t.left().is_zero()) {
+                if self.st.timer.as_ref().is_some_and(|t| !t.up() && t.paused.is_none() && t.left().is_zero()) {
                     self.timer_done();
                 }
                 self.dirty |=
@@ -1818,6 +1819,7 @@ impl App {
             What::Calendar => {
                 self.st.day = self.st.today();
                 self.st.now = util::local_now();
+                self.cities();
             }
             What::Quick(q) => {
                 self.st.mode = power::mode();
@@ -1846,6 +1848,7 @@ impl App {
                 self.later(Tick::Stats, 0);
             }
             What::Settings(_) => {
+                self.cities();
                 let c = &self.st.cfg;
                 for (f, t) in [(Field::Name, &c.general.name), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github)] {
                     self.st.drafts.insert(f, TextBox::new(t));
@@ -2054,7 +2057,9 @@ impl App {
             let _ = std::fs::remove_file(kept);
             if let Some(ms) = t.now(util::now()) {
                 let left = Duration::from_millis(ms as u64);
-                self.st.timer = Some(Timer { total: t.total, ends: Instant::now() + left, paused: t.paused.then_some(left), focus: t.focus });
+                let mut timer = Timer { total: t.total, ends: Instant::now(), paused: t.paused.then_some(left), focus: t.focus };
+                timer.resume(left);
+                self.st.timer = Some(timer);
             }
         }
         let was = self.memory.clone();
@@ -2127,6 +2132,11 @@ impl App {
         }
     }
 
+    /// How far ahead the clocks of the chosen cities are; summer time changes that.
+    fn cities(&mut self) {
+        let here = util::local_now() - util::now();
+        self.st.ahead = self.st.cfg.feeds.cities.iter().map(|c| smooth_platform::zones::ahead(&c.1).map_or(0, |a| a - here)).collect();
+    }
     fn timer_done(&mut self) {
         let Some(t) = self.end_timer() else { return };
         if self.st.cfg.home.timer_sound {
@@ -2186,6 +2196,9 @@ impl App {
         if g(&was) != g(&now) {
             self.take_over();
             self.look_around();
+        }
+        if was.feeds.cities != now.feeds.cities {
+            self.cities();
         }
         if was.weather.town != now.weather.town {
             self.st.weather = None;

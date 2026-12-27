@@ -161,7 +161,7 @@ impl App {
             Act::TimerPause => {
                 if let Some(t) = &mut self.st.timer {
                     match t.paused.take() {
-                        Some(left) => t.ends = Instant::now() + left,
+                        Some(left) => t.resume(left),
                         None => t.paused = Some(t.left()),
                     }
                 }
@@ -381,6 +381,11 @@ impl App {
                 self.set_field(None);
                 self.set(|c| c.weather.town = Some(t));
             }
+            Act::City(name, zone) => {
+                self.st.drafts.insert(Field::City, TextBox::default());
+                self.set_field(None);
+                self.set(|c| c.feeds.cities.push((name, zone)));
+            }
             Act::Set(f) => self.set(|c| f(c)),
             Act::Autostart(on) => {
                 if let Err(e) = crate::install::set_autostart(on) {
@@ -494,7 +499,7 @@ impl App {
         });
     }
     fn timer(&mut self, secs: i64, focus: bool) {
-        self.st.timer = Some(Timer { total: secs, ends: Instant::now() + Duration::from_secs(secs.max(1) as u64), paused: None, focus });
+        self.st.timer = Some(Timer { total: secs, ends: Instant::now() + Duration::from_secs(secs as u64), paused: None, focus });
         self.cancel(Tick::Second);
         self.dirty |= topic::TIMER;
         if self.panel() == Some(&What::Start) {
@@ -587,6 +592,14 @@ impl App {
                 clear(self);
                 self.set_field(None);
                 self.dirty |= topic::VIEW;
+            }
+            Field::City => {
+                let first = smooth_core::zones::cities(&self.st.zones, &text).first().map(|(n, z)| (n.to_string(), z.to_string()));
+                if let Some((n, z)) = first.filter(|_| !text.is_empty()) {
+                    clear(self);
+                    self.set_field(None);
+                    self.set(|c| c.feeds.cities.push((n, z)));
+                }
             }
             Field::Town => {
                 if let Some(t) = self.st.towns.first().cloned() {

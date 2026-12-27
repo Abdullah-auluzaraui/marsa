@@ -255,6 +255,8 @@ pub struct Games {
 pub struct Feeds {
     pub github: String,
     pub calendars: Vec<String>,
+    /// Cities whose time is shown too: their name, and the time zone Windows has for them.
+    pub cities: Vec<(String, String)>,
     pub clipboard: bool,
 }
 
@@ -401,7 +403,7 @@ impl Default for Games {
 }
 impl Default for Feeds {
     fn default() -> Self {
-        Self { github: String::new(), calendars: vec![], clipboard: true }
+        Self { github: String::new(), calendars: vec![], cities: vec![], clipboard: true }
     }
 }
 
