@@ -528,3 +528,6 @@ Go back = ارجع له
 Go on listening = كمّل من حيث وقفت
 Paused, goes on in {} = وقف مؤقتًا، يكمل بعد {}
 Paused, goes on when this is closed = وقف مؤقتًا، يكمل إذا أغلقت هذا
+Volume of an app with the wheel = صوت التطبيق بعجلة الماوس
+Scroll over its icon; the pill shows how loud it is = مرّر العجلة فوق أيقونته، والكبسولة توريك مستوى صوته
+No sound from it = ما يطلع منه صوت

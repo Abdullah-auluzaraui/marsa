@@ -245,6 +245,8 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                         st.track.iter_mut().for_each(|t| t.playing = false);
                     }
                     "volume" => st.volume_until = Some(soon),
+                    "volumeapp" => (st.volume_until, st.volume_of) = (Some(soon), Some(("MSEdge".into(), Some(0.35)))),
+                    "volumenone" => (st.volume_until, st.volume_of) = (Some(soon), Some(("Notes".into(), None))),
                     "timer" => st.timer = Some(Timer { total: 1500, ends: Instant::now() + Duration::from_secs(1112), paused: None, focus: true }),
                     _ => {}
                 }
@@ -631,6 +633,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let dev = |id: &str, name: &str, h| os::audio::Device { id: id.into(), name: name.into(), headphones: h };
     let ses = |exe: &str, volume, muted| os::audio::Session { exe: exe.into(), volume, muted, playing: true };
     st.sound = os::audio::Sound {
+        stepped: None,
         volume: 0.62,
         muted: false,
         device: "a".into(),

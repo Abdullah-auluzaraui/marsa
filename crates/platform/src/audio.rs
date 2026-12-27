@@ -37,6 +37,8 @@ pub struct Sound {
     pub device: String,
     pub devices: Vec<Device>,
     pub sessions: Vec<Session>,
+    /// The answer to `Cmd::StepApp`: which app, and how loud it is now, or `None` if it makes no sound. Only once.
+    pub stepped: Option<(String, Option<f32>)>,
 }
 /// The alarm of Windows, once. The file itself, as its name in the sound scheme is mute when the scheme is.
 /// Without the file Windows plays its default sound.
@@ -54,6 +56,8 @@ pub enum Cmd {
     Device(String),
     Session(String, f32),
     SessionMute(String, bool),
+    /// Change one app, given by its id and its programs, by hundredths.
+    StepApp(String, Vec<String>, i32),
     /// Keep the per-app list fresh; only while someone is looking at it.
     Watch(bool),
 }
@@ -172,6 +176,7 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
         // Taken from the queue, but not yet its turn.
         let mut kept = None;
         loop {
+            let mut stepped = None;
             let current = e.GetDefaultAudioEndpoint(eRender, eMultimedia).ok();
             let id = current.as_ref().and_then(|d| d.GetId().ok()).map(take).unwrap_or_default();
             if open.as_ref().map_or("", |o| o.2.as_str()) != id {
@@ -212,6 +217,17 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                             let _ = s.SetMute(*m, std::ptr::null());
                         }
                     }
+                    Cmd::StepApp(id, exes, n) => {
+                        let lines = controls(d).unwrap_or_default();
+                        let mine: Vec<_> = lines.iter().filter(|c| exes.iter().any(|e| e.eq_ignore_ascii_case(&c.2))).collect();
+                        // All of its lines end up as loud as the first, as in the volume mixer.
+                        let to = mine.first().map(|c| ((c.1.GetMasterVolume().unwrap_or(1.0) * 100.0).round() + *n as f32).clamp(0.0, 100.0) / 100.0);
+                        for ((_, s, _), x) in mine.iter().zip(to.into_iter().cycle()) {
+                            let _ = s.SetMasterVolume(x, std::ptr::null());
+                            let _ = s.SetMute(x <= 0.001, std::ptr::null());
+                        }
+                        stepped = Some((id.clone(), to));
+                    }
                     _ => {}
                 }
             }
@@ -227,7 +243,7 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                 Cmd::Watch(w) => watch = *w,
                 _ => {}
             }
-            let mut now = Sound { device: id, devices: devices(&e).unwrap_or_default(), ..Default::default() };
+            let mut now = Sound { device: id, devices: devices(&e).unwrap_or_default(), stepped, ..Default::default() };
             if let Some((d, v, _)) = &open {
                 now.volume = v.GetMasterVolumeLevelScalar().unwrap_or(0.0);
                 now.muted = v.GetMute().is_ok_and(|m| m.as_bool());
@@ -254,6 +270,7 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                     (Cmd::Refresh, _) | (Cmd::Volume(_), Cmd::Volume(_)) => next = c,
                     (Cmd::Session(a, _), Cmd::Session(b, _)) if a == b => next = c,
                     (Cmd::Step(a), Cmd::Step(b)) => next = Cmd::Step(a + b),
+                    (Cmd::StepApp(a, exes, n), Cmd::StepApp(b, _, m)) if a == b => next = Cmd::StepApp(b.clone(), exes.clone(), n + m),
                     _ => {
                         kept = Some(c);
                         break;

@@ -482,6 +482,8 @@ pub struct State {
     pub code: Option<Code>,
     pub shot: Option<Shot>,
     pub volume_until: Option<Instant>,
+    /// The app the pill shows the volume of, and that, if it makes any sound; `None` for the volume of everything.
+    pub volume_of: Option<(String, Option<f32>)>,
     pub tray: Vec<os::tray::Icon>,
 
     pub weather: Option<Weather>,
@@ -579,6 +581,7 @@ impl State {
             code: None,
             shot: None,
             volume_until: None,
+            volume_of: None,
             tray: vec![],
             weather: None,
             towns: vec![],
@@ -693,6 +696,14 @@ impl State {
         let target = id.as_ref().and_then(|i| self.app(i)).map(|a| os::util::file_stem(&a.target).to_string());
         let mut v: Vec<String> = self.wins.iter().filter(mine).map(|w| os::util::file_stem(&w.exe).to_string()).chain(target).chain([t.app.trim_end_matches(".exe").to_string()]).collect();
         v.retain(|p| !p.is_empty());
+        v.sort();
+        v.dedup();
+        v
+    }
+    /// The paths of the programs that belong to an app.
+    pub fn programs(&self, id: &str) -> Vec<String> {
+        let target = self.app(id).map(|a| a.target.clone()).filter(|t| !t.is_empty());
+        let mut v: Vec<String> = self.wins.iter().filter(|w| self.owner.get(&w.hwnd).is_some_and(|o| o == id)).map(|w| w.exe.clone()).chain(target).collect();
         v.sort();
         v.dedup();
         v

@@ -251,6 +251,8 @@ pub struct App {
     pub last: (i32, i32),
     /// Parts of a wheel step not used yet.
     pub turned: i32,
+    /// Where the pointer was when the wheel turned last.
+    pub wheeled: (i32, i32),
     pub grab: crate::input::Grab,
     pub focus_tray: bool,
     pub focus: Option<(isize, Slot, Place)>,
@@ -370,6 +372,7 @@ impl App {
             pointer: None,
             last: (0, 0),
             turned: 0,
+            wheeled: (0, 0),
             grab: crate::input::Grab::None,
             focus_tray: false,
             focus: None,
@@ -1098,7 +1101,11 @@ impl App {
                     s.levels(&v, Duration::from_millis(60));
                 }
             }
-            Msg::Sound(s) => {
+            Msg::Sound(mut s) => {
+                if let Some(v) = s.stepped.take() {
+                    self.volume_shown(Some(v));
+                }
+                let st = &mut self.st;
                 // While a slider is being dragged it knows better.
                 let mine = matches!(&self.grab, crate::input::Grab::Slide(Slide::Volume | Slide::App(_), ..));
                 if !mine && st.sound != s {

@@ -179,6 +179,8 @@ pub struct Bar {
     /// Only while the bar never hides.
     pub reserve_space: bool,
     pub magnify: bool,
+    /// The wheel over an app changes how loud it is.
+    pub app_volume: bool,
     pub labels: bool,
     /// App ids. `None` until the first change: then the taskbar's own pins are used.
     pub pins: Option<Vec<String>>,
@@ -320,6 +322,7 @@ impl Default for Bar {
             hide: Hide::Never,
             reserve_space: true,
             magnify: true,
+            app_volume: true,
             labels: true,
             pins: None,
             hidden_apps: vec![],

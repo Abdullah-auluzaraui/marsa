@@ -853,10 +853,26 @@ fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
             f.gap(18.0);
         }
         Pill::Volume => {
-            let v = if st.sound.muted { 0.0 } else { st.sound.volume };
-            f.gap(16.0);
-            f.icon(volume_glyph(st), 16.0, c.text);
+            let (v, app) = match &st.volume_of {
+                Some((id, v)) => (v.unwrap_or(0.0), Some((id, v.is_some()))),
+                None => (if st.sound.muted { 0.0 } else { st.sound.volume }, None),
+            };
+            match app {
+                Some((id, _)) => {
+                    f.gap(11.0);
+                    let key = st.cfg.bar.icons.get(id).unwrap_or(id).clone();
+                    f.add(26.0, |ui, r| ui.picture(&IconRef::App(key), r.center(26.0, 26.0)));
+                }
+                None => {
+                    f.gap(16.0);
+                    f.icon(volume_glyph(st), 16.0, c.text);
+                }
+            }
             f.gap(12.0);
+            if app.is_some_and(|a| !a.1) {
+                f.text(tr("No sound from it"), 13.0, 400, c.dim);
+                return f.gap(18.0);
+            }
             f.add(130.0, |ui, r| {
                 let b = rect(r.x, r.cy() - 3.0, r.w, 6.0);
                 ui.p.fill(b, 3.0, c.track);
