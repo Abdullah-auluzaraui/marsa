@@ -110,7 +110,7 @@ To remove Marsa, use *Installed apps* in Windows settings.
 
 ## Privacy
 
-No account, no tracking, and your data stays on your computer. Marsa checks GitHub for updates and reads your Claude limits through your own Claude Code; you can turn both off. A Discord call is read from its window on your computer, with nothing to sign in to; you can turn that off in the settings. Weather, calendars, GitHub contributions clear covers and the words of songs are off until you turn them on; the covers send the title and the artist to Apple and YouTube, the words send them to LRCLIB.
+No account, no tracking, and your data stays on your computer. Marsa checks GitHub for updates and reads your Claude limits through your own Claude Code; you can turn both off. A Discord call is read from its window on your computer, with nothing to sign in to; you can turn that off in the settings. Weather, calendars, GitHub contributions, clear covers and the words of songs are off until you turn them on; the covers send the title and the artist to Apple and YouTube, the words send them to LRCLIB.
 
 ## Building
 
