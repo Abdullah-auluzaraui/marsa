@@ -467,8 +467,18 @@ pub fn cover(link: &Link, app: String, title: String, artist: String) {
 pub fn lyrics(link: &Link, song: smooth_core::lyrics::Song, artist: String) {
     let link = link.clone();
     thread("lyrics", move || {
-        let found = smooth_core::lyrics::questions(&song.title, &artist).iter().find_map(|q| smooth_core::lyrics::find(&os::web::get(q).ok()?, &song.title, &artist, song.length));
-        link.send(Msg::Lyrics(song, found.unwrap_or_default()));
+        // That there is no answer now and then does not mean that there are no words.
+        for wait in [0, 4, 20] {
+            std::thread::sleep(Duration::from_secs(wait));
+            let mut failed = false;
+            let found = smooth_core::lyrics::questions(&song.title, &artist).iter().find_map(|q| {
+                let json = os::web::get(q).inspect_err(|_| failed = true).ok()?;
+                smooth_core::lyrics::find(&json, &song.title, &artist, song.length)
+            });
+            if found.is_some() || !failed {
+                return link.send(Msg::Lyrics(song, found.unwrap_or_default()));
+            }
+        }
     });
 }
 

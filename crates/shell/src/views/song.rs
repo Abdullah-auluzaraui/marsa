@@ -119,11 +119,7 @@ pub fn under(ui: &mut Ui, t: &Track) {
     let size = (big * at.title.w / (ui.p.measure(&t.title, big, 600) + 2.0)).clamp(big * 0.8, big);
     ui.text(&t.title, at.title, size, 600, ui.c.text);
     let line = by_line(st, t);
-    let mut r = at.artist;
-    if st.cover().is_some() {
-        r.cut_left(21.0);
-    }
-    ui.text(&line, r, 13.0, 400, ui.c.dim);
+    ui.text(&line, at.artist, 13.0, 400, ui.c.dim);
 }
 
 pub fn draw(ui: &mut Ui) {
@@ -139,12 +135,9 @@ pub fn draw(ui: &mut Ui) {
     covers(ui, t, &at);
     if let Some(id) = st.source() {
         let go = tr("Open in {}").replace("{}", &st.app_name(&id));
-        let wide = ui.p.measure(&t.title, 20.0, 600).max(ui.p.measure(&by_line(st, t), 13.0, 400) + 21.0) + 16.0;
+        let wide = ui.p.measure(&t.title, 20.0, 600).max(ui.p.measure(&by_line(st, t), 13.0, 400)) + 16.0;
         let r = rect(at.title.x - 8.0, at.title.y - 3.0, wide.min(at.title.w + 8.0), at.title.h + at.artist.h + 6.0);
         ui.spot(r, &go, 12.0, Act::Source).tip = Some(go.clone());
-    }
-    if let Some(icon) = st.icon(&st.player(&t.app).unwrap_or(t.app.clone())).filter(|_| st.cover().is_some()) {
-        ui.out.sprites.push(Sprite { key: format!("player:{}", t.app), r: rect(at.artist.x, at.artist.cy() - 7.5, 15.0, 15.0), draw: Drawn::Icon(icon, 1.0), magnify: false });
     }
     let mut a = at.tools;
     let mut tool = |ui: &mut Ui, glyph, label: &str, on: bool, act| {
@@ -332,12 +325,16 @@ fn keys(ui: &mut Ui, t: &Track, a: Rect) {
             ui.spot(r, label, 21.0, Act::Media(act)).tip = Some(label.into());
         }
     }
-    if leaps(t.music, t.can_seek, t.shuffle.is_some() || t.repeat.is_some()) {
-        for (n, label) in [(-2.0, tr("Back 10 seconds")), (2.0, tr("Forward 10 seconds"))] {
+    // Nobody shuffles a clip, but goes back to hear something again. Browsers let nobody shuffle, so that place is free.
+    let clip = !t.music && t.can_seek;
+    for (is, n, label) in [(clip || t.can_seek && t.shuffle.is_none(), -2.0, tr("Back 10 seconds")), (clip, 2.0, tr("Forward 10 seconds"))] {
+        if is {
             let r = k(ui, n, 32.0);
             leap(ui, r, n > 0.0);
             ui.spot(r, label, 16.0, Act::Leap(LEAP * f64::from(n) / 2.0)).tip = Some(label.into());
         }
+    }
+    if clip {
         return;
     }
     let mut mode = |n: f32, glyph, label: &str, on: bool, act| {
@@ -361,10 +358,6 @@ fn keys(ui: &mut Ui, t: &Track, a: Rect) {
         let one = r == Repeat::One;
         mode(2.0, if one { g::REPEAT_ONE } else { g::REPEAT }, tr(if one { "Repeat this one" } else { "Repeat" }), r != Repeat::Off, Cmd::Repeat(next));
     }
-}
-/// Nobody shuffles a clip, but goes back to hear something again. Browsers let nobody shuffle or repeat, not even a song.
-fn leaps(music: bool, can_seek: bool, modes: bool) -> bool {
-    can_seek && !(music && modes)
 }
 /// A turn with a number in it; the font has none for both ways.
 fn leap(ui: &mut Ui, r: Rect, on: bool) {
@@ -391,11 +384,6 @@ mod tests {
                 }
             }
         }
-    }
-    #[test]
-    fn the_ends_of_the_row_are_not_left_empty() {
-        assert!(leaps(true, true, false) && leaps(false, true, true));
-        assert!(!leaps(true, true, true) && !leaps(true, false, false));
     }
     #[test]
     fn covers_are_square_or_as_wide_as_a_video() {

@@ -29,7 +29,10 @@ those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the prog
 - The large song is new: the whole cover in a frame, on a calm colour taken from it. The song to go back to looks out from behind. Point at it for its
   name, click it and the two trade places.
 - Its cross is on the cover now, when you point at it. *Clear cover* and the settings are in the menu of a right click.
-- Next to the title you choose where the sound comes out. In a clip, and in a browser, two keys go back and forward 10 seconds.
+- Next to the title you choose where the sound comes out. In a clip, two keys go back and forward 10 seconds.
+- A song in a browser can be repeated too: Marsa sends it back to its beginning. Next to that is a key that goes back 10 seconds.
+- In the small song as well, the one to go back to looks out from behind the cover now, in place of the row below.
+- The words are found for many more songs, also for videos with long names, in Arabic and in Latin letters.
 - Signing out, restarting and shutting down ask first.
 - The number of notifications that wait is beside the clock. A click shows them.
 - Alt+Tab can be a list with a large picture of the chosen window. Choose between it and the grid in the settings.

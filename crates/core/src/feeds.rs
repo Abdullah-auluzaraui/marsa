@@ -51,7 +51,7 @@ pub(crate) fn words(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 /// The consonants of an Arabic name, the same whether it is written in Arabic or in Latin letters.
-fn bones(s: &str) -> String {
+pub(crate) fn bones(s: &str) -> String {
     let mut out = String::new();
     let low = s.to_lowercase();
     let mut it = low.chars().peekable();

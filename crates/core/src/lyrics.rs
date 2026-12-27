@@ -1,5 +1,5 @@
 //! The words of a song with the time each line is sung, as LRCLIB has them.
-use crate::feeds::{plain, same_singer, words};
+use crate::feeds::{bones, plain, same_singer, words};
 use serde_json::Value;
 
 /// When it starts, in seconds, and the line; empty while nobody sings.
@@ -26,25 +26,80 @@ pub fn wanted<'a>(asked: impl Iterator<Item = &'a Song>, app: &str, title: &str,
     same.len() < 3 && !same.iter().any(|s| s.is(app, title, length))
 }
 
+/// The parts of a title, in the groups it has them in: “Artist - Title | the same in other letters”.
+fn parts(title: &str) -> Vec<Vec<String>> {
+    // Vowel marks and apostrophes are written or left out as people like.
+    let t: String = title
+        .chars()
+        .filter(|c| !matches!(c, '\u{64b}'..='\u{652}' | '\u{640}' | '’' | '`'))
+        .map(|c| match c {
+            '（' => '(',
+            '）' => ')',
+            '|' | '｜' | '／' => '\n',
+            '–' | '—' | '"' | '“' | '”' | '「' | '」' | '『' | '』' | '【' | '】' | '…' => '\t',
+            c => c,
+        })
+        .collect();
+    let t = plain(&t).replace(" / ", "\n");
+    let t = [" - ", " '", "' ", "..."].iter().fold(t, |t, m| t.replace(m, "\t")).replace('\'', "");
+    t.split('\n').map(|g| g.split('\t').map(bare).filter(|p| !words(p).is_empty()).map(String::from).collect::<Vec<_>>()).filter(|g| !g.is_empty()).collect()
+}
+/// Without what videos add at the end.
+fn bare(part: &str) -> &str {
+    const ADDED: [&str; 17] = ["official", "video", "audio", "lyric", "lyrics", "mv", "m/v", "hd", "hq", "4k", "clip", "visualizer", "فيديو", "كليب", "حصريا", "حصري", "كلمات"];
+    let whole = part.trim();
+    let is = |w: &str, or: &[&str]| ADDED.contains(&w) || or.contains(&w);
+    if whole.contains(' ') && whole.to_lowercase().split_whitespace().all(|w| is(w, &["music", "version"])) || whole == "حصريا" {
+        return "";
+    }
+    let mut p = whole;
+    while let Some((rest, last)) = p.rsplit_once(' ') {
+        let last = last.to_lowercase();
+        // These two may well belong to a name.
+        if !is(&last, if p == whole { &[] } else { &["music", "version"] }) {
+            break;
+        }
+        p = rest.trim_end();
+    }
+    p
+}
+fn singer(artist: &str) -> &str {
+    artist.strip_suffix(" - Topic").unwrap_or(artist)
+}
+
 /// Where to look, the better question first.
-pub fn questions(title: &str, artist: &str) -> [String; 2] {
-    let title = plain(title);
-    let own = title.contains(" - ") || title.contains(" – ");
-    let name = artist.strip_suffix(" - Topic").unwrap_or(artist);
-    [if own { title.clone() } else { format!("{title} {name}").trim().into() }, title].map(|q| format!("https://lrclib.net/api/search?q={}", crate::search::encode(&q)))
+pub fn questions(title: &str, artist: &str) -> Vec<String> {
+    let (all, name) = (parts(title), singer(artist));
+    let whole = all.iter().take(2).map(|g| if g.len() > 1 { g.join(" ") } else { format!("{} {name}", g[0]) });
+    // The name comes first more often than last.
+    let alone = all.iter().take(2).flat_map(|g| g.iter().rev().take(2)).cloned();
+    let mut out: Vec<String> = vec![];
+    for q in whole.chain(alone) {
+        if !out.contains(&q) {
+            out.push(q);
+        }
+    }
+    out.truncate(5);
+    out.iter().map(|q| format!("https://lrclib.net/api/search?q={}", crate::search::encode(q))).collect()
 }
 
 /// The lines of the very recording that is playing, out of an answer. The wrong words are worse than none.
 pub fn find(json: &str, title: &str, artist: &str, length: f64) -> Option<Vec<Line>> {
     let all: Vec<Value> = serde_json::from_str(json).ok()?;
-    let parts = |t: &str| plain(t).replace(" – ", " - ").replace(" | ", " - ").split(" - ").map(words).filter(|p| !p.is_empty()).collect::<Vec<_>>();
-    let ours = parts(title);
+    let flat = |t: &str| parts(t).concat().iter().map(|p| words(p)).collect::<Vec<_>>();
+    let (ours, full) = (flat(title), words(title));
+    let same = |a: &str, b: &str| a == b || a.is_ascii() != b.is_ascii() && Some(bones(a)).is_some_and(|a| a.chars().count() > 2 && a == bones(b));
     all.iter()
         .filter_map(|r| {
             let (t, a) = (r["trackName"].as_str()?, r["artistName"].as_str()?);
             let off = (r["duration"].as_f64()? - length).abs();
-            let fits = off <= APART && parts(t).iter().any(|p| ours.contains(p)) && (words(a) == words(artist) || same_singer(a, &format!("{artist} {title}")));
-            let lines = if fits { read(r["syncedLyrics"].as_str()?) } else { vec![] };
+            let theirs = flat(t);
+            // That both name the singer says nothing about the song.
+            let song = |p: &str| ours.len() == 1 || theirs.len() == 1 || p != words(a) && p != words(singer(artist));
+            let named = theirs.iter().any(|p| song(p) && ours.iter().any(|o| same(o, p))) && (words(a) == words(artist) || same_singer(a, &format!("{artist} {title}")));
+            // The same piece from somebody else's channel: so long a name is no coincidence, down to the second.
+            let again = off <= 1.0 && full.split(' ').count() >= 5 && words(t) == full;
+            let lines = if off <= APART && (named || again) { read(r["syncedLyrics"].as_str()?) } else { vec![] };
             (!lines.is_empty()).then_some((off, lines))
         })
         .min_by(|a, b| a.0.total_cmp(&b.0))
@@ -102,6 +157,20 @@ mod tests {
         assert_eq!(find("<html>", "a", "b", 1.0), None);
         assert!(find(&answer(&[("تملي معاك", "عمرو دياب", 200.0, Some("[00:01.00] x"))]), "تملي معاك", "Amr Diab", 200.0).is_some(), "the singer in other letters");
         assert!(find(&answer(&[("Harbour", "U2", 200.0, Some("[00:01.00] x"))]), "Harbour", "U2", 200.0).is_some(), "a short name");
+    }
+    #[test]
+    fn titles_of_videos_are_understood() {
+        let line = Some("[00:01.00] x");
+        let is = |theirs: (&str, &str, f64), t, a, d| find(&answer(&[(theirs.0, theirs.1, theirs.2, line)]), t, a, d).is_some();
+        let trio = "Harbour Lights - Trio (One/Two/Three)";
+        assert!(is((trio, "somebody", 307.0), trio, "Another Channel", 307.1));
+        assert!(!is((trio, "somebody", 305.0), trio, "Another Channel", 307.1), "another cut of it");
+        assert!(!is(("Harbour Lights", "somebody", 307.0), "Harbour Lights", "Another Channel", 307.0), "too common a name");
+        assert!(is(("نسم علينا الهوى", "فيروز", 229.0), "Fairuz - Nassam Alayna El Hawa (Lyric Video) | فيروز - نسّم علينا الهوى", "UMMENAVEVO", 229.0));
+        assert!(is(("アイドル", "YOASOBI", 226.0), "YOASOBI「アイドル」 Official Music Video", "YOASOBI", 226.0));
+        assert!(!is(("The Quiet Hours - Other", "The Quiet Hours", 200.0), "The Quiet Hours - Harbour", "The Quiet Hours", 200.0), "only the singer is the same");
+        assert_eq!(parts("A Song - B | Official Music Video - HD Version | C MV"), [vec!["A Song", "B"], vec!["C"]]);
+        assert_eq!(parts("Madonna - Music"), [["Madonna", "Music"]]);
     }
     #[test]
     fn a_late_length_is_asked_about_again() {

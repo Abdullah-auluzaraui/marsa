@@ -130,13 +130,16 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             }
         }
         // The song alone, without another one, and pointed at.
-        "music" | "music-one" | "music-over" | "music-back" | "music-clip" | "music-paused" | "home-one" | "home-over" | "home-paused" => {
+        "music" | "music-one" | "music-over" | "music-back" | "music-clip" | "music-paused" | "music-web" | "home-one" | "home-back" | "home-over" | "home-paused" => {
             st.large = name.starts_with("music");
             if let Some(t) = &mut st.track {
                 if name.ends_with("one") {
                     t.sources.truncate(1);
                 }
                 t.music = !name.ends_with("clip");
+                if name.ends_with("web") {
+                    t.shuffle = None;
+                }
                 if name.ends_with("paused") {
                     (t.playing, t.waits) = (false, false);
                 }

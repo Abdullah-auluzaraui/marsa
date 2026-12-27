@@ -378,11 +378,36 @@ impl Held {
     }
 }
 
-fn read(s: &Session, song: &Song, sources: Vec<Source>, waits: bool, due: Option<Instant>) -> Result<Track> {
+/// A song that begins anew each time, for players that cannot do that themselves, such as browsers.
+struct Again {
+    app: String,
+    title: String,
+    /// When it was sent to its beginning last.
+    turned: Option<Instant>,
+}
+impl Again {
+    /// Once the end is there a browser moves on, so it turns a little before.
+    /// shortcut: a song played faster gets there sooner than the clock says and is not repeated, until the speed is read too.
+    const BEFORE: f64 = 0.8;
+    /// So long a player may take to tell that it went back.
+    const SLOW: Duration = Duration::from_secs(3);
+
+    fn is(&self, app: &str, song: &Song) -> bool {
+        self.app == app && self.title == song.title
+    }
+    /// How long until it has to turn; nothing if that is now.
+    fn wait(&self, at: f64, end: f64, now: Instant) -> Duration {
+        let slow = self.turned.map_or(Duration::ZERO, |t| (t + Self::SLOW).saturating_duration_since(now));
+        Duration::from_secs_f64((end - at - Self::BEFORE).max(0.0)).max(slow)
+    }
+}
+
+fn read(s: &Session, song: &Song, again: bool, sources: Vec<Source>, waits: bool, due: Option<Instant>) -> Result<Track> {
     let i = s.GetPlaybackInfo()?;
     let c = i.Controls()?;
     let playing = i.PlaybackStatus()? == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
     let (position, duration) = clock(s, playing)?;
+    let can_seek = c.IsPlaybackPositionEnabled()? && duration > 0.0;
     Ok(Track {
         app: s.SourceAppUserModelId()?.to_string(),
         title: song.title.clone(),
@@ -394,10 +419,17 @@ fn read(s: &Session, song: &Song, sources: Vec<Source>, waits: bool, due: Option
         at: Instant::now(),
         can_next: c.IsNextEnabled()?,
         can_prev: c.IsPreviousEnabled()?,
-        can_seek: c.IsPlaybackPositionEnabled()? && duration > 0.0,
+        can_seek,
         music: song.musical(duration),
         shuffle: i.IsShuffleActive().and_then(|b| b.Value()).ok().filter(|_| c.IsShuffleEnabled().unwrap_or(false)),
-        repeat: i.AutoRepeatMode().and_then(|r| r.Value()).ok().filter(|_| c.IsRepeatEnabled().unwrap_or(false)).map(Repeat::from),
+        // Where the player cannot, Marsa goes back to the beginning.
+        repeat: i
+            .AutoRepeatMode()
+            .and_then(|r| r.Value())
+            .ok()
+            .filter(|_| c.IsRepeatEnabled().unwrap_or(false))
+            .map(Repeat::from)
+            .or_else(|| can_seek.then_some(if again { Repeat::One } else { Repeat::Off })),
         sources,
         waits,
         due,
@@ -429,6 +461,7 @@ pub fn start(post: Post<Option<Track>>) -> Sender<Cmd> {
         // What plays already when Marsa starts is left alone.
         let mut first = true;
         let mut held = Held::default();
+        let mut again: Option<Again> = None;
         // The title of the window in front.
         let mut window = String::new();
         let mut cmd = Cmd::Sessions;
@@ -536,7 +569,20 @@ pub fn start(post: Post<Option<Track>>) -> Sender<Cmd> {
             for w in &mut all {
                 let _ = w.front(front.as_ref() == Some(&w.app), &own);
             }
-            let mut wake = held.due.into_iter().chain(rests).min();
+            // The song that is to be heard again. Another one ends that, and so does whoever closes it.
+            let mut round = None;
+            again = again.filter(|a| all.iter().any(|w| w.app == a.app && w.song.as_ref().is_some_and(|s| w.stale || s.title == a.title)));
+            if let Some((a, w)) = again.as_mut().and_then(|a| all.iter().find(|w| w.app == a.app && w.playing && !w.stale).map(|w| (a, w))) {
+                if let Ok((at, end)) = clock(&w.session, true) {
+                    let wait = a.wait(at, end, now);
+                    if wait.is_zero() {
+                        let _ = w.session.TryChangePlaybackPositionAsync(0);
+                        a.turned = Some(now);
+                    }
+                    round = (end > 0.0).then(|| now + if wait.is_zero() { Again::SLOW } else { wait });
+                }
+            }
+            let mut wake = held.due.into_iter().chain(rests).chain(round).min();
             let mut show = None;
             if let Some(i) = all.iter().position(|w| front.as_ref() == Some(&w.app)) {
                 let s = &all[i].session;
@@ -546,6 +592,11 @@ pub fn start(post: Post<Option<Track>>) -> Sender<Cmd> {
                     Cmd::Prev => s.TrySkipPreviousAsync().map(|_| ()),
                     Cmd::Seek(t) => s.TryChangePlaybackPositionAsync((t * TICKS) as i64).map(|_| ()),
                     Cmd::Shuffle(on) => s.TryChangeShuffleActiveAsync(*on).map(|_| ()),
+                    Cmd::Repeat(_) if !s.GetPlaybackInfo().and_then(|i| i.Controls()?.IsRepeatEnabled()).unwrap_or(false) => {
+                        let (app, song) = (&all[i].app, all[i].song.as_ref());
+                        again = song.filter(|s| !again.as_ref().is_some_and(|a| a.is(app, s))).map(|s| Again { app: app.clone(), title: s.title.clone(), turned: None });
+                        Ok(())
+                    }
                     Cmd::Repeat(r) => s.TryChangeAutoRepeatModeAsync((*r).into()).map(|_| ()),
                     _ => Ok(()),
                 };
@@ -561,7 +612,11 @@ pub fn start(post: Post<Option<Track>>) -> Sender<Cmd> {
                 let turns = [back.filter(|_| !kept).map(|b| b.last + HOUR), held.since.filter(|_| waits).map(|s| s + Held::LONG)];
                 wake = wake.into_iter().chain(turns.into_iter().flatten().filter(|t| *t > now)).min();
                 let sources = w.source().into_iter().chain(back.and_then(Watch::source)).collect();
-                show = w.song.as_ref().filter(|s| !s.title.is_empty()).and_then(|song| read(&w.session, song, sources, waits, held.due.filter(|_| waits)).ok());
+                show = w
+                    .song
+                    .as_ref()
+                    .filter(|s| !s.title.is_empty())
+                    .and_then(|song| read(&w.session, song, again.as_ref().is_some_and(|a| a.is(&w.app, song)), sources, waits, held.due.filter(|_| waits)).ok());
             }
             if show != last {
                 last = show.clone();
@@ -669,6 +724,16 @@ mod tests {
         assert!(shows("(3) A clip | TikTok - Helium", "(26)A clip | TikTok") && shows("كوفي الرياض | TikTok", "(2) كوفي الرياض | TikTok"));
         assert!(!shows("Mail - Helium", "A clip | TikTok") && !shows("Mail", "") && !shows("", "A clip"));
         assert!(shows("(Live) A song - Edge", "(Live) A song") && !shows("A song - Edge", "(Live) A song"));
+    }
+    #[test]
+    fn a_song_turns_just_before_its_end() {
+        let t = Instant::now();
+        let mut a = Again { app: String::new(), title: String::new(), turned: None };
+        assert_eq!(a.wait(190.0, 200.8, t), s(10));
+        assert!(a.wait(200.5, 200.8, t).is_zero() && a.wait(300.0, 200.8, t).is_zero());
+        // The player still tells of the old place.
+        a.turned = Some(t);
+        assert!(!a.wait(200.5, 200.8, t + s(1)).is_zero() && a.wait(200.5, 200.8, t + s(3)).is_zero());
     }
     #[test]
     fn a_clip_is_no_music() {
