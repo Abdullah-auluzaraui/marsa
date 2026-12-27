@@ -541,11 +541,11 @@ fn timer(ui: &mut Ui, r: Rect) {
         ui.button(a.cut_right(if n > 9 { 62.0 } else { 55.0 }), None, &format!("{n} {}", tr("min")), Kind::Normal, Act::Timer(n * 60)).label = format!("{} {n} {}", tr("Timer"), tr("min"));
         a.cut_right(6.0);
     }
-    let watch = ui.icon_button(a.cut_left(26.0).center(30.0, 30.0), g::TIMER, tr("Stopwatch"), Act::Timer(0));
-    watch.tip = Some(tr("Stopwatch").into());
     let s = ui.spot(a, tr("Set a timer"), 10.0, Act::Field(Field::Timer));
     s.role = Role::Field;
     s.glow = None;
+    ui.p.icon(g::TIMER, a.cut_left(20.0), 15.0, c.dim);
+    a.cut_left(6.0);
     ui.edit(a, Field::Timer, tr("Timer: 1h 30…"), 13.0);
 }
 
