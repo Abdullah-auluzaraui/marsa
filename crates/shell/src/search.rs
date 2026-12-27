@@ -3,7 +3,7 @@ use crate::state::*;
 use crate::ui::g;
 use smooth_core::i18n::tr;
 use smooth_core::removal::Remove;
-use smooth_core::{calc, quickadd, search};
+use smooth_core::{calc, quickadd, search, units};
 
 /// Pages of Windows settings people look for, with words they might type.
 const PAGES: &[(&str, &str, char)] = &[
@@ -105,6 +105,10 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         let s = calc::show(x);
         v.push(hit(&s, q, IconRef::Glyph(g::CALC), tr("Result"), Act::Copy(s.replace(' ', "")), 1000));
     }
+    if let Some((x, unit)) = units::convert(q) {
+        let s = calc::show(x);
+        v.push(hit(&format!("{s} {unit}"), q, IconRef::Glyph(g::CALC), tr("Result"), Act::Copy(s), 1000));
+    }
     let words: Vec<&str> = q.split_whitespace().collect();
     let key = |w: &str| w.chars().map(search::fold).collect::<String>();
     // "timer 10", and "10 min" on its own.
@@ -194,6 +198,7 @@ mod tests {
         assert_eq!(first("2+2*3"), "8");
         assert_eq!(first("timer 10"), "Timer 10m");
         assert_eq!(first("مؤقت ١٥"), "Timer 15m");
+        assert_eq!(first("10 km in miles"), "6.21371 mi");
         assert_eq!(first("20 min"), "Timer 20m");
         assert_eq!(first("ىخفثح"), "Notepad");
         assert_eq!(first("yt lofi beats"), "YouTube: lofi beats");

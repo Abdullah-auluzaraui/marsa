@@ -152,10 +152,11 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Home
         }
         "start" => What::Start,
-        "search" => {
-            st.drafts.insert(Field::Search, TextBox::new("no"));
+        s if s == "search" || s.starts_with("search:") => {
+            let typed = s.strip_prefix("search:").unwrap_or("no");
+            st.drafts.insert(Field::Search, TextBox::new(typed));
             st.field = Some(Field::Search);
-            st.results = crate::search::results(st, "no");
+            st.results = crate::search::results(st, typed);
             What::Start
         }
         "code" => What::Code,
