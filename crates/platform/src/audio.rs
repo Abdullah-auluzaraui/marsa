@@ -41,7 +41,14 @@ pub struct Sound {
 /// The alarm of Windows, once. The file itself, as its name in the sound scheme is mute when the scheme is.
 /// Without the file Windows plays its default sound.
 pub fn alarm() {
-    let file = HSTRING::from(format!("{}\\Media\\Alarm01.wav", std::env::var("SystemRoot").unwrap_or("C:\\Windows".into())));
+    play("Alarm01.wav");
+}
+/// The sound of Windows for something in the calendar.
+pub fn reminder() {
+    play("Windows Notify Calendar.wav");
+}
+fn play(name: &str) {
+    let file = HSTRING::from(format!("{}\\Media\\{name}", std::env::var("SystemRoot").unwrap_or("C:\\Windows".into())));
     let _ = unsafe { PlaySoundW(&file, None, SND_FILENAME | SND_ASYNC) };
 }
 #[derive(Clone, Debug)]

@@ -190,11 +190,12 @@ pub fn island_name(i: Island) -> &'static str {
 pub fn goal(st: &State, w: &What) -> Option<Goal> {
     let (page, row, name) = match w {
         What::Island(Island::Pill) => match st.pill() {
+            Pill::Toast if st.toast.as_ref().is_some_and(|t| t.to == To::Calendar) => (Page::Feeds, tr("Remind me"), tr("Reminders")),
             Pill::Toast => (Page::Alerts, "", tr("Notifications")),
             Pill::Agents => (Page::Alerts, tr("Agents"), "T3 Code"),
             Pill::Shot => return goal(st, &What::Shot),
             Pill::Code => return goal(st, &What::Code),
-            Pill::Next(_) => return goal(st, &What::Calendar),
+            Pill::Next(..) => return goal(st, &What::Calendar),
             Pill::Timer => return goal(st, &What::Timer),
             _ => return goal(st, &What::Home),
         },
@@ -465,6 +466,14 @@ fn rows(l: &mut List, p: Page) {
                 );
             }
             l.field(tr("Add a calendar"), tr("Private .ics address from Google, Outlook or Apple"), Field::Calendar, "https://…");
+            l.pick(
+                tr("Remind me"),
+                tr("The pill says when an event is due"),
+                picks!(cfg.feeds.remind, feeds.remind; tr("At the start") => Remind::Start, tr("10 min before") => Remind::Before, tr("Off") => Remind::Off),
+            );
+            if cfg.feeds.remind != Remind::Off {
+                l.toggle(tr("Sound of a reminder"), tr("Silent while you focus or do not want to be disturbed"), cfg.feeds.remind_sound, |c| c.feeds.remind_sound ^= true);
+            }
             l.section(tr("Weather"));
             match &cfg.weather.town {
                 Some(t) => l.button(

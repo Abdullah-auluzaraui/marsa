@@ -44,6 +44,10 @@ choice!(
     /// Whether the disk, the memory and the processor share one island.
     Gauges { Together, Apart }
 );
+choice!(
+    /// When the pill says that something in the calendar is due.
+    Remind { Start, Before, Off }
+);
 choice!(Glass { Live, Wallpaper, Solid });
 choice!(Theme { Dark, Light, Auto });
 choice!(MotionStyle { Springy, Calm });
@@ -255,7 +259,20 @@ pub struct Games {
 pub struct Feeds {
     pub github: String,
     pub calendars: Vec<String>,
+    pub remind: Remind,
+    /// With a sound, unless somebody wants quiet.
+    pub remind_sound: bool,
     pub clipboard: bool,
+}
+impl Remind {
+    /// How many seconds before the start, if at all.
+    pub fn ahead(self) -> Option<i64> {
+        match self {
+            Remind::Start => Some(0),
+            Remind::Before => Some(600),
+            Remind::Off => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -401,7 +418,7 @@ impl Default for Games {
 }
 impl Default for Feeds {
     fn default() -> Self {
-        Self { github: String::new(), calendars: vec![], clipboard: true }
+        Self { github: String::new(), calendars: vec![], remind: Remind::Start, remind_sound: true, clipboard: true }
     }
 }
 

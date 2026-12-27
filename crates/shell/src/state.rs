@@ -320,6 +320,7 @@ pub enum To {
     /// A thread of T3 Code.
     Thread(String),
     Update,
+    Calendar,
 }
 
 /// What is known about new versions.
@@ -386,7 +387,8 @@ pub enum Pill {
     Code,
     Timer,
     Media,
-    Next(usize),
+    /// What comes next in the calendar, and when.
+    Next(String, i64),
     Idle,
 }
 
@@ -726,8 +728,8 @@ impl State {
             Pill::Timer
         } else if self.listens() {
             Pill::Media
-        } else if let Some(i) = self.next_event() {
-            Pill::Next(i)
+        } else if let Some((title, start)) = self.next_event() {
+            Pill::Next(title, start)
         } else if !self.busy_agents().is_empty() {
             Pill::Agents
         } else if self.track.is_some() {
@@ -773,8 +775,13 @@ impl State {
         t.windows.iter().any(|w| self.attention.contains(w)) || !t.windows.is_empty() && self.t3().is_some_and(|a| a.id == t.id) && self.agents.iter().flatten().any(|a| a.phase.waits())
     }
     /// An event starting within the hour.
-    fn next_event(&self) -> Option<usize> {
-        self.events.iter().position(|e| !e.all_day && e.start >= self.now - 300 && e.start <= self.now + 3600)
+    fn next_event(&self) -> Option<(String, i64)> {
+        self.timed().filter(|e| e.0 >= self.now - 300 && e.0 <= self.now + 3600).min_by_key(|e| e.0).map(|e| (e.1.to_string(), e.0))
+    }
+    /// Everything in the calendar that has a time: when, what and where.
+    pub fn timed(&self) -> impl Iterator<Item = (i64, &str, &str)> {
+        let own = self.own.iter().filter(|e| smooth_core::remind::timed(e.start)).map(|e| (e.start, e.title.as_str(), ""));
+        self.events.iter().filter(|e| !e.all_day).map(|e| (e.start, e.title.as_str(), e.place.as_str())).chain(own)
     }
     /// Events of one day, own ones included, in order: start, end, title, place, index of an own event.
     pub fn agenda(&self, day: Date) -> Vec<(i64, i64, String, String, Option<usize>)> {

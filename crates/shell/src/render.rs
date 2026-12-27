@@ -238,6 +238,11 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                     "toast" => st.toast = st.notes.first().map(|n| Toast { note: n.clone(), until: soon, to: To::Sender }),
                     "agent" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Question)]),
                     "agents" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Working), agent("Release notes", Phase::Working)]),
+                    "remind" => {
+                        let mut note = st.notes[0].clone();
+                        (note.app, note.aumid, note.title, note.body) = (smooth_core::APP.into(), String::new(), "Design review".into(), "16:30 · Small room".into());
+                        st.toast = Some(Toast { note, until: soon, to: To::Calendar });
+                    }
                     "code" => {}
                     "over" => st.over = Some(Over::Pill),
                     "paused" => {
