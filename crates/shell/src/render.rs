@@ -29,7 +29,7 @@ use windows::core::Result;
 use windows::Win32::System::WinRT::*;
 
 /// `what out.png [light] [ar] [scale=1.5] [wall=picture.jpg] [accent=#rrggbb] [cover=picture.jpg]`; with an accent the
-/// picture is used as it is, so that several views can be put back into one scene.
+/// picture is used as it is and the bar is the one people start with, so that several views can be put back into one scene.
 pub fn run(args: &[String]) -> Result<()> {
     unsafe {
         RoInitialize(RO_INIT_SINGLETHREADED)?;
@@ -101,7 +101,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         // The call beside the song, whose artist gives way to the time.
         "call" | "call-quiet" | "call-muted" | "call-unheard" | "call-deaf" | "call-more" | "call-alone" | "call-timer" | "call-panel" | "call-panel-alone" | "call-panel-long" | "bar-call" => {
             let person = |name: &str, muted| Person { name: name.into(), muted };
-            let mut people = vec![person("Grace", false), person("Linus", true), person("سارة", false)];
+            let mut people = vec![person(say("Grace", "نورة"), false), person(say("Linus", "فهد"), true), person("سارة", false)];
             match name {
                 "call-more" | "call-panel" => {}
                 "call-alone" | "call-panel-alone" => people.clear(),
@@ -110,7 +110,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             }
             let deaf = name == "call-deaf";
             let muted = deaf || matches!(name, "call-muted" | "call-unheard") || name == "call-panel-alone";
-            (st.call, st.code) = (Some(Call { room: "Harbour".into(), server: "The Quiet Hours".into(), people, muted, deaf }), None);
+            (st.call, st.code) = (Some(Call { room: say("Harbour", "المرسى").into(), server: say("The Quiet Hours", "ساعات هادئة").into(), people, muted, deaf }), None);
             st.call_since = Instant::now().checked_sub(Duration::from_secs(754)).unwrap_or_else(Instant::now);
             st.discord.voice = !matches!(name, "call-quiet" | "call-unheard" | "call-alone" | "call-panel-alone");
             st.discord.unheard = name == "call-unheard";
@@ -153,11 +153,11 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             (st.large, st.sing) = (true, true);
             st.cfg.home.lyrics = true;
             let lines = [
-                (10.0, "We counted every window on the pier"),
+                (10.0, say("We counted every window on the pier", "عدّينا الشبابيك على طول الرصيف")),
                 (if name == "music-note" { 70.0 } else { 90.0 }, ""),
-                (95.0, "And the harbour kept its lights on, all the way until the morning came around"),
+                (95.0, say("And the harbour kept its lights on, all the way until the morning came around", "والمرسى خلّى أنواره والعة إلى أن طلع الصباح")),
             ];
-            st.lyrics = [(smooth_core::lyrics::Song { app: "MSEdge".into(), title: "Northern Lights".into(), length: 214.0 }, lines.map(|l| (l.0, l.1.into())).into())].into();
+            st.lyrics = [(smooth_core::lyrics::Song { app: "MSEdge".into(), title: say("Northern Lights", "أنوار المرسى").into(), length: 214.0 }, lines.map(|l| (l.0, l.1.into())).into())].into();
             What::Home
         }
         "calendar" => What::Calendar,
@@ -312,7 +312,8 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                     "agents" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Working), agent("Release notes", Phase::Working)]),
                     "remind" => {
                         let mut note = st.notes[0].clone();
-                        (note.app, note.aumid, note.title, note.body) = (smooth_core::APP.into(), String::new(), "Design review".into(), "16:30 · Small room".into());
+                        (note.app, note.aumid, note.title, note.body) =
+                            (smooth_core::APP.into(), String::new(), say("Design review", "مراجعة التصميم").into(), say("16:30 · Small room", "16:30 · القاعة الصغيرة").into());
                         st.toast = Some(Toast { note, until: soon, to: To::Calendar });
                     }
                     "code" => {}
@@ -608,10 +609,19 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
     Ok((pw, ph, px))
 }
 
+/// What the made-up day says, in the language of the picture.
+fn say(english: &'static str, arabic: &'static str) -> &'static str {
+    if smooth_core::i18n::rtl() {
+        arabic
+    } else {
+        english
+    }
+}
+
 /// A made-up day, so that every view has something to show.
 fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let mut cfg = Config::default();
-    cfg.general.name = "Ada".into();
+    cfg.general.name = say("Ada", "سارة").into();
     cfg.bar.order = vec![Island::Wallpaper, Island::Github, Island::Cpu, Island::Memory, Island::Status, Island::Pill, Island::Apps, Island::Ai, Island::Disk];
     cfg.weather.town = Some(Town { name: "Kraków".into(), region: "Małopolskie, Polska".into(), lat: 50.0, lon: 20.0 });
     cfg.feeds.github = "ada".into();
@@ -619,20 +629,20 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let mut st = State::new(cfg, os::util::SystemLook { dark, transparency: true, animations: true, h24: true, tongue: Default::default() });
     let day = Date::new(2026, 5, 14);
     (st.now, st.day) = (day.at(16 * 60 + 29), day);
-    st.user = "Ada Nowak".into();
+    st.user = say("Ada Nowak", "سارة").into();
     let picture = match wall {
         Some(f) => os::image::load(f, if accent.is_some() { 4096 } else { 480 }).ok(),
         None => None,
     };
     if let (None, Some(a)) = (&picture, accent) {
         st.accent = a;
-        st.cfg.bar.order.retain(|i| *i != Island::Wallpaper);
+        st.cfg.bar.order = Config::default().bar.order;
     }
     if let Some(mut p) = picture {
         match accent {
             Some(a) => {
                 st.accent = a;
-                st.cfg.bar.order.retain(|i| *i != Island::Wallpaper);
+                st.cfg.bar.order = Config::default().bar.order;
             }
             None => {
                 st.accent = smooth_core::color::accent(&p.rgba()).unwrap_or(st.accent);
@@ -644,14 +654,14 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     st.pal = Palette::new(dark, st.accent, st.cfg.look.tint);
     let app = |id: &str, name: &str, t: &str| os::apps::App { id: id.into(), name: name.into(), target: t.into(), ..Default::default() };
     st.apps = vec![
-        app("Microsoft.Windows.Explorer", "Explorer", ""),
-        app("Microsoft.WindowsNotepad_8wekyb3d8bbwe!App", "Notepad", ""),
-        app("Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", "Calculator", ""),
-        app("Microsoft.Paint_8wekyb3d8bbwe!App", "Paint", ""),
-        app("Microsoft.WindowsTerminal_8wekyb3d8bbwe!App", "Terminal", ""),
+        app("Microsoft.Windows.Explorer", say("Explorer", "الملفات"), ""),
+        app("Microsoft.WindowsNotepad_8wekyb3d8bbwe!App", say("Notepad", "المفكرة"), ""),
+        app("Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", say("Calculator", "الحاسبة"), ""),
+        app("Microsoft.Paint_8wekyb3d8bbwe!App", say("Paint", "الرسام"), ""),
+        app("Microsoft.WindowsTerminal_8wekyb3d8bbwe!App", say("Terminal", "الطرفية"), ""),
         app("MSEdge", "Microsoft Edge", ""),
-        app("Notes", "Notes", ""),
-        app("windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel", "Settings", ""),
+        app("Notes", say("Notes", "ملاحظات"), ""),
+        app("windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel", say("Settings", "الإعدادات"), ""),
     ];
     let notes = &mut st.apps[6];
     (notes.target, notes.remove) = (r"C:\Program Files\Notes\notes.exe".into(), Remove::Entry(Entry { name: "Notes".into(), ..Default::default() }));
@@ -666,13 +676,13 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         for w in &t.windows {
             st.owner.insert(*w, t.id.clone());
             let title = match w {
-                1 => "Pictures",
-                21 => "Calculator",
+                1 => say("Pictures", "الصور"),
+                21 => say("Calculator", "الحاسبة"),
                 41 => "cargo build",
                 42 => "~/projects",
-                61 => "Packing list",
-                62 => "Recipes",
-                _ => "Ideas for the garden",
+                61 => say("Packing list", "قائمة السفر"),
+                62 => say("Recipes", "وصفات"),
+                _ => say("Ideas for the garden", "أفكار للحديقة"),
             };
             st.wins.push(os::wins::Win { hwnd: *w, title: title.into(), aumid: t.id.clone(), exe: String::new(), pid: 1, minimized: w % 4 == 3, monitor: 1 });
         }
@@ -693,8 +703,8 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     st.covers = [("MSEdge", &cover), ("Notes", &other)].map(|(id, c)| (id.to_string(), Cover::new(c.clone()))).into();
     st.track = Some(os::media::Track {
         app: "MSEdge".into(),
-        title: "Northern Lights".into(),
-        artist: "The Quiet Hours".into(),
+        title: say("Northern Lights", "أنوار المرسى").into(),
+        artist: say("The Quiet Hours", "ساعات هادئة").into(),
         cover: Some(cover.clone()),
         playing: true,
         position: 83.0,
@@ -706,7 +716,9 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         music: true,
         shuffle: Some(false),
         repeat: Some(os::media::Repeat::All),
-        sources: [("MSEdge", "Northern Lights", cover), ("Notes", "Harbour Talk", other)].map(|(a, t, c)| os::media::Source { app: a.into(), title: t.into(), cover: Some(c) }).into(),
+        sources: [("MSEdge", say("Northern Lights", "أنوار المرسى"), cover), ("Notes", say("Harbour Talk", "سوالف المرسى"), other)]
+            .map(|(a, t, c)| os::media::Source { app: a.into(), title: t.into(), cover: Some(c) })
+            .into(),
         waits: true,
         due: None,
     });
@@ -757,23 +769,38 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let note =
         |id, app: &str, aumid: &str, title: &str, body: &str, ago| os::notify::Note { id, app: app.into(), aumid: aumid.into(), title: title.into(), body: body.into(), at: utc - ago, face: None };
     st.notes = vec![
-        note(1, "Mail", "MSEdge", "Olek Kowal", "Are we still on for tomorrow? I can bring the prints.", 240),
-        note(2, "Calendar", "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App", "Design review", "Starts in 15 minutes in the small room", 3000),
+        note(1, say("Mail", "البريد"), "MSEdge", say("Olek Kowal", "محمد"), say("Are we still on for tomorrow? I can bring the prints.", "موعدنا بكرة باقي؟ أقدر أجيب المطبوعات معي."), 240),
+        note(
+            2,
+            say("Calendar", "التقويم"),
+            "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App",
+            say("Design review", "مراجعة التصميم"),
+            say("Starts in 15 minutes in the small room", "يبدأ بعد 15 دقيقة في القاعة الصغيرة"),
+            3000,
+        ),
     ];
-    st.code = Some(Code { digits: "482913".into(), from: "Messages".into(), copied: false, until: Instant::now() + Duration::from_secs(60) });
+    st.code = Some(Code { digits: "482913".into(), from: say("Messages", "الرسائل").into(), copied: false, until: Instant::now() + Duration::from_secs(60) });
     for (t, k) in [
         (500, StashKind::Text("https://www.rust-lang.org/learn".into())),
         (90, StashKind::Files(vec![r"C:\Windows\notepad.exe".into(), "b".into()])),
-        (40, StashKind::Text("Meet at the north entrance, 13:00".into())),
-        (5, StashKind::Code { code: "482913".into(), from: "Messages".into() }),
+        (40, StashKind::Text(say("Meet at the north entrance, 13:00", "نتقابل عند المدخل الشمالي، 13:00").into())),
+        (5, StashKind::Code { code: "482913".into(), from: say("Messages", "الرسائل").into() }),
     ] {
         st.stash.push(k, utc - t, None);
     }
     st.stash.items[1].pinned = true;
-    st.todos = [("Send the invoice", false), ("Water the plants", false), ("Book train tickets", true)].iter().map(|t| Todo { text: t.0.into(), done: t.1, day }).collect();
+    st.todos = [(say("Send the invoice", "أرسل الفاتورة"), false), (say("Water the plants", "اسقِ الزرع"), false), (say("Book train tickets", "احجز تذاكر القطار"), true)]
+        .iter()
+        .map(|t| Todo { text: t.0.into(), done: t.1, day })
+        .collect();
     let ev = |t: &str, place: &str, d: i64, m: i64, len: i64| Event { title: t.into(), place: place.into(), start: day.add(d).at(m), end: day.add(d).at(m + len), all_day: false };
-    st.events = vec![ev("Design review", "Small room", 0, 990, 45), ev("Dinner with Ola", "", 0, 1140, 90), ev("Dentist", "", 2, 600, 30), ev("Release day", "", 4, 540, 60)];
-    st.own = vec![OwnEvent { title: "Call the bank".into(), start: day.at(17 * 60 + 30) }];
+    st.events = vec![
+        ev(say("Design review", "مراجعة التصميم"), say("Small room", "القاعة الصغيرة"), 0, 990, 45),
+        ev(say("Dinner with Ola", "عشاء مع العائلة"), "", 0, 1140, 90),
+        ev(say("Dentist", "موعد الأسنان"), "", 2, 600, 30),
+        ev(say("Release day", "يوم الإصدار"), "", 4, 540, 60),
+    ];
+    st.own = vec![OwnEvent { title: say("Call the bank", "اتصل بالبنك").into(), start: day.at(17 * 60 + 30) }];
     st.weather = Some(Weather {
         temp: 17.0,
         feels: 15.4,

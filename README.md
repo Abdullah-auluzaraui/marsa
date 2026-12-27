@@ -2,32 +2,45 @@
 
 # مرسى
 
-شريط مهام بديل لويندوز 11، عربي ومن اليمين لليسار. معه قائمة ابدأ وAlt+Tab وإعدادات سريعة بنفس الشكل.
+شريط مهام بديل لويندوز 11، عربي ومن اليمين لليسار. معه قائمة ابدأ وAlt+Tab وإعدادات سريعة بنفس الشكل. مكتوب بـ Rust، ملف واحد وبدون متصفح داخله.
 
 **[تنزيل](https://github.com/Abdullah-auluzaraui/marsa/releases/latest/download/Marsa-Setup.exe)** · [وش الجديد](CHANGELOG.md) · [English](#english)
 
-<img src="docs/images/marsa.jpg" width="100%" alt="الشريط وفوقه قائمة ابدأ واللوحة الرئيسية والإعدادات السريعة">
+<img src="docs/images/marsa.jpg" width="100%" alt="الشريط وفيه أغنية ومكالمة ديسكورد، وفوقه اللوحة اللي تفتح من الكبسولة">
 
 ## وش فيه
 
+**الكبسولة**
+
 - كبسولة وسط الشريط للموسيقى والمؤقت والإشعارات ورموز التحقق. اضغطها تفتح لك المهام، واضغط الساعة تفتح لك التقويم.
-- مكالمة ديسكورد جنب الأغنية: اكتم المايك أو السماعة من الشريط، وشوف مين معك، والموسيقى تهدأ لحالها إذا أحد تكلم. وإذا تكلمت وأنت مكتوم ينبهك.
+- تنزيلات المتصفح تطلع فيها وهي توصل، وتذكير إذا حان موعد في التقويم.
+
+**الصوت**
+
 - الأغنية تملأ اللوحة إذا ضغطت على غلافها، وإذا قاطعها مقطع ترجع تكمل بعده.
 - كلمات الأغنية تمشي مع الغناء إذا شغّلتها.
-- تنزيلات المتصفح في الكبسولة وهي توصل، وتذكير إذا حان موعد في التقويم.
-- الوقت في مدن ثانية داخل التقويم.
-- بعد إعادة التشغيل يفتح لك التطبيقات اللي كانت مفتوحة ويرجع نوافذها لأماكنها، إذا اخترت.
+- مكالمة ديسكورد جنب الأغنية: اكتم المايك أو السماعة من الشريط، وشوف مين معك، والموسيقى تهدأ لحالها إذا أحد تكلم. وإذا تكلمت وأنت مكتوم ينبهك.
 - صوت كل تطبيق لحاله: وقّف الماوس على أيقونته ويطلع لك شريط صوته.
+
+<img src="docs/images/panels.jpg" width="100%" alt="كلمات الأغنية، ومكالمة ديسكورد، والأقراص، ونوافذ تطبيق وفوقها شريط صوته">
+
+**الشغل اليومي**
+
 - بحث في التطبيقات والملفات والويب، وفيه آلة حاسبة وتحويل وحدات.
 - سجل للحافظة على <kbd>Win</kbd>+<kbd>V</kbd>: نصوص وصور وملفات.
+- زر يوريك لغة الكتابة ويبدلها.
+- الوقت في مدن ثانية داخل التقويم.
+- بعد إعادة التشغيل يفتح لك التطبيقات اللي كانت مفتوحة ويرجع نوافذها لأماكنها، إذا اخترت.
+
+**الجهاز**
+
 - المعالج والذاكرة والأقراص، ومين أكثر برنامج يستهلك.
 - بطارية الماوس والكيبورد والسماعة ويد التحكم.
-- زر يوريك لغة الكتابة ويبدلها.
 - كم باقي لك في Claude وCodex.
 
-الواجهة بالعربية والإنجليزية.
+الواجهة بالعربية والإنجليزية، فاتحة وداكنة.
 
-<img src="docs/images/languages.jpg" width="100%" alt="الإعدادات السريعة بالإنجليزية والعربية">
+<img src="docs/images/languages.jpg" width="100%" alt="قائمة ابدأ بالإنجليزية والعربية">
 
 ## التثبيت
 
@@ -65,7 +78,18 @@ cargo build --release
 
 <div dir="rtl">
 
-قبل ما ترسل تعديل، شوف [CONTRIBUTING.md](CONTRIBUTING.md) و[DESIGN.md](docs/DESIGN.md).
+تجربه بدون ما تلمس شريط ويندوز بـ `marsa --try`، وترسم أي واجهة في صورة بـ `marsa --render home out.png ar`.
+
+| الحزمة | وش فيها |
+| --- | --- |
+| `shell` | البرنامج نفسه: النوافذ والواجهات |
+| `core` | المنطق والإعدادات والترجمة، بدون أي استدعاء لويندوز |
+| `platform` | كل ما يكلّم ويندوز: الصوت والوسائط والشبكة والإشعارات |
+| `compose` | الرسم بـ Direct2D وWindows.UI.Composition |
+| `motion` و`shapes` | الحركة، والألوان والأشكال |
+| `gear` | بطاريات الأجهزة |
+
+كيف ينبني من الداخل في [DESIGN.md](docs/DESIGN.md)، وقبل ما ترسل تعديل شوف [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## المصادر والترخيص
 
@@ -81,25 +105,36 @@ cargo build --release
 
 # Marsa
 
-A replacement taskbar for Windows 11, built for Arabic and right-to-left, and it works in English too. Comes with its own Start, Alt+Tab and quick settings.
+A replacement taskbar for Windows 11, built for Arabic and right-to-left, and it works in English too. Comes with its own Start, Alt+Tab and quick settings. Written in Rust: one file, no browser inside.
 
 **[Download](https://github.com/Abdullah-auluzaraui/marsa/releases/latest/download/Marsa-Setup.exe)** · [What's new](CHANGELOG.md)
 
 ## What's in it
 
+**The pill**
+
 - A pill in the middle of the bar for music, timers, notifications and login codes. Click it for your tasks, and click the clock for your calendar.
-- Your Discord call next to the song: mute your microphone or stop hearing the others from the bar, see who is there, and the music gets quieter while somebody talks. It also tells you when you talk while muted.
+- Downloads of your browser show in it as they come in, and a reminder when something in your calendar is due.
+
+**Sound**
+
 - Click the cover and the song fills the panel. When a clip interrupts it, it goes on afterwards.
 - The words of the song in time with the singing, if you turn them on.
-- Downloads of your browser in the pill as they come in, and a reminder when something in your calendar is due.
-- The time in other cities, inside the calendar.
-- After a restart it opens the apps you had open and puts their windows back, if you choose that.
+- Your Discord call next to the song: mute your microphone or stop hearing the others from the bar, see who is there, and the music gets quieter while somebody talks. It also tells you when you talk while muted.
 - The volume of each app alone: point at its icon and use the slider.
+
+**Every day**
+
 - Search for apps, files and the web, with a calculator and unit conversion.
 - Clipboard history on <kbd>Win</kbd>+<kbd>V</kbd>: text, images and files.
+- A button that shows your typing language and switches it.
+- The time in other cities, inside the calendar.
+- After a restart it opens the apps you had open and puts their windows back, if you choose that.
+
+**The computer**
+
 - Processor, memory and disks, and which programs are using them.
 - Battery of your mouse, keyboard, headset and controller.
-- A button that shows your typing language and switches it.
 - What's left of your Claude and Codex limits.
 
 ## Install
@@ -130,7 +165,18 @@ You need [Rust](https://rustup.rs) and the Visual Studio C++ build tools.
 cargo build --release
 ```
 
-Before sending a change, see [CONTRIBUTING.md](CONTRIBUTING.md) and [DESIGN.md](docs/DESIGN.md).
+`marsa --try` runs it without touching the Windows taskbar, and `marsa --render home out.png` draws any view into a picture.
+
+| Crate | What's in it |
+| --- | --- |
+| `shell` | The program itself: windows and views |
+| `core` | Logic, settings and translation, without a single call to Windows |
+| `platform` | Everything that talks to Windows: sound, media, network, notifications |
+| `compose` | Drawing with Direct2D and Windows.UI.Composition |
+| `motion`, `shapes` | Movement, and colours and shapes |
+| `gear` | Batteries of devices |
+
+How it works inside is in [DESIGN.md](docs/DESIGN.md). Before sending a change, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Credits and licence
 
