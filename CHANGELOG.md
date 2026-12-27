@@ -3,11 +3,18 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the program was Smooth.
 
-## Next
+## 0.8.1
 
 ### New
 
+- Close the page a song plays from without going to the browser: point at the song in the Home panel and click the cross in its corner. On the
+  large song the cross is always there. Only that page closes, even while the browser is minimized. If it was the last one, the browser closes too.
+- If the page asks whether you want to leave it, as YouTube Music does, Marsa answers for you. Any other question, such as one about a download,
+  is left to you.
+- When Marsa is not sure which page the song comes from, it asks before it closes anything.
 - *Licences* in the settings, under About, shows what Marsa is made from and under which terms.
+
+Thank you @YeahMah for the cross on the song!
 
 ## 0.8.0
 
