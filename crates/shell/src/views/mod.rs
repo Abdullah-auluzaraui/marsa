@@ -132,7 +132,6 @@ pub fn key(st: &State, ctx: Ctx, w: &What) -> String {
             Pill::Media => format!("m{}", st.track.as_ref().map_or("", |t| t.title.as_str())),
             Pill::Shot => format!("s{}", st.shot.map_or(0, |s| s.id)),
             Pill::Timer => TIMED.into(),
-            Pill::Volume => format!("v{}", st.volume_of.as_ref().map_or("", |v| v.0.as_str())),
             Pill::Back => format!("b{:?}", st.back.as_ref().map(|b| std::mem::discriminant(&b.stage))),
             Pill::Toast => st.toast.as_ref().map_or(String::new(), |t| format!("t{}{}", t.note.id, t.note.title)),
             p => format!("{p:?}"),

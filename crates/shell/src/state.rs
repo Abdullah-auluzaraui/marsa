@@ -579,8 +579,6 @@ pub struct State {
     pub code: Option<Code>,
     pub shot: Option<Shot>,
     pub volume_until: Option<Instant>,
-    /// The app the pill shows the volume of, and that, if it makes any sound; `None` for the volume of everything.
-    pub volume_of: Option<(String, Option<f32>)>,
     pub back: Option<Back>,
     pub tray: Vec<os::tray::Icon>,
 
@@ -688,7 +686,6 @@ impl State {
             code: None,
             shot: None,
             volume_until: None,
-            volume_of: None,
             back: None,
             tray: vec![],
             weather: None,

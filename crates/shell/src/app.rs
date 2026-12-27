@@ -254,10 +254,6 @@ pub struct App {
     pub pointer: Option<(isize, f32, f32)>,
     /// Where the last event had it, on the desktop.
     pub last: (i32, i32),
-    /// Parts of a wheel step not used yet.
-    pub turned: i32,
-    /// Where the pointer was when the wheel turned last.
-    pub wheeled: (i32, i32),
     /// The volume mixer is watched for an app that is pointed at.
     pub heeds: bool,
     pub grab: crate::input::Grab,
@@ -388,8 +384,6 @@ impl App {
             hover: None,
             pointer: None,
             last: (0, 0),
-            turned: 0,
-            wheeled: (0, 0),
             heeds: false,
             grab: crate::input::Grab::None,
             focus_tray: false,
@@ -1161,10 +1155,7 @@ impl App {
                     s.levels(&v, Duration::from_millis(60));
                 }
             }
-            Msg::Sound(mut s) => {
-                if let Some(v) = s.stepped.take() {
-                    self.volume_shown(Some(v));
-                }
+            Msg::Sound(s) => {
                 let st = &mut self.st;
                 // While a slider is being dragged it knows better.
                 let mine = matches!(&self.grab, crate::input::Grab::Slide(Slide::Volume | Slide::App(_), ..));

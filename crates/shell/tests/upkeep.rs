@@ -22,7 +22,6 @@ const TOLD: &[(&str, &str, &str)] = &[
     ("general.clips_key", "سجل للحافظة", "Clipboard history"),
     ("general.updates", "ليشوف التحديثات", "checks GitHub for updates"),
     ("general.again", "بعد إعادة التشغيل يفتح", "After a restart it opens"),
-    ("bar.app_volume", "عجلة الماوس فوق أي تطبيق", "wheel over an app"),
     ("home.media", "للموسيقى", "for music"),
     ("home.large_music", "الأغنية تملأ اللوحة", "the song fills the panel"),
     ("home.clear_covers", "الأغلفة الواضحة", "clear covers"),

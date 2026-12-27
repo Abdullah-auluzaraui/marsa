@@ -638,27 +638,8 @@ impl App {
 
     fn wheel(&mut self, h: isize, delta: i32, x: i32, y: i32) {
         let Some(n) = self.index(h) else { return };
-        // The pill grows when it shows the volume and pushes the icons along: a pointer that rests still means the same app.
-        let rests = self.wheeled == (x, y) && self.st.volume_until.is_some_and(|t| t > Instant::now());
-        if let Some((id, _)) = self.st.volume_of.clone().filter(|_| rests) {
-            return self.wheel_volume(Some(id), delta);
-        }
-        self.wheeled = (x, y);
         let (x, y) = self.screens[n].point(x, y);
-        let Some((slot, place)) = self.screens[n].hit(&self.st, x, y) else { return };
-        if matches!(slot, Slot::Bar(Island::Pill | Island::Status)) {
-            return self.wheel_volume(None, delta);
-        }
-        if let (Slot::Pop, Some(What::Windows(id)), Some(p)) = (slot, self.panel().cloned(), place) {
-            if matches!(self.screens[n].spot(slot, p), Some((s, _)) if matches!(s.act, Act::Slide(_))) {
-                return self.wheel_volume(Some(id), delta);
-            }
-        }
-        if let Some(p) = place.filter(|_| slot == Slot::Bar(Island::Apps) && self.st.cfg.bar.app_volume) {
-            if let Some(Act::App(id)) = self.screens[n].spot(slot, p).map(|s| s.0.act.clone()) {
-                return self.wheel_volume(Some(id), delta);
-            }
-        }
+        let Some((slot, _)) = self.screens[n].hit(&self.st, x, y) else { return };
         let _ = self.screens[n].with(&self.st, self.motion, slot, |cx, s| {
             let what = s.what.clone();
             s.page.scroll(cx, &what, -delta as f32 / 120.0 * NOTCH)
@@ -667,21 +648,6 @@ impl App {
         self.point(n, Some((x, y)));
         self.point_clip();
     }
-    /// Turn the volume of everything or of one app.
-    fn wheel_volume(&mut self, app: Option<String>, delta: i32) {
-        // Fine wheels send many small steps.
-        self.turned += delta;
-        let steps = self.turned / 60;
-        self.turned -= steps * 60;
-        match app {
-            _ if steps == 0 => {}
-            Some(id) => {
-                let exes = self.st.programs(&id);
-                let _ = self.to.audio.send(audio::Cmd::StepApp(id, exes, steps));
-            }
-            None => self.volume(steps),
-        }
-    }
     /// Louder or quieter, and show how much.
     pub fn volume(&mut self, steps: i32) {
         let _ = self.to.audio.send(audio::Cmd::Step(steps));
@@ -689,11 +655,9 @@ impl App {
         if steps > 0 {
             self.st.sound.muted = false;
         }
-        self.volume_shown(None);
+        self.volume_shown();
     }
-    /// Of everything, or of one app.
-    pub fn volume_shown(&mut self, app: Option<(String, Option<f32>)>) {
-        self.st.volume_of = app;
+    pub fn volume_shown(&mut self) {
         self.st.volume_until = Some(Instant::now() + Duration::from_millis(1500));
         self.dirty |= topic::SOUND | topic::PILL;
     }
@@ -1060,7 +1024,7 @@ impl App {
             Key::Mute => {
                 let _ = self.to.audio.send(audio::Cmd::ToggleMute);
                 self.st.sound.muted ^= true;
-                self.volume_shown(None);
+                self.volume_shown();
             }
             Key::Switch(back) => {
                 if self.st.switch.is_empty() {

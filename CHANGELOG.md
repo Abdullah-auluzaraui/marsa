@@ -16,13 +16,14 @@ those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the prog
 - The time in other cities, in the calendar. Choose them in the settings.
 - A stopwatch: type “stopwatch” in the search.
 - The search converts units: “10 km in miles”, “72f to c”.
-- Point at an app on the bar and its volume is right above its windows, if it makes a sound. The wheel over its icon changes it too.
+- Point at an app on the bar and its volume is right above its windows, if it makes a sound.
 - Choose the microphone in the quick settings, next to the output. The night light has a tile there too.
 - When you talk in a Discord call while muted, the key of the microphone gets a red ring and says so, for a few seconds and at most about once a minute.
   It only goes by how loud your microphone is; nothing is recorded. Turn it off in the settings, below *Voice call*.
 
 ### Better
 
+- The wheel of the mouse only scrolls now. It no longer changes the volume over the pill and the clock.
 - The small pill of a Discord call has a key to stop hearing the others, right beside the one that mutes you. Folded to a circle, it shows
   which of the two is off.
 - The large song is new: the whole cover in a frame, on a calm colour taken from it. The song to go back to looks out from behind. Point at it for its

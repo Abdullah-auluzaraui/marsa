@@ -342,7 +342,6 @@ fn rows(l: &mut List, p: Page) {
             );
             l.section(tr("Apps"));
             l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);
-            l.toggle(tr("Volume of an app with the wheel"), tr("Scroll over its icon; there is a slider above its windows too"), cfg.bar.app_volume, |c| c.bar.app_volume ^= true);
             l.toggle(tr("Show names while pointing"), "", cfg.bar.labels, |c| c.bar.labels ^= true);
             for id in &cfg.bar.hidden_apps {
                 let k = id.clone();
