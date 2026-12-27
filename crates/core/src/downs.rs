@@ -60,11 +60,16 @@ impl Folder {
         }
         // What is gone from there has arrived under its own name, or was given up.
         let gone = std::mem::take(&mut self.seen);
-        let done = gone.iter().filter_map(|s| {
-            let fits = |f: &&(String, u64)| f.1 >= s.down.got && coming(&f.0).is_none() && (f.0 == s.down.name || was.as_ref().is_some_and(|w| !w.contains(&f.0)));
-            files.iter().find(fits).map(|f| f.0.clone())
-        });
-        let done = done.collect();
+        let mut done: Vec<String> = vec![];
+        for s in &gone {
+            // By its own name first, and no file for two of them.
+            let fits = |f: &&(String, u64)| f.1 >= s.down.got && coming(&f.0).is_none() && !done.contains(&f.0);
+            let own = files.iter().filter(fits).find(|f| f.0 == s.down.name);
+            let new = || files.iter().filter(fits).find(|f| was.as_ref().is_some_and(|w| !w.contains(&f.0)) && !gone.iter().any(|g| g.down.name == f.0));
+            if let Some(f) = own.or_else(new) {
+                done.push(f.0.clone());
+            }
+        }
         for (file, size) in files {
             if let Some(name) = coming(file).filter(|_| !old.iter().any(|s| s.file == *file)) {
                 old.push(Seen { file: file.clone(), down: Down { name: name.into(), got: *size, speed: 0.0 }, at: now, grew: None });
@@ -111,6 +116,17 @@ mod tests {
         f.look(6000, &files(&[("d.iso.part", 10)]));
         f.look(7000, &files(&[("d.iso.part", 30)]));
         assert_eq!(f.look(8000, &files(&[])).1, Vec::<String>::new());
+    }
+    #[test]
+    fn two_that_arrive_together() {
+        for names in [["a.zip.crdownload", "b.zip.crdownload"], ["Unconfirmed 1.crdownload", "Unconfirmed 2.crdownload"], ["Unconfirmed 1.crdownload", "a.zip.crdownload"]] {
+            let mut f = Folder::default();
+            f.look(0, &files(&names.map(|n| (n, 10))));
+            f.look(1000, &files(&names.map(|n| (n, 20))));
+            let mut done = f.look(2000, &files(&[("a.zip", 30), ("b.zip", 30)])).1;
+            done.sort();
+            assert_eq!(done, ["a.zip", "b.zip"], "{names:?}");
+        }
     }
     #[test]
     fn standing_still() {
