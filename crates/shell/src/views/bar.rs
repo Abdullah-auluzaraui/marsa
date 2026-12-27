@@ -221,6 +221,7 @@ fn chunk(f: &mut Flow, pad: f32, label: &str, detail: String, act: Act, draw: im
     if let Some(ui) = &mut f.ui {
         let menu = match &act {
             Act::Toggle(w) => bar_menu(ui.st, w),
+            Act::Waiting => Menu::Bar(None, Some(Goal { page: Page::Alerts, row: tr("Count on the bar"), name: tr("Notifications") })),
             _ => Menu::Bar(None, None),
         };
         let s = ui.spot(r, label, 16.0, act);
@@ -370,6 +371,14 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     // The tail of the letter hangs below the line and would pull it out of the middle.
                     let up = if l == "ع" { 3.0 } else { 0.0 };
                     f.add(w, |ui, r| ui.center(l, r.offset(0.0, -up), 13.0, 600, c.text));
+                });
+            }
+            if st.cfg.alerts.count && st.cfg.home.notifications && st.unread() > 0 {
+                let n = if st.unread() > 99 { "99+".into() } else { st.unread().to_string() };
+                chunk(f, 9.0, tr("Notifications"), n.clone(), Act::Waiting, |f| {
+                    f.icon(g::BELL, 14.0, c.text);
+                    f.gap(4.0);
+                    f.sized(&n, "8", 12.5, 600, c.text);
                 });
             }
             let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));

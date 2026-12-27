@@ -528,3 +528,5 @@ Go back = ارجع له
 Go on listening = كمّل من حيث وقفت
 Paused, goes on in {} = وقف مؤقتًا، يكمل بعد {}
 Paused, goes on when this is closed = وقف مؤقتًا، يكمل إذا أغلقت هذا
+Count on the bar = العدد على الشريط
+Beside the clock; a click shows them = جنب الساعة، والضغط يعرضها

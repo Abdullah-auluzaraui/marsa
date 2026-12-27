@@ -173,6 +173,16 @@ impl App {
                 self.cancel(Tick::Second);
             }
 
+            Act::Waiting => {
+                let there = self.is_open(&What::Home, at.monitor) && !self.soft;
+                let on = std::mem::replace(&mut self.st.tab, Tab::Notes) == Tab::Notes;
+                self.dirty |= topic::VIEW;
+                if !there || on && !self.st.large {
+                    self.act(Act::Toggle(What::Home), at);
+                }
+                // The large song has no lists.
+                self.st.large = false;
+            }
             Act::Tab(t) => {
                 self.set_field(None);
                 self.st.tab = t;

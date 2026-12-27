@@ -338,6 +338,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Show in the pill"), "", cfg.alerts.in_pill, |c| c.alerts.in_pill ^= true);
             let sec = |n: u32| format!("{n} {}", tr("s"));
             l.pick(tr("For how long"), "", picks!(cfg.alerts.seconds, alerts.seconds; &sec(4) => 4, &sec(6) => 6, &sec(10) => 10, &sec(20) => 20));
+            l.toggle(tr("Count on the bar"), tr("Beside the clock; a click shows them"), cfg.alerts.count, |c| c.alerts.count ^= true);
             l.toggle(tr("Offer login codes"), tr("A code from a message is one click from the clipboard"), cfg.alerts.codes, |c| c.alerts.codes ^= true);
             l.toggle(tr("Screenshots"), tr("They wait in the pill for a moment, to be dragged where you need them"), cfg.alerts.shots, |c| c.alerts.shots ^= true);
             l.section("T3 Code");

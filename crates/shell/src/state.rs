@@ -205,6 +205,8 @@ pub enum Act {
     Call(os::discord::Cmd),
     TimerStop,
     Tab(Tab),
+    /// The notifications in the home panel, or away again.
+    Waiting,
     /// Copy it and put it where the user was writing.
     Paste(u64),
     StashCopy(u64),

@@ -84,7 +84,7 @@ pub fn topics(w: &What) -> u32 {
         What::Island(I::Twin) => TIMER | MEDIA | CALL | ICONS,
         What::Timer => TIMER | VIEW,
         What::Call => CALL | SOUND | ICONS | VIEW,
-        What::Island(I::Status) => CLOCK | NET | SOUND | POWER | WEATHER | PRIVACY | KEYS,
+        What::Island(I::Status) => NOTES | CLOCK | NET | SOUND | POWER | WEATHER | PRIVACY | KEYS,
         What::Island(I::Apps) | What::Widget(I::Apps) => APPS | ICONS,
         What::Island(I::Memory | I::Cpu | I::Disk | I::Network) => STATS,
         What::Widget(I::Memory | I::Cpu | I::Disk | I::Network) => STATS | ICONS,
