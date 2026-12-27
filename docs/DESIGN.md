@@ -235,6 +235,7 @@ takes most of a second.
 
 What was written on a closed page may be lost. So only one that surely has the song is closed right away: the title is in its name, and it can be
 heard or is a page for music. Otherwise Marsa asks, even if there is only one.
+Edge tells of no tabs while it is minimized; then only its window comes forward.
 
 Each player is listened to for its title and cover, because those behind show theirs too; where the piece is matters only for the one in front.
 When one starts, it comes to the front and the others are paused. What was playing before Marsa started is left alone.
