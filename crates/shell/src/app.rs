@@ -285,6 +285,8 @@ pub struct App {
     used: (String, i64),
     /// Up to when the calendar has been looked through for something to remind of.
     reminded: i64,
+    /// What was written down when it was too late to say it ahead: that is said at its start.
+    pub soon: Vec<i64>,
     /// The last notification shown, and when.
     said: (String, Instant),
     /// How many times in a row the screens could not be set up.
@@ -394,6 +396,7 @@ impl App {
             mix: Mix::default(),
             used: (String::new(), util::now()),
             reminded: util::local_now(),
+            soon: vec![],
             said: (String::new(), Instant::now()),
             failed: 0,
             tray_click: None,
@@ -2144,7 +2147,8 @@ impl App {
         let since = std::mem::replace(&mut self.reminded, self.st.now);
         let Some(ahead) = self.st.cfg.feeds.remind.ahead() else { return };
         let all: Vec<_> = self.st.timed().collect();
-        let due = smooth_core::remind::due(all.iter().map(|e| e.0), since, self.st.now, ahead);
+        let mut due = smooth_core::remind::due(all.iter().map(|e| e.0), since, self.st.now, ahead);
+        due.extend(smooth_core::remind::due(all.iter().map(|e| e.0), since, self.st.now, 0).into_iter().filter(|i| ahead > 0 && self.soon.contains(&all[*i].0)));
         let Some((start, title, place)) = due.first().map(|i| all[*i]) else { return };
         let more = if due.len() > 1 { tr("{} more").replace("{}", &(due.len() - 1).to_string()) } else { String::new() };
         let body = [self.st.clock(smooth_core::date::minutes(start)).as_str(), place, &more].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");

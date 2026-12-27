@@ -562,7 +562,11 @@ impl App {
                         self.todos_changed();
                     }
                     (_, m) => {
-                        self.st.own.push(OwnEvent { title: e.title, start: day.at(m.unwrap_or(0)) });
+                        let start = day.at(m.unwrap_or(0));
+                        if self.st.cfg.feeds.remind.ahead().is_some_and(|a| start - a <= util::local_now()) {
+                            self.soon.push(start);
+                        }
+                        self.st.own.push(OwnEvent { title: e.title, start });
                         self.events_changed();
                     }
                 }
