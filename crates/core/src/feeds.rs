@@ -27,7 +27,7 @@ pub fn towns(json: &str) -> Vec<Town> {
 }
 
 /// The name of a song without what videos add to it: “(Official Video)”, “ft. …”.
-fn plain(title: &str) -> String {
+pub(crate) fn plain(title: &str) -> String {
     let (mut out, mut deep) = (String::new(), 0);
     for c in title.chars() {
         match c {
@@ -46,7 +46,7 @@ pub fn song(title: &str, artist: &str) -> String {
     format!("{} {artist}", plain(title)).trim().to_string()
 }
 /// Letters and numbers only, words apart by one space.
-fn words(s: &str) -> String {
+pub(crate) fn words(s: &str) -> String {
     let s: String = s.chars().map(|c| if c.is_alphanumeric() { crate::search::fold(c) } else { ' ' }).collect();
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -93,6 +93,13 @@ fn bones(s: &str) -> String {
         }
     }
     out
+}
+
+/// Whether somebody of that name is among these words, in either kind of letters.
+pub(crate) fn same_singer(name: &str, among: &str) -> bool {
+    let (a, b) = (words(name), words(among));
+    let bone = |w: &str| Some(bones(w)).filter(|b| b.chars().count() > 1);
+    a.split(' ').any(|w| w.chars().count() > 2 && w != "the" && b.split(' ').any(|s| s == w || s.is_ascii() != w.is_ascii() && bone(s).is_some_and(|s| Some(s) == bone(w))))
 }
 
 /// The address of the cover in an answer of Apple's search. It lists what is only similar too, so the

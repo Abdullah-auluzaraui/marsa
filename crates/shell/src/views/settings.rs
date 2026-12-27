@@ -305,6 +305,7 @@ fn rows(l: &mut List, p: Page) {
             if cfg.home.media {
                 l.toggle(tr("Remember the size of the song"), tr("The panel opens the way you left it: large or small"), cfg.home.keep_music_size, |c| c.home.keep_music_size ^= true);
                 l.toggle(tr("Find clear covers"), tr(CLEAR), cfg.home.clear_covers, |c| c.home.clear_covers ^= true);
+                l.toggle(tr("Words of the song"), tr("Shown in time on the large song. Sends the title and the artist to LRCLIB"), cfg.home.lyrics, |c| c.home.lyrics ^= true);
             }
             l.toggle(tr("Timer and focus"), "", cfg.home.timer, |c| c.home.timer ^= true);
             l.toggle(tr("Voice call"), tr("Shows your call in Discord, with a key for the microphone"), cfg.home.call, |c| c.home.call ^= true);
@@ -487,7 +488,7 @@ fn rows(l: &mut List, p: Page) {
             l.note(tr("There is no account and no tracking. Notes, codes, clipboard and screen time live in one folder on this PC and are never sent anywhere."));
             l.toggle(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
             l.section(tr("What goes online"));
-            l.note(tr("GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub, clear covers (the title and the artist go to Apple and YouTube). Web searches open in your browser."));
+            l.note(tr("GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub, clear covers (the title and the artist go to Apple and YouTube), the words of songs (the same goes to LRCLIB). Web searches open in your browser."));
             l.button(tr("Your data"), "", tr("Open folder"), Act::Url(smooth_platform::util::data_dir().to_string_lossy().into_owned()));
         }
         Page::About => {

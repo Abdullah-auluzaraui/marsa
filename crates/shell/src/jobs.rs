@@ -28,6 +28,8 @@ pub enum Msg {
     Track(Option<os::media::Track>),
     /// A better cover: the app, the title, and what was found.
     Cover(String, String, Pixels),
+    /// The words of a song: the app, the title, and what was found.
+    Lyrics(String, String, Vec<smooth_core::lyrics::Line>),
     /// The tab a song comes from, found out while it plays: the app, the title and the tab.
     Heard(String, String, os::tabs::Tab),
     /// Where to go for the music: a window, or some tabs to choose from.
@@ -404,6 +406,15 @@ pub fn cover(link: &Link, app: String, title: String, artist: String) {
         if let Some(p) = song.join().ok().flatten().and_then(decode) {
             link.send(Msg::Cover(app, title, p));
         }
+    });
+}
+
+/// Look for the words of a song. Only its title and its artist are sent.
+pub fn lyrics(link: &Link, app: String, title: String, artist: String, length: f64) {
+    let link = link.clone();
+    thread("lyrics", move || {
+        let found = smooth_core::lyrics::questions(&title, &artist).iter().find_map(|q| smooth_core::lyrics::find(&os::web::get(q).ok()?, &title, &artist, length));
+        link.send(Msg::Lyrics(app, title, found.unwrap_or_default()));
     });
 }
 

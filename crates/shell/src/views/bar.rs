@@ -792,7 +792,7 @@ fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
             f.gap(8.0);
             let name = timer_name(st);
             let w = f.sh.measure(name, 12.5, 400, None).0.ceil() + 1.0;
-            f.add(w, |ui, r| ui.out.sprites.push(Sprite { key: format!("name:{name}"), r: r.center(r.w, 20.0), draw: Drawn::Words(name.into(), 12.5, c.dim), magnify: false }));
+            f.add(w, |ui, r| ui.out.sprites.push(Sprite { key: format!("name:{name}"), r: r.center(r.w, 20.0), draw: Drawn::Words(name.into(), 12.5, 400, c.dim), magnify: false }));
             f.gap(10.0);
             f.add(32.0, |ui, r| timer_key(ui, r.center(32.0, 32.0)));
             f.gap(8.0);

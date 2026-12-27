@@ -198,6 +198,8 @@ pub struct Home {
     pub large_music: bool,
     /// Look for a better cover where the player has only a small one. That tells Apple what is playing.
     pub clear_covers: bool,
+    /// Show the words of the song that has the panel. That tells LRCLIB what is playing.
+    pub lyrics: bool,
     pub timer: bool,
     /// Voice calls in Discord.
     pub call: bool,
@@ -367,6 +369,7 @@ impl Default for Home {
             keep_music_size: true,
             large_music: false,
             clear_covers: false,
+            lyrics: false,
             timer: true,
             call: true,
             quiet_music: true,

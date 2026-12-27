@@ -594,6 +594,14 @@ impl App {
         } else if home && counts || self.panel() == Some(&What::Call) {
             self.after(Tick::Second, 1000);
         }
+        if home && crate::views::home::large(&self.st) {
+            self.lyrics();
+            // The next line comes when it is sung.
+            let next = self.st.track.as_ref().filter(|t| t.playing).and_then(|t| Some((t.now(), self.st.words()?))).and_then(|(now, l)| Some(l.iter().find(|l| l.0 > now)?.0 - now));
+            if let Some(s) = next.filter(|s| *s < 1.0) {
+                self.after(Tick::Second, (s * 1000.0) as u64 + 5);
+            }
+        }
         if self.ears != bar {
             self.ears = bar;
             let _ = self.to.discord.send(discord::Cmd::Watch(bar));
@@ -1090,6 +1098,12 @@ impl App {
                     self.dirty |= topic::MEDIA;
                 }
             }
+            Msg::Lyrics(app, title, lines) => {
+                if let Some(l) = st.lyrics.iter_mut().find(|l| (&l.0, &l.1) == (&app, &title)) {
+                    l.2 = lines;
+                    self.dirty |= topic::MEDIA;
+                }
+            }
             Msg::Heard(app, title, tab) => drop(self.heard.insert(app, (title, tab))),
             Msg::Source(r) => self.found(r),
             Msg::Levels(v) => {
@@ -1520,6 +1534,19 @@ impl App {
             st.clear.push_back((t.app.clone(), t.title.clone(), None));
             if st.clear.len() > 8 {
                 st.clear.pop_front();
+            }
+        }
+    }
+    /// Look for the words of the song that has the panel, once for each.
+    fn lyrics(&mut self) {
+        let st = &mut self.st;
+        // Without its length nobody can say whether it is the same recording.
+        let Some(t) = st.track.as_ref().filter(|t| st.cfg.home.lyrics && t.duration > 0.0 && !t.artist.is_empty()) else { return };
+        if !st.lyrics.iter().any(|l| (&l.0, &l.1) == (&t.app, &t.title)) {
+            jobs::lyrics(&self.link, t.app.clone(), t.title.clone(), t.artist.clone(), t.duration);
+            st.lyrics.push_back((t.app.clone(), t.title.clone(), vec![]));
+            if st.lyrics.len() > 8 {
+                st.lyrics.pop_front();
             }
         }
     }

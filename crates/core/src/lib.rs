@@ -11,6 +11,7 @@ pub mod gear;
 pub mod i18n;
 pub mod ics;
 pub mod layout;
+pub mod lyrics;
 pub mod mix;
 pub mod quickadd;
 pub mod release;

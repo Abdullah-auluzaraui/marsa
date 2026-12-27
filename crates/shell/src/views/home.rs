@@ -7,6 +7,7 @@ use smooth_compose::Align;
 use smooth_core::color::Color;
 use smooth_core::date::{clock, countdown, minutes};
 use smooth_core::i18n::{long_date, month, tr, weekday_short};
+use smooth_core::lyrics;
 use smooth_core::stash::StashKind;
 use smooth_core::{rect, Rect};
 use smooth_platform::media::{Cmd, Repeat, Source, Track};
@@ -24,6 +25,8 @@ const CARD: f32 = 116.0;
 const BACK: f32 = 56.0;
 /// What the large song has below its cover: the title, how far it is, and its keys.
 pub const FOOT: f32 = 155.0;
+/// The line that is sung and the next one, below the artist.
+const WORDS: f32 = 62.0;
 const CALENDAR_W: f32 = 400.0;
 
 fn tabs(st: &State) -> Vec<Tab> {
@@ -55,7 +58,7 @@ fn agenda_height(st: &State) -> f32 {
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     let h = &st.cfg.home;
     if large(st) {
-        return (W, (scene::height(st.cover().map(|c| &*c.px)) + back(st)).min(ctx.h - 24.0));
+        return (W, (scene::height(st.cover().map(|c| &*c.px)) + words(st) + back(st)).min(ctx.h - 24.0));
     }
     let mut y = PAD + HEAD;
     if h.media && st.track.is_some() {
@@ -168,6 +171,10 @@ fn back(st: &State) -> f32 {
     st.track.as_ref().and_then(other).map_or(0.0, |_| BACK)
 }
 
+fn words(st: &State) -> f32 {
+    st.words().map_or(0.0, |_| WORDS)
+}
+
 /// Where the parts of the song are.
 struct Places {
     cover: Rect,
@@ -175,6 +182,8 @@ struct Places {
     back: Rect,
     title: Rect,
     artist: Rect,
+    /// What is sung, where the song has the panel.
+    words: Rect,
     /// Where it has got to, and the numbers and keys below.
     line: Rect,
     times: Rect,
@@ -186,7 +195,8 @@ fn places(st: &State, panel: Rect) -> Places {
     if large(st) {
         let mut a = panel;
         let back = a.cut_bottom(back(st));
-        let mut a = rect(a.x + SIDE, a.bottom() - FOOT, a.w - 2.0 * SIDE, FOOT);
+        let foot = FOOT + words(st);
+        let mut a = rect(a.x + SIDE, a.bottom() - foot, a.w - 2.0 * SIDE, foot);
         let mut cover = rect(panel.x, panel.y, panel.w, panel.w * st.cover().map_or(1.0, |c| scene::ratio(&c.px)));
         if st.cover().is_none() {
             // Only an icon to show, so it does not need all of the room.
@@ -194,8 +204,9 @@ fn places(st: &State, panel: Rect) -> Places {
         }
         let mut head = a.cut_top(56.0);
         let (title, artist) = (head.cut_top(32.0), head.cut_top(20.0));
+        let words = a.cut_top(words(st));
         let (line, times) = (a.cut_top(14.0), a.cut_top(16.0));
-        return Places { cover, back, title, artist, line, times, keys: a.cut_top(52.0) };
+        return Places { cover, back, title, artist, words, line, times, keys: a.cut_top(52.0) };
     }
     let mut a = a.cut_top(CARD + back(st));
     let back = a.cut_bottom(back(st));
@@ -204,7 +215,7 @@ fn places(st: &State, panel: Rect) -> Places {
     a.cut_left(14.0);
     let (title, artist) = (a.cut_top(20.0), a.cut_top(20.0));
     let keys = a.cut_bottom(32.0);
-    Places { cover, back, title, artist, line: rect(a.x, a.y + 3.0, a.w, 14.0), times: keys, keys }
+    Places { cover, back, title, artist, words: Rect::default(), line: rect(a.x, a.y + 3.0, a.w, 14.0), times: keys, keys }
 }
 
 /// The song itself. It lies below the buttons, which stay as they are when another one comes.
@@ -324,7 +335,7 @@ fn media(ui: &mut Ui) {
         c.faint
     };
     let colour = ui.out.pal.map_or(String::new(), |p| p.solid.hex());
-    ui.out.under = Some((if large { beyond(panel) } else { card(panel, st) }, format!("{}\n{}\n{}\n{colour}\n{}", t.app, t.title, t.artist, at.back.h)));
+    ui.out.under = Some((if large { beyond(panel) } else { card(panel, st) }, format!("{}\n{}\n{}\n{colour}\n{}", t.app, t.title, t.artist, at.back.h + at.words.h)));
 
     let go = st.source().map(|id| tr("Open in {}").replace("{}", &st.app_name(&id)));
     if let Some(go) = &go {
@@ -380,6 +391,26 @@ fn media(ui: &mut Ui) {
     }
 
     let now = t.now();
+    if let Some(lines) = st.words().filter(|_| large) {
+        let is = lyrics::at(lines, now);
+        let first = is.map_or(0, |i| i + 1);
+        // While nobody sings there is a note, and what comes next stays where it is.
+        let sung = is.map_or("", |i| &lines[i].1);
+        let mut line = |key: String, words: &str, y: f32, big: bool| {
+            let words = if words.is_empty() { "♪" } else { words };
+            let (size, weight) = if big { (17.0, 600) } else { (13.5, 400) };
+            // A long line is written smaller rather than cut.
+            let size = (size * at.words.w / (ui.p.measure(words, size, weight) + 2.0)).clamp(12.0, size);
+            // As wide as the words, so that they begin where the title does in both directions.
+            let w = (ui.p.measure(words, size, weight).ceil() + 2.0).min(at.words.w);
+            let r = rect(at.words.x, at.words.y + y, w, 24.0);
+            ui.out.sprites.push(Sprite { key, r, draw: Drawn::Words(words.into(), size, weight, if big { c.text } else { c.dim }), magnify: false });
+        };
+        line(is.map_or("words".into(), |i| format!("words:{i}")), sung, 6.0, true);
+        if let Some(next) = lines.get(first) {
+            line(format!("words:{first}"), &next.1, 32.0, false);
+        }
+    }
     // The keys of a player and the way a piece runs are the same in every language.
     let whole = at.line;
     let rtl = ui.p.mirrored();

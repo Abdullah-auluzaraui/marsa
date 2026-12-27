@@ -179,8 +179,8 @@ pub enum Drawn {
     Halo(Color),
     /// How much of a timer is left, and what it is for.
     Ring(f32, char),
-    /// Words that come and go by themselves: size and colour.
-    Words(String, f32, Color),
+    /// Words that come and go by themselves: size, weight and colour.
+    Words(String, f32, u16, Color),
     /// A few words and a glyph, where they lie on a cover.
     Label(String, char, Color),
 }
@@ -201,7 +201,7 @@ impl PartialEq for Drawn {
             (Drawn::Halo(a), Drawn::Halo(b)) => a == b,
             (Drawn::Face(a), Drawn::Face(b)) => a == b,
             (Drawn::Ring(a, g), Drawn::Ring(b, h)) => a == b && g == h,
-            (Drawn::Words(a, s, x), Drawn::Words(b, t, y)) => a == b && s == t && x == y,
+            (Drawn::Words(a, s, w, x), Drawn::Words(b, t, v, y)) => a == b && s == t && w == v && x == y,
             (Drawn::Label(a, g, x), Drawn::Label(b, h, y)) => a == b && g == h && x == y,
             _ => false,
         }
@@ -606,7 +606,7 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
             p.ring(r.cx(), r.cy(), r.h * 0.43, r.h * 0.107, *left, c.accent, c.track);
             p.icon(*glyph, r, r.h * 0.39, c.dim);
         }
-        Drawn::Words(words, size, ink) => p.text(words, r, Ui::style(*size, 400, *ink, Align::Left)),
+        Drawn::Words(words, size, weight, ink) => p.text(words, r, Ui::style(*size, *weight, *ink, Align::Left)),
         // Four drops around a point.
         Drawn::Mark => {
             for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
