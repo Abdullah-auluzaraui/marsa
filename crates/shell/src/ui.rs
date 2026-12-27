@@ -77,6 +77,7 @@ pub mod g {
     pub const SHUFFLE: char = '\u{E8B1}';
     pub const REPEAT: char = '\u{E8EE}';
     pub const REPEAT_ONE: char = '\u{E8ED}';
+    pub const WORDS: char = '\u{E90A}';
     pub const MORE: char = '\u{E712}';
     pub const LEAF: char = '\u{EC0A}';
     pub const SPEED: char = '\u{EC4A}';
@@ -171,8 +172,8 @@ pub enum Drawn {
     },
     /// What a click on the cover does.
     Hint(char),
-    /// The key that plays and pauses.
-    Key(bool),
+    /// The key that plays and pauses, its ink and its disc.
+    Key(bool, Color, Color),
     /// A key that silences something, and whether it is silent.
     Mute(char, bool),
     /// Someone without a picture: their letter, or how many they are.
@@ -183,8 +184,6 @@ pub enum Drawn {
     Ring(f32, char),
     /// Words that come and go by themselves: size, weight and colour.
     Words(String, f32, u16, Color),
-    /// A few words and a glyph, where they lie on a cover.
-    Label(String, char, Color),
 }
 impl PartialEq for Drawn {
     fn eq(&self, o: &Self) -> bool {
@@ -198,13 +197,12 @@ impl PartialEq for Drawn {
                 same(pic, p) && same(icon, i) && name == n && behind == b && round == r
             }
             (Drawn::Hint(a), Drawn::Hint(b)) => a == b,
-            (Drawn::Key(a), Drawn::Key(b)) => a == b,
+            (Drawn::Key(a, i, d), Drawn::Key(b, j, e)) => a == b && i == j && d == e,
             (Drawn::Mute(a, x), Drawn::Mute(b, y)) => a == b && x == y,
             (Drawn::Halo(a), Drawn::Halo(b)) => a == b,
             (Drawn::Face(a), Drawn::Face(b)) => a == b,
             (Drawn::Ring(a, g), Drawn::Ring(b, h)) => a == b && g == h,
             (Drawn::Words(a, s, w, x), Drawn::Words(b, t, v, y)) => a == b && s == t && w == v && x == y,
-            (Drawn::Label(a, g, x), Drawn::Label(b, h, y)) => a == b && g == h && x == y,
             _ => false,
         }
     }
@@ -568,11 +566,6 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
         Drawn::Icon(b, o) => p.image_fit(b, r, *o),
         Drawn::Letter(n) => letter(p, c, n, r),
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
-        Drawn::Label(words, glyph, ink) => {
-            let mut a = r;
-            p.icon(*glyph, a.cut_right(34.0), 15.0, *ink);
-            p.text(words, a, Ui::style(15.0, 600, *ink, Align::Right));
-        }
         Drawn::Cover { pic, icon, name, behind, round } => {
             let q = r.w * round;
             match (pic, icon) {
@@ -595,9 +588,9 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
             p.circle(r.cx(), r.cy(), r.h / 2.0, Color::BLACK.alpha(0.55));
             p.icon(*glyph, r, r.h * 0.44, Color::WHITE);
         }
-        Drawn::Key(playing) => {
-            p.circle(r.cx(), r.cy(), r.h / 2.0, c.track);
-            p.icon(if *playing { g::PAUSE } else { g::PLAY }, r, r.h * 0.42, c.text);
+        Drawn::Key(playing, ink, disc) => {
+            p.circle(r.cx(), r.cy(), r.h / 2.0, *disc);
+            p.icon(if *playing { g::PAUSE } else { g::PLAY }, r, r.h * 0.42, *ink);
         }
         Drawn::Mute(glyph, muted) => {
             p.circle(r.cx(), r.cy(), r.h / 2.0, if *muted { c.bad.alpha(0.18) } else { c.track });
@@ -612,7 +605,8 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
             p.ring(r.cx(), r.cy(), r.h * 0.43, r.h * 0.107, *left, c.accent, c.track);
             p.icon(*glyph, r, r.h * 0.39, c.dim);
         }
-        Drawn::Words(words, size, weight, ink) => p.text(words, r, Ui::style(*size, *weight, *ink, Align::Left)),
+        // Where there is room for a second line it is used.
+        Drawn::Words(words, size, weight, ink) => p.text(words, r, TextStyle { wrap: r.h > size * 2.0, ..Ui::style(*size, *weight, *ink, Align::Left) }),
         // Four drops around a point.
         Drawn::Mark => {
             for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {

@@ -12,7 +12,6 @@ mod layout;
 mod overlay;
 mod pick;
 mod render;
-mod scene;
 mod search;
 mod session;
 mod spaces;

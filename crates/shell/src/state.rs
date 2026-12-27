@@ -1,5 +1,4 @@
 //! Everything the interface can show, and everything it can ask for.
-use crate::scene::Scene;
 use smooth_compose::Bitmap;
 use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{Color, Palette};
@@ -16,7 +15,7 @@ use smooth_core::tasks::Task;
 use smooth_core::usage::Plan;
 use smooth_platform as os;
 use smooth_platform::image::Pixels;
-use std::cell::{OnceCell, RefCell};
+use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -75,6 +74,10 @@ pub enum Menu {
     Bar(Option<Island>, Option<Goal>),
     /// Of an empty part of a panel.
     Panel(Goal),
+    /// Of the large song, with where the settings of its panel are.
+    Song(Goal),
+    /// Where the sound comes out.
+    Output,
     /// Of the Start button.
     Start,
     Power,
@@ -218,6 +221,10 @@ pub enum Act {
     Source,
     /// The song takes the whole panel, or gives it back.
     Enlarge,
+    /// The words of the large song, or its cover again.
+    Sing,
+    /// So many seconds on, or back.
+    Leap(f64),
     /// It is this tab of those in `State::tabs`.
     SourceTab(usize),
     /// Close the page the music comes from.
@@ -453,6 +460,8 @@ pub enum Over {
     Pill,
     Twin,
     Cover,
+    /// The song to go back to.
+    Back,
 }
 /// A screenshot the pill has on offer.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -496,15 +505,16 @@ pub struct Cover {
     pub pic: Rc<Bitmap>,
     /// For what is drawn in its colour, if it has one.
     pub tint: Option<Color>,
-    /// Made when the song has the whole panel for the first time.
-    scene: OnceCell<Scene>,
 }
 impl Cover {
     pub fn new(px: Arc<Pixels>) -> Cover {
-        Cover { pic: Bitmap::new(px.w, px.h, px.bgra.clone()), tint: smooth_core::color::accent(&px.shrink(96, 96).rgba()), scene: OnceCell::new(), px }
-    }
-    pub fn scene(&self) -> &Scene {
-        self.scene.get_or_init(|| Scene::new(&self.px))
+        // Nothing may shine through from the one behind.
+        let mut bgra = px.bgra.clone();
+        for q in bgra.as_chunks_mut::<4>().0.iter_mut().filter(|q| q[3] < 255) {
+            let bare = (255 - q[3]) / 8;
+            *q = [q[0].saturating_add(bare), q[1].saturating_add(bare), q[2].saturating_add(bare), 255];
+        }
+        Cover { pic: Bitmap::new(px.w, px.h, bgra), tint: smooth_core::color::accent(&px.shrink(96, 96).rgba()), px }
     }
 }
 
@@ -553,6 +563,8 @@ pub struct State {
     pub over: Option<Over>,
     /// The pointer is somewhere on the song in the panel.
     pub on_song: bool,
+    /// The large song shows its words instead of its cover.
+    pub sing: bool,
     pub levels: [f32; os::audio::BANDS],
     pub sound: os::audio::Sound,
     pub net: os::net::Net,
@@ -667,6 +679,7 @@ impl State {
             paused_until: None,
             over: None,
             on_song: false,
+            sing: false,
             levels: Default::default(),
             sound: Default::default(),
             net: Default::default(),

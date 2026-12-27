@@ -7,6 +7,7 @@ pub mod home;
 pub mod menu;
 pub mod quick;
 pub mod settings;
+pub mod song;
 pub mod start;
 pub mod switcher;
 pub mod update;
@@ -97,7 +98,7 @@ pub fn topics(w: &What) -> u32 {
         What::Island(I::ScreenTime) | What::Widget(I::ScreenTime) => SCREEN | ICONS | VIEW,
         What::Island(I::Wallpaper) | What::Widget(I::Wallpaper) => WALL | ICONS,
         What::Widget(_) => VIEW,
-        What::Home => MEDIA | TIMER | NOTES | ICONS | CLOCK | LISTS | EDIT | VIEW | UPDATE,
+        What::Home => MEDIA | SOUND | TIMER | NOTES | ICONS | CLOCK | LISTS | EDIT | VIEW | UPDATE,
         What::Calendar => AGENDA | CLOCK | EDIT | VIEW,
         What::Start => SEARCH | ICONS | APPS | EDIT | VIEW,
         What::Code => PILL | VIEW,
@@ -140,7 +141,7 @@ pub fn key(st: &State, ctx: Ctx, w: &What) -> String {
         What::Widget(i) if st.cfg.bar.together().contains(i) => "gauges".into(),
         What::Timer => TIMED.into(),
         What::Call => "call".into(),
-        What::Home if home::large(st) => "music".into(),
+        What::Home if song::large(st) => format!("music{}", st.sing && st.words().is_some()),
         What::Home => format!("home{:?}", st.tab),
         What::Calendar => format!("calendar{}", st.month),
         What::Clips => format!("clips{:?}", st.sort),
@@ -238,7 +239,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
 /// What lies below the rest and changes on its own, if `draw` declared it. In the same places as there.
 pub fn under(ui: &mut Ui, w: &What) {
     if *w == What::Home {
-        home::song(ui);
+        home::under(ui);
     }
 }
 

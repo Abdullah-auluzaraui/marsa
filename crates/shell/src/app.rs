@@ -635,7 +635,7 @@ impl App {
         } else if home && counts || self.panel() == Some(&What::Call) {
             self.after(Tick::Second, 1000);
         }
-        if home && crate::views::home::large(&self.st) {
+        if home && crate::views::song::large(&self.st) {
             self.lyrics();
             // The next line comes when it is sung.
             let next = self.st.track.as_ref().filter(|t| t.playing).and_then(|t| Some((t.now(), self.st.words()?))).and_then(|(now, l)| Some(l.iter().find(|l| l.0 > now)?.0 - now));

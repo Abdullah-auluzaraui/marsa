@@ -11,7 +11,7 @@ those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the prog
   windows of others are put away. A second time brings everything back as it was. Make them in the settings, under Spaces.
 - Win+T lays the windows out side by side, and again puts them back where they were.
 - Downloads of your browser show in the pill while they come in, and it says when a file is there. Click for the list and the folder.
-- The words of a song, in time with the singing, on the large song. That sends the title and the artist to LRCLIB, so it is off until you
+- The words of a song, in time with the singing. A key next to the title of the large song shows them in place of the cover. That sends the title and the artist to LRCLIB, so it is off until you
   turn on *Words of the song* in the settings, under Home panel.
 - After a restart Marsa can open again what was open, and put the windows where they were. It is off until you choose it in the settings,
   under *Last session*: always, or after a question.
@@ -26,6 +26,10 @@ those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the prog
 
 - The small pill of a Discord call has a key to stop hearing the others, right beside the one that mutes you. Folded to a circle, it shows
   which of the two is off.
+- The large song is new: the whole cover in a frame, on a calm colour taken from it. The song to go back to looks out from behind. Point at it for its
+  name, click it and the two trade places.
+- Its cross is on the cover now, when you point at it. *Clear cover* and the settings are in the menu of a right click.
+- Next to the title you choose where the sound comes out. In a clip, two keys go back and forward 10 seconds.
 - Signing out, restarting and shutting down ask first.
 - The number of notifications that wait is beside the clock. A click shows them.
 - Alt+Tab can be a list with a large picture of the chosen window. Choose between it and the grid in the settings.

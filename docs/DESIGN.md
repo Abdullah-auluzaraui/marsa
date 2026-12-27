@@ -270,9 +270,9 @@ The covers are pictures of their own (`Drawn::Cover`), not part of the page. Whe
 is a new one, but it takes the covers over from the old one, so they set out from where they are. A cover is painted once, at the larger of
 its two sizes, and scaled there by the compositor.
 
-What the large song lies on is made by `scene.rs`: the cover from edge to edge, transparent towards the title, and below it a blurred copy as
-large as the panel. The copy decides about white or black ink, and each of its pixels is moved away from the ink until the dim text can be read.
-The cover itself is shaded only below the time, and only as much as that needs. Square covers get a taller panel than the pictures of videos.
+The large song (`views/song.rs`) lies on one colour of its cover, made dark enough for white ink (`ground`); nothing is written on the cover but the
+name of the song to go back to, on its own shaded cover. That one looks out from behind the cover in front. Both are the same sprites before and after
+a click, so they trade places. Square covers get a taller panel than the pictures of videos. The words have the same panel, so the keys stay in place.
 
 Chromium hands covers to Windows at 150 pixels, too few for that. If the user wants it (`clear_covers`), the title and the artist go to
 Apple's search, and the cover of the song it finds is used. `feeds::cover` accepts one only if the names agree. Apple writes Arabic names in Latin

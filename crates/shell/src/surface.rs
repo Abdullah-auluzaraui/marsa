@@ -697,7 +697,7 @@ impl Page {
                     }
                     // Another song, or rounder corners: its cover comes out from under the one before. A key
                     // that says something else springs up in front of what it said.
-                    let turns = matches!((&live.sprite.draw, &s.draw), (Drawn::Key(a), Drawn::Key(b)) | (Drawn::Mute(_, a), Drawn::Mute(_, b)) if a != b);
+                    let turns = matches!((&live.sprite.draw, &s.draw), (Drawn::Key(a, ..), Drawn::Key(b, ..)) | (Drawn::Mute(_, a), Drawn::Mute(_, b)) if a != b);
                     let swaps = turns
                         || matches!((&live.sprite.draw, &s.draw), (Drawn::Cover { pic: Some(_), round: a, .. }, Drawn::Cover { pic: Some(_), round: b, .. }) if changed && (live.sprite.r.w == s.r.w || a != b));
                     if swaps {

@@ -27,6 +27,8 @@ pub struct Track {
     pub can_next: bool,
     pub can_prev: bool,
     pub can_seek: bool,
+    /// A song, and not a clip.
+    pub music: bool,
     /// `None`: the player has no such thing.
     pub shuffle: Option<bool>,
     pub repeat: Option<Repeat>,
@@ -393,6 +395,7 @@ fn read(s: &Session, song: &Song, sources: Vec<Source>, waits: bool, due: Option
         can_next: c.IsNextEnabled()?,
         can_prev: c.IsPreviousEnabled()?,
         can_seek: c.IsPlaybackPositionEnabled()? && duration > 0.0,
+        music: song.musical(duration),
         shuffle: i.IsShuffleActive().and_then(|b| b.Value()).ok().filter(|_| c.IsShuffleEnabled().unwrap_or(false)),
         repeat: i.AutoRepeatMode().and_then(|r| r.Value()).ok().filter(|_| c.IsRepeatEnabled().unwrap_or(false)).map(Repeat::from),
         sources,

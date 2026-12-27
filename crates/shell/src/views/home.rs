@@ -1,32 +1,23 @@
 //! The pill's main panel: music, timer, things kept. And the clock's: the calendar.
 use super::bar::{greeting, music_color, play_key, timer_key, timer_ring, MUSIC_KEY};
-use crate::scene::{self, Scene};
+use super::song;
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::Align;
 use smooth_core::color::Color;
 use smooth_core::date::{clock, countdown, minutes};
 use smooth_core::i18n::{long_date, month, tr, weekday_short};
-use smooth_core::lyrics;
 use smooth_core::stash::StashKind;
 use smooth_core::{rect, Rect};
-use smooth_platform::media::{Cmd, Repeat, Source, Track};
-use std::rc::Rc;
+use smooth_platform::media::{Cmd, Source, Track};
 
-pub const W: f32 = 456.0;
-const PAD: f32 = 18.0;
-/// The same for the large song.
-const SIDE: f32 = 24.0;
+const W: f32 = 456.0;
+pub const PAD: f32 = 18.0;
 const LIST: f32 = 186.0;
-/// The greeting and the clock, with the space below them.
 const HEAD: f32 = 62.0;
 const CARD: f32 = 116.0;
-/// What to go back to, below the song.
+/// The other one, below the song.
 const BACK: f32 = 56.0;
-/// What the large song has below its cover: the title, how far it is, and its keys.
-pub const FOOT: f32 = 155.0;
-/// The line that is sung and the next one, below the artist.
-const WORDS: f32 = 62.0;
 const CALENDAR_W: f32 = 400.0;
 
 fn tabs(st: &State) -> Vec<Tab> {
@@ -57,8 +48,8 @@ fn agenda_height(st: &State) -> f32 {
 
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     let h = &st.cfg.home;
-    if large(st) {
-        return (W, (scene::height(st.cover().map(|c| &*c.px)) + words(st) + back(st)).min(ctx.h - 24.0));
+    if song::large(st) {
+        return song::size(st, ctx);
     }
     let mut y = PAD + HEAD;
     if h.media && st.track.is_some() {
@@ -110,8 +101,8 @@ pub fn calendar_size(st: &State, ctx: Ctx) -> (f32, f32) {
 
 pub fn draw(ui: &mut Ui) {
     let st = ui.st;
-    if large(st) {
-        return song_large(ui);
+    if song::large(st) {
+        return song::draw(ui);
     }
     let (c, h) = (ui.c, &st.cfg.home);
     let mut a = ui.p.area().inset(PAD, PAD);
@@ -183,17 +174,8 @@ pub fn draw(ui: &mut Ui) {
     }
 }
 
-/// Whether the song has the whole panel.
-pub fn large(st: &State) -> bool {
-    st.large && st.cfg.home.media && st.track.is_some()
-}
-/// What the panel is made of while the song has all of it.
-fn scene(st: &State) -> Option<&Scene> {
-    st.cover().filter(|_| large(st)).map(|k| k.scene())
-}
-
 /// The one to go back to.
-fn other(t: &Track) -> Option<&Source> {
+pub fn other(t: &Track) -> Option<&Source> {
     t.sources.iter().find(|s| s.app != t.app)
 }
 /// How much room that needs.
@@ -201,15 +183,12 @@ fn back(st: &State) -> f32 {
     st.track.as_ref().and_then(other).map_or(0.0, |_| BACK)
 }
 
-fn words(st: &State) -> f32 {
-    st.words().map_or(0.0, |_| WORDS)
-}
 /// Where the pointer is on the song, in a panel of this size.
 pub fn song_area(st: &State, w: f32, h: f32) -> Rect {
     let panel = rect(0.0, 0.0, w, h);
     if !st.cfg.home.media || st.track.is_none() {
         rect(0.0, 0.0, 0.0, 0.0)
-    } else if large(st) {
+    } else if song::large(st) {
         panel
     } else {
         card(panel, st)
@@ -225,8 +204,6 @@ struct Places {
     back: Rect,
     title: Rect,
     artist: Rect,
-    /// What is sung, where the song has the panel.
-    words: Rect,
     /// Where it has got to, and the numbers and keys below.
     line: Rect,
     times: Rect,
@@ -235,22 +212,6 @@ struct Places {
 fn places(st: &State, panel: Rect) -> Places {
     let mut a = panel.inset(PAD, PAD);
     a.cut_top(HEAD);
-    if large(st) {
-        let mut a = panel;
-        let back = a.cut_bottom(back(st));
-        let foot = FOOT + words(st);
-        let mut a = rect(a.x + SIDE, a.bottom() - foot, a.w - 2.0 * SIDE, foot);
-        let mut cover = rect(panel.x, panel.y, panel.w, panel.w * st.cover().map_or(1.0, |c| scene::ratio(&c.px)));
-        if st.cover().is_none() {
-            // Only an icon to show, so it does not need all of the room.
-            cover = rect(panel.x, panel.y + 24.0, panel.w, a.y - panel.y - 24.0).center(132.0, 132.0);
-        }
-        let mut head = a.cut_top(56.0);
-        let (title, artist) = (head.cut_top(32.0), head.cut_top(20.0));
-        let words = a.cut_top(words(st));
-        let (line, times) = (a.cut_top(14.0), a.cut_top(16.0));
-        return Places { cover, back, title, artist, words, line, times, keys: a.cut_top(52.0) };
-    }
     let mut a = a.cut_top(CARD + back(st));
     let back = a.cut_bottom(back(st));
     let mut a = a.inset(12.0, 12.0);
@@ -262,56 +223,39 @@ fn places(st: &State, panel: Rect) -> Places {
         title.cut_right(SHUT);
     }
     let keys = a.cut_bottom(32.0);
-    Places { cover, back, title, artist, words: Rect::default(), line: rect(a.x, a.y + 3.0, a.w, 14.0), times: keys, keys }
+    Places { cover, back, title, artist, line: rect(a.x, a.y + 3.0, a.w, 14.0), times: keys, keys }
 }
 
 /// The song itself. It lies below the buttons, which stay as they are when another one comes.
-pub fn song(ui: &mut Ui) {
+pub fn under(ui: &mut Ui) {
     let st = ui.st;
     let Some(t) = st.track.as_ref().filter(|_| st.cfg.home.media) else { return };
+    if song::large(st) {
+        return song::under(ui, t);
+    }
     let panel = ui.p.area();
     let at = places(st, panel);
-    let ink = |ui: &Ui| if ui.c.text.luminance() > 0.5 { Color::BLACK } else { Color::WHITE };
-    if large(st) {
-        if let Some(s) = scene(st) {
-            // Made for the panel without the part at its end.
-            let mut whole = panel;
-            whole.cut_bottom(at.back.h);
-            ui.p.image_beyond(&s.back, whole, beyond(panel), 0.0, 1.0);
-            ui.c = st.pal.on(s.mean);
-        }
-        if at.back.h > 0.0 {
-            ui.p.fill(rect(at.back.x - 24.0, at.back.y, at.back.w + 48.0, at.back.h + 300.0), 0.0, ink(ui).alpha(0.2));
-        }
-        ui.text(&t.title, at.title, 24.0, 700, ui.c.text);
-    } else {
-        let tint = music_color(st);
-        let card = card(panel, st);
-        ui.p.fill_gradient(card, 18.0, &[(0.0, tint.alpha(0.26)), (1.0, tint.alpha(0.07))], true);
-        if at.back.h > 0.0 {
-            ui.p.clip(at.back);
-            ui.p.fill(card, 18.0, ink(ui).alpha(if st.pal.dark { 0.2 } else { 0.4 }));
-            ui.p.unclip();
-        }
-        ui.text(&t.title, at.title, 14.5, 600, ui.c.text);
+    let tint = music_color(st);
+    let card = card(panel, st);
+    ui.p.fill_gradient(card, 18.0, &[(0.0, tint.alpha(0.26)), (1.0, tint.alpha(0.07))], true);
+    if at.back.h > 0.0 {
+        let ink = if ui.c.text.luminance() > 0.5 { Color::BLACK } else { Color::WHITE };
+        ui.p.clip(at.back);
+        ui.p.fill(card, 18.0, ink.alpha(if st.pal.dark { 0.2 } else { 0.4 }));
+        ui.p.unclip();
     }
-    let size = by_size(st);
-    let (line, wide) = (by_line(st, t), ui.p.measure(&by_line(st, t), size, 400));
+    ui.text(&t.title, at.title, 14.5, 600, ui.c.text);
+    let line = by_line(st, t);
+    let wide = ui.p.measure(&line, LINE, 400);
     let r = beside(at.artist, st);
-    ui.text(&line, r, size, 400, ui.c.dim);
+    ui.text(&line, r, LINE, 400, ui.c.dim);
     if st.source().is_some() && wide + 20.0 < r.w {
-        ui.p.icon(g::WINDOW, rect(r.x + wide + 5.0, r.y, 14.0, r.h), size - 2.5, ui.c.dim);
+        ui.p.icon(g::WINDOW, rect(r.x + wide + 5.0, r.y, 14.0, r.h), LINE - 2.5, ui.c.dim);
     }
 }
-fn by_size(st: &State) -> f32 {
-    if large(st) {
-        14.0
-    } else {
-        12.5
-    }
-}
+const LINE: f32 = 12.5;
 /// Who it is by, and which app plays it.
-fn by_line(st: &State, t: &Track) -> String {
+pub fn by_line(st: &State, t: &Track) -> String {
     let app = st.app_name(&st.player(&t.app).unwrap_or(t.app.clone()));
     // Each name keeps its own direction.
     if t.artist.is_empty() {
@@ -321,7 +265,7 @@ fn by_line(st: &State, t: &Track) -> String {
     }
 }
 /// What becomes of the one to go back to.
-fn fate(t: &Track) -> String {
+pub fn fate(t: &Track) -> String {
     match t.left() {
         Some(s) => tr("Paused, goes on in {}").replace("{}", &countdown(s as i64)),
         None if t.waits => tr("Paused, goes on when this is closed").into(),
@@ -332,12 +276,6 @@ fn fate(t: &Track) -> String {
 fn card(panel: Rect, st: &State) -> Rect {
     rect(panel.x + PAD, panel.y + PAD + HEAD, panel.w - 2.0 * PAD, CARD + back(st))
 }
-/// The colour goes on past the edge of the panel, which swings a little and may still be on its way from a
-/// much taller one; the glass cuts it off.
-fn beyond(panel: Rect) -> Rect {
-    panel.inset(-24.0, -300.0)
-}
-
 /// The artist, next to the icon of the app.
 fn beside(mut r: Rect, st: &State) -> Rect {
     if st.cover().is_some() {
@@ -346,39 +284,9 @@ fn beside(mut r: Rect, st: &State) -> Rect {
     r
 }
 
-/// The song has the whole panel: its cover, and the rest on what becomes of it further down.
-fn song_large(ui: &mut Ui) {
-    let st = ui.st;
-    ui.out.pal = scene(st).map(|s| st.pal.on(s.mean));
-    ui.c = ui.out.pal.unwrap_or(ui.c);
-    media(ui);
-    // Above the cover, so it is a picture as well.
-    let mut head = ui.p.area().inset(14.0, 12.0).cut_top(34.0);
-    if st.has_page() {
-        let r = head.cut_right(34.0);
-        shut(ui, r);
-        head.cut_right(8.0);
-    }
-    let mut label = |ui: &mut Ui, key: &str, words: String, glyph| {
-        let r = head.cut_right(ui.p.measure(&words, 15.0, 600) + 40.0);
-        ui.out.sprites.push(Sprite { key: key.into(), r, draw: Drawn::Label(words, glyph, ui.c.text), magnify: false });
-        head.cut_right(8.0);
-        r
-    };
-    let mut r = label(ui, "clock", st.clock(minutes(st.now)), g::SETTINGS);
-    if let Some(to) = super::settings::goal(st, &What::Home) {
-        ui.spot(r.cut_right(34.0), &to.label(), 17.0, Act::Settings(to));
-    }
-    if !st.cfg.home.clear_covers && st.small_cover() {
-        let r = label(ui, "clear", tr("Clear cover").into(), g::PICTURE);
-        ui.spot(r, tr("Clear cover"), 17.0, Act::Set(Rc::new(|c| c.home.clear_covers = true))).tip = Some(tr(super::settings::CLEAR).into());
-    }
-}
-
 /// The cross that closes the page the song comes from.
 fn shut(ui: &mut Ui, r: Rect) {
-    let large = large(ui.st);
-    if large || ui.st.on_song {
+    if ui.st.on_song {
         ui.out.sprites.push(Sprite { key: "shut".into(), r, draw: Drawn::Hint(g::CLOSE), magnify: false });
     }
     // It is there without the pointer too, for the keyboard and for those who cannot see it.
@@ -390,58 +298,34 @@ fn shut(ui: &mut Ui, r: Rect) {
 fn media(ui: &mut Ui) {
     let (st, c, panel) = (ui.st, ui.c, ui.p.area());
     let Some(t) = &st.track else { return };
-    let (large, at) = (large(st), places(st, panel));
-    let tint = if ui.out.pal.is_some() {
-        c.text
-    } else if t.playing {
-        music_color(st)
-    } else {
-        c.faint
-    };
-    let colour = ui.out.pal.map_or(String::new(), |p| p.solid.hex());
-    ui.out.under = Some((if large { beyond(panel) } else { card(panel, st) }, format!("{}\n{}\n{}\n{colour}\n{}", t.app, t.title, t.artist, at.back.h + at.words.h)));
+    let at = places(st, panel);
+    let tint = if t.playing { music_color(st) } else { c.faint };
+    ui.out.under = Some((card(panel, st), format!("{}\n{}\n{}\n{}", t.app, t.title, t.artist, at.back.h)));
 
     let go = st.source().map(|id| tr("Open in {}").replace("{}", &st.app_name(&id)));
     if let Some(go) = &go {
-        let wide = ui.p.measure(&t.title, if large { 24.0 } else { 14.5 }, 700).max(ui.p.measure(&by_line(st, t), by_size(st), 400) + 44.0) + 16.0;
-        let r = rect(at.title.x - 8.0, at.title.y - 2.0, wide.min(at.title.w + 8.0), if large { 56.0 } else { 42.0 });
+        let wide = ui.p.measure(&t.title, 14.5, 700).max(ui.p.measure(&by_line(st, t), LINE, 400) + 44.0) + 16.0;
+        let r = rect(at.title.x - 8.0, at.title.y - 2.0, wide.min(at.title.w + 8.0), 42.0);
         ui.spot(r, go, 10.0, Act::Source).tip = Some(go.clone());
     }
-    if !large && st.has_page() {
+    if st.has_page() {
         let card = card(panel, st);
         shut(ui, rect(card.right() - 8.0 - SHUT, card.y + 8.0, SHUT, SHUT));
     }
-    let cover = |ui: &mut Ui, s: &Source, r: Rect, front: bool| {
-        let app = st.player(&s.app).unwrap_or(s.app.clone());
-        let (name, icon, key) = (st.app_name(&app), st.icon(&app), format!("cover:{}", s.app));
-        let pic = st.covers.get(&s.app).map(|k| if large && front { k.scene().art.clone() } else { k.pic.clone() });
-        let whole = large && front && pic.is_some();
-        let round = if whole { super::radius(&What::Home, 0.0) / W } else { COVER_ROUND };
-        ui.out.sprites.push(Sprite { key: key.clone(), r, draw: Drawn::Cover { pic, icon, name: name.clone(), behind: !front, round }, magnify: false });
-        (key, name, whole, r.w * round)
-    };
     let front = Source { app: t.app.clone(), title: t.title.clone(), cover: None };
-    let (key, _, whole, round) = cover(ui, &front, at.cover, true);
-    // The title has its own.
-    let r = if whole { rect(at.cover.x, at.cover.y, at.cover.w, at.title.y - at.cover.y - 4.0) } else { at.cover };
-    let s = ui.spot(r, tr(if large { "Make the song smaller" } else { "Make the song larger" }), round, Act::Enlarge);
-    s.pic = Some(key);
-    if whole {
-        // The sign says enough; a highlight would end in the middle of the picture.
-        s.glow = None;
-    }
+    let key = song::cover(ui, &front, at.cover, false, at.cover.w * COVER_ROUND);
+    ui.spot(at.cover, tr("Make the song larger"), at.cover.w * COVER_ROUND, Act::Enlarge).pic = Some(key);
     if let Some(icon) = st.icon(&st.player(&t.app).unwrap_or(t.app.clone())).filter(|_| st.cover().is_some()) {
-        let q = if large { 17.0 } else { 16.0 };
-        ui.out.sprites.push(Sprite { key: format!("player:{}", t.app), r: rect(at.artist.x, at.artist.cy() - q / 2.0, q, q), draw: Drawn::Icon(icon, 1.0), magnify: false });
+        ui.out.sprites.push(Sprite { key: format!("player:{}", t.app), r: rect(at.artist.x, at.artist.cy() - 8.0, 16.0, 16.0), draw: Drawn::Icon(icon, 1.0), magnify: false });
     }
     if st.over == Some(Over::Cover) {
-        let r = if whole { rect(at.cover.x + 14.0, at.cover.y + 12.0, 34.0, 34.0) } else { at.cover.center(36.0, 36.0) };
-        ui.out.sprites.push(Sprite { key: "hint".into(), r, draw: Drawn::Hint(if large { g::SMALLER } else { g::LARGER }), magnify: false });
+        ui.out.sprites.push(Sprite { key: "hint".into(), r: at.cover.center(36.0, 36.0), draw: Drawn::Hint(g::LARGER), magnify: false });
     }
     if let Some(s) = other(t) {
-        let mut a = at.back.inset(if large { SIDE } else { 12.0 }, 0.0);
+        let mut a = at.back.inset(12.0, 0.0);
         let r = a.cut_left(38.0).center(38.0, 38.0);
-        let (key, name, _, _) = cover(ui, s, r, false);
+        let key = song::cover(ui, s, r, true, r.w * COVER_ROUND);
+        let name = st.app_name(&st.player(&s.app).unwrap_or(s.app.clone()));
         a.cut_left(12.0);
         let words = tr("Go back");
         // Looks like any other button.
@@ -459,98 +343,43 @@ fn media(ui: &mut Ui) {
     }
 
     let now = t.now();
-    if let Some(lines) = st.words().filter(|_| large) {
-        let is = lyrics::at(lines, now);
-        let first = is.map_or(0, |i| i + 1);
-        // While nobody sings there is a note, and what comes next stays where it is.
-        let sung = is.map_or("", |i| &lines[i].1);
-        let mut line = |key: String, words: &str, y: f32, big: bool| {
-            let words = if words.is_empty() { "♪" } else { words };
-            let (size, weight) = if big { (17.0, 600) } else { (13.5, 400) };
-            // A long line is written smaller rather than cut.
-            let size = (size * at.words.w / (ui.p.measure(words, size, weight) + 2.0)).clamp(12.0, size);
-            // As wide as the words, so that they begin where the title does in both directions.
-            let w = (ui.p.measure(words, size, weight).ceil() + 2.0).min(at.words.w);
-            let r = rect(at.words.x, at.words.y + y, w, 24.0);
-            ui.out.sprites.push(Sprite { key, r, draw: Drawn::Words(words.into(), size, weight, if big { c.text } else { c.dim }), magnify: false });
-        };
-        line(is.map_or("words".into(), |i| format!("words:{i}")), sung, 6.0, true);
-        if let Some(next) = lines.get(first) {
-            line(format!("words:{first}"), &next.1, 32.0, false);
-        }
-    }
     // The keys of a player and the way a piece runs are the same in every language.
     let whole = at.line;
     let rtl = ui.p.mirrored();
     let ltr = |r: Rect| if rtl { rect(whole.x + whole.right() - r.right(), r.y, r.w, r.h) } else { r };
     if t.duration > 0.0 {
         let line = at.line;
-        let h = if large { 5.0 } else { 4.0 };
+        let h = 4.0;
         let bar = rect(line.x, line.cy() - h / 2.0, line.w, h);
         let v = (now / t.duration) as f32;
         ui.p.fill(bar, h / 2.0, c.track);
         ui.p.fill(ltr(rect(bar.x, bar.y, (bar.w * v).max(h), h)), h / 2.0, tint);
         if t.can_seek {
-            if !large {
-                ui.p.circle(ltr(rect(bar.x + bar.w * v, bar.y, 0.0, 0.0)).x, bar.cy(), h / 2.0 + 3.0, tint.mix(c.text, 0.3));
-            }
+            ui.p.circle(ltr(rect(bar.x + bar.w * v, bar.y, 0.0, 0.0)).x, bar.cy(), h / 2.0 + 3.0, tint.mix(c.text, 0.3));
             let s = ui.spot(line, tr("Position"), 0.0, Act::Slide(Slide::Seek));
-            s.role = Role::Slider;
-            s.glow = None;
-            s.value = v;
+            (s.role, s.glow, s.value) = (Role::Slider, None, v);
         }
-        let w = 56.0;
         let (mut from, mut to) = (countdown(now as i64), countdown(t.duration as i64));
-        if large {
-            // What is left. The mark keeps the minus in front in Arabic.
-            to = format!("\u{200e}-{}", countdown((t.duration - now).max(0.0) as i64));
-        }
         if rtl {
             std::mem::swap(&mut from, &mut to);
         }
         let mut times = at.times;
-        ui.text(&from, times.cut_left(w), 11.5, 400, c.dim);
-        ui.right(&to, times.cut_right(w), 11.5, 400, c.dim);
+        ui.text(&from, times.cut_left(56.0), 11.5, 400, c.dim);
+        ui.right(&to, times.cut_right(56.0), 11.5, 400, c.dim);
     }
-    let (big, step, size) = if large { (54.0, 66.0, 42.0) } else { (32.0, 48.0, 32.0) };
-    let at = |n: f32, s: f32| ltr(rect(at.keys.cx() + n * step - s / 2.0, at.keys.cy() - s / 2.0, s, s));
-    let k = at(0.0, big);
+    let at = |n: f32| ltr(rect(at.keys.cx() + n * 48.0 - 16.0, at.keys.cy() - 16.0, 32.0, 32.0));
     let mut key = |r: Rect, glyph, label, act| {
-        ui.p.icon(glyph, r, if large { 20.0 } else { 15.0 }, c.text);
+        ui.p.icon(glyph, r, 15.0, c.text);
         ui.spot(r, label, r.h / 2.0, act);
     };
     if t.can_prev {
-        key(at(-1.0, size), g::PREV, tr("Previous"), Act::Media(Cmd::Prev));
+        key(at(-1.0), g::PREV, tr("Previous"), Act::Media(Cmd::Prev));
     }
     if t.can_next {
-        key(at(1.0, size), g::NEXT, tr("Next"), Act::Media(Cmd::Next));
+        key(at(1.0), g::NEXT, tr("Next"), Act::Media(Cmd::Next));
     }
-    play_key(ui, MUSIC_KEY, k, t.playing);
-    ui.spot(k, if t.playing { tr("Pause") } else { tr("Play") }, big / 2.0, Act::Media(Cmd::Toggle)).pic = Some(MUSIC_KEY.into());
-    if !large {
-        return;
-    }
-    let mut mode = |r: Rect, glyph, label: &str, on: bool, act| {
-        ui.p.icon(glyph, r, 17.0, if on { c.text } else { c.dim });
-        if on {
-            ui.p.circle(r.cx(), r.bottom() - 4.0, 2.0, c.text);
-        }
-        let s = ui.spot(r, label, r.h / 2.0, act);
-        s.role = Role::Toggle(on);
-        s.tip = Some(label.into());
-    };
-    if let Some(on) = t.shuffle {
-        mode(at(-2.6, size), g::SHUFFLE, tr("Shuffle"), on, Act::Media(Cmd::Shuffle(!on)));
-    }
-    if let Some(r) = t.repeat {
-        let next = match r {
-            Repeat::Off => Repeat::All,
-            Repeat::All => Repeat::One,
-            Repeat::One => Repeat::Off,
-        };
-        let one = r == Repeat::One;
-        mode(at(2.6, size), if one { g::REPEAT_ONE } else { g::REPEAT }, tr(if one { "Repeat this one" } else { "Repeat" }), r != Repeat::Off, Act::Media(Cmd::Repeat(next)));
-    }
+    play_key(ui, MUSIC_KEY, at(0.0), t.playing);
+    ui.spot(at(0.0), if t.playing { tr("Pause") } else { tr("Play") }, 16.0, Act::Media(Cmd::Toggle)).pic = Some(MUSIC_KEY.into());
 }
 
 pub const TIMER_SIZE: (f32, f32) = (320.0, 146.0);

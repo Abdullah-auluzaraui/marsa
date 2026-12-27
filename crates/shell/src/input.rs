@@ -264,6 +264,9 @@ impl App {
         let over = match (hit, spot.as_ref().map(|s| &s.act)) {
             // The panel grows out of the pill and has its place, so this comes first.
             (_, Some(Act::Enlarge)) => Some(Over::Cover),
+            // The cross of the large song lies on its cover.
+            (_, Some(Act::CloseSource)) if self.st.large => Some(Over::Cover),
+            (_, Some(Act::Media(smooth_platform::media::Cmd::Play(_)))) => Some(Over::Back),
             (Some((_, Slot::Bar(Island::Pill), _)), _) => Some(Over::Pill),
             (Some((_, Slot::Bar(Island::Twin), _)), _) => Some(Over::Twin),
             _ => None,
@@ -431,7 +434,8 @@ impl App {
         if self.is_island(n, slot) {
             return Some(settings::bar_menu(&self.st, w));
         }
-        settings::goal(&self.st, w).map(Menu::Panel)
+        let song = *w == What::Home && crate::views::song::large(&self.st);
+        settings::goal(&self.st, w).map(|to| if song { Menu::Song(to) } else { Menu::Panel(to) })
     }
     /// The glass gives way a little under the finger.
     fn squeeze(&mut self, n: usize, slot: Slot, down: bool) {

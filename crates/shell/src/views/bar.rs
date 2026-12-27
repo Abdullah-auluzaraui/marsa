@@ -619,7 +619,7 @@ pub fn greeting(st: &State) -> String {
 /// The key that plays and pauses, the same wherever there is music. It is quiet: colour is for what plays.
 /// `key` tells whose it is: from one page to the next it stays the same thing, and moves.
 pub fn play_key(ui: &mut Ui, key: &str, r: Rect, playing: bool) {
-    ui.out.sprites.push(Sprite { key: key.into(), r, draw: Drawn::Key(playing), magnify: false });
+    ui.out.sprites.push(Sprite { key: key.into(), r, draw: Drawn::Key(playing, ui.c.text, ui.c.track), magnify: false });
 }
 /// The colour of the album cover, if that is wanted and there is one.
 pub fn music_color(st: &State) -> Color {

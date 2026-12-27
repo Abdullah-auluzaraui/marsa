@@ -141,6 +141,17 @@ impl App {
 
             Act::Source => self.source(at),
             Act::Enlarge => self.enlarge(),
+            Act::Sing => {
+                self.st.sing ^= true;
+                self.dirty |= topic::VIEW;
+            }
+            Act::Leap(by) => {
+                if let Some(t) = &mut self.st.track {
+                    (t.position, t.at) = ((t.now() + by).clamp(0.0, t.duration), Instant::now());
+                    let _ = self.to.media.send(media::Cmd::Seek(t.position));
+                    self.dirty |= topic::MEDIA;
+                }
+            }
             Act::SourceTab(i) => {
                 if let Some(t) = self.st.tabs.get(i).cloned() {
                     self.close(false);

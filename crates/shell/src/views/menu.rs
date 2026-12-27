@@ -14,6 +14,8 @@ struct Item {
     label: String,
     act: Act,
     bad: bool,
+    /// The chosen one of several.
+    on: bool,
 }
 const ROW: f32 = 34.0;
 const GAP: f32 = 9.0;
@@ -37,8 +39,8 @@ pub fn leave(s: Session) -> (char, &'static str, &'static str) {
     }
 }
 fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
-    let i = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: false });
-    let bad = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: true });
+    let i = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: false, on: false });
+    let bad = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: true, on: false });
     match m {
         Menu::App(id) => {
             let t = st.tasks.iter().find(|t| t.id == *id);
@@ -87,7 +89,7 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
         }
         Menu::Uninstall(id) => {
             // The question comes first, right under the pointer, so a second click hits nothing.
-            let first = Item { glyph: QUESTION, label: question(st, id), act: Act::None, bad: false };
+            let first = Item { glyph: QUESTION, label: question(st, id), act: Act::None, bad: false, on: false };
             vec![Some(first), None, bad(g::DELETE, tr("Uninstall"), Act::Uninstall(id.clone())), i(g::CLOSE, tr("Cancel"), Act::None)]
         }
         Menu::Leave(s) => {
@@ -119,6 +121,28 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
                 None,
                 i(g::CLOSE, tr("Quit"), Act::Quit),
             ]);
+            v
+        }
+        Menu::Output => {
+            let mut v = vec![i(QUESTION, tr("Where the sound comes out"), Act::None)];
+            v.extend(st.sound.devices.iter().map(|d| {
+                let glyph = if d.headphones { g::HEADPHONES } else { g::SPEAKER };
+                Some(Item { glyph, label: d.name.clone(), act: Act::Output(d.id.clone()), bad: false, on: d.id == st.sound.device })
+            }));
+            v
+        }
+        Menu::Song(to) => {
+            let mut v = vec![];
+            if st.has_page() {
+                v.push(i(g::CLOSE, tr("Close the page of the song"), Act::CloseSource));
+            }
+            if !st.cfg.home.clear_covers && st.small_cover() {
+                v.push(i(g::PICTURE, tr("Clear cover"), Act::Set(std::rc::Rc::new(|c| c.home.clear_covers = true))));
+            }
+            if !v.is_empty() {
+                v.push(None);
+            }
+            v.extend(items(st, &Menu::Panel(*to)));
             v
         }
         Menu::Panel(to) => vec![i(g::SETTINGS, &to.label(), Act::Settings(*to)), i(g::SETTINGS, tr("All settings"), Act::Open(What::Settings(Page::General)))],
@@ -198,6 +222,9 @@ pub fn draw(ui: &mut Ui, m: &Menu) {
         if i.glyph == QUESTION {
             ui.text(&i.label, r.inset(11.0, 0.0), 13.0, 600, c.text);
             continue;
+        }
+        if i.on {
+            ui.out.ring = Some((r, 11.0));
         }
         ui.spot(r, &i.label, 11.0, i.act);
         let mut q = r.inset(11.0, 0.0);

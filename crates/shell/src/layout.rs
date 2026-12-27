@@ -188,6 +188,7 @@ mod tests {
             can_next: true,
             can_prev: true,
             can_seek: true,
+            music: true,
             shuffle: None,
             repeat: None,
             sources: vec![],
