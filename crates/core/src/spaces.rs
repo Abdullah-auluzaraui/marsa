@@ -10,6 +10,8 @@ pub struct Space {
     pub keep: bool,
     /// Do not disturb while it lasts.
     pub quiet: bool,
+    /// The one gone to last.
+    pub here: bool,
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -33,9 +35,13 @@ impl Space {
     }
 }
 
-/// Do not disturb after going from one space to the next. `None`: nothing changes, so that what somebody switched on by hand stays.
-pub fn quiet(from: Option<&Space>, to: &Space) -> Option<bool> {
-    (to.quiet || from.is_some_and(|f| f.quiet)).then_some(to.quiet)
+/// Whether the space somebody is in wants quiet. It ends when this does: by going elsewhere, or by changing or removing the space.
+pub fn quiet(all: &[Space]) -> bool {
+    all.iter().any(|s| s.here && s.quiet)
+}
+/// Go to one of them.
+pub fn go(all: &mut [Space], n: usize) {
+    all.iter_mut().enumerate().for_each(|(i, s)| s.here = i == n);
 }
 
 #[cfg(test)]
@@ -53,7 +59,11 @@ mod tests {
     }
     #[test]
     fn quiet_ends_with_the_space_that_wanted_it() {
-        let study = Space { quiet: true, ..work() };
-        assert_eq!((quiet(None, &work()), quiet(None, &study), quiet(Some(&study), &work())), (None, Some(true), Some(false)));
+        let mut all = vec![work(), Space { quiet: true, ..work() }];
+        assert!(!quiet(&all));
+        go(&mut all, 1);
+        assert!(quiet(&all) && !quiet(&all[..1]), "or it is removed");
+        go(&mut all, 0);
+        assert!(!quiet(&all) && all[0].here);
     }
 }

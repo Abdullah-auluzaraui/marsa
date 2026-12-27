@@ -2153,6 +2153,11 @@ impl App {
         let was = self.st.cfg.clone();
         f(&mut self.st.cfg);
         self.st.cfg.repair();
+        // What somebody switched on by hand stays unless a space has a say in it.
+        let quiet = smooth_core::spaces::quiet(&self.st.cfg.spaces);
+        if quiet != smooth_core::spaces::quiet(&was.spaces) {
+            self.st.cfg.alerts.do_not_disturb = quiet;
+        }
         let now = self.st.cfg.clone();
         if was == now {
             return;

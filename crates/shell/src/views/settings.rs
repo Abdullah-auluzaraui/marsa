@@ -362,12 +362,14 @@ fn rows(l: &mut List, p: Page) {
             l.field(tr("New space"), tr("Named and saved with Enter; it takes the apps that are open now"), Field::Space, tr("Work"));
             for (n, s) in cfg.spaces.iter().enumerate() {
                 l.section(&s.name);
+                // A second click may come after the space has gone.
+                let change = |f: fn(&mut smooth_core::spaces::Space)| Act::Set(Rc::new(move |c| c.spaces.get_mut(n).into_iter().for_each(f)));
                 l.button(tr("Apps"), &crate::search::apps_of(st, s), tr("Use the open apps"), Act::SpaceTake(n));
-                l.switch(tr("Leave other windows open"), "", s.keep, Act::Set(Rc::new(move |c| c.spaces[n].keep ^= true)));
-                l.switch(tr("Do not disturb"), tr("Until you go to another space"), s.quiet, Act::Set(Rc::new(move |c| c.spaces[n].quiet ^= true)));
+                l.switch(tr("Leave other windows open"), "", s.keep, change(|s| s.keep ^= true));
+                l.switch(tr("Do not disturb"), tr("Until you go to another space"), s.quiet, change(|s| s.quiet ^= true));
                 let keys = if n < 9 { format!("Win + Alt + {}", n + 1) } else { String::new() };
                 l.button(tr("Go there"), &keys, tr("Open"), Act::Space(n));
-                l.button(tr("Remove this space"), tr("Its apps stay as they are"), tr("Remove"), Act::Set(Rc::new(move |c| drop(c.spaces.remove(n)))));
+                l.button(tr("Remove this space"), tr("Its apps stay as they are"), tr("Remove"), Act::Set(Rc::new(move |c| drop((n < c.spaces.len()).then(|| c.spaces.remove(n))))));
             }
             l.note(tr("Going to a space opens its apps and puts away the windows of others. Start and the search know them too."));
         }

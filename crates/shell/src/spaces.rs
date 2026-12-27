@@ -2,7 +2,7 @@
 use crate::app::App;
 use crate::state::*;
 use smooth_core::i18n::tr;
-use smooth_core::spaces::{quiet, Space};
+use smooth_core::spaces::{go, Space};
 use smooth_platform::{apps, util, wins};
 
 /// The apps with a window, as they are on the bar.
@@ -34,12 +34,8 @@ impl App {
                 }
             });
         }
-        let from = self.st.cfg.spaces.iter().find(|s| Some(&s.name) == self.st.space.as_ref());
-        if let Some(q) = quiet(from, &to) {
-            self.set(|c| c.alerts.do_not_disturb = q);
-        }
+        self.set(|c| go(&mut c.spaces, n));
         self.say(&to.name, "");
-        self.st.space = Some(to.name);
     }
     /// A space of this name, with what is open now. One there is already takes it over.
     pub fn new_space(&mut self, name: &str) {

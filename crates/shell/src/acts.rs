@@ -611,10 +611,11 @@ impl App {
                     });
                 }
             }
+            Field::Space if text.is_empty() => {}
             Field::Space => {
                 clear(self);
                 self.set_field(None);
-                self.new_space(text.trim());
+                self.new_space(&text);
             }
             Field::Limits => {
                 // Explorer copies paths in quotes.

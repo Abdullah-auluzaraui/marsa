@@ -508,7 +508,7 @@ mod tests {
     }
     #[test]
     fn spaces_come_back_as_they_were_written() {
-        let c = Config { spaces: vec![crate::spaces::Space { name: "عمل".into(), apps: vec!["C:\\a.exe".into()], keep: true, quiet: false }], ..Default::default() };
+        let c = Config { spaces: vec![crate::spaces::Space { name: "عمل".into(), apps: vec!["C:\\a.exe".into()], keep: true, ..Default::default() }], ..Default::default() };
         assert_eq!(Config::parse(&toml::to_string(&c).unwrap()), c);
     }
     #[test]

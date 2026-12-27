@@ -525,8 +525,6 @@ pub struct State {
     pub clips: Vec<u64>,
     pub sort: Sort,
     /// Which of them, in search, in that list and in the switcher.
-    /// The last one gone to.
-    pub space: Option<String>,
     pub selected: usize,
     pub screen_day: i64,
     pub wifi_ask: Option<String>,
@@ -616,7 +614,6 @@ impl State {
             results: vec![],
             clips: vec![],
             sort: Sort::All,
-            space: None,
             selected: 0,
             screen_day: 0,
             wifi_ask: None,

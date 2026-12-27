@@ -138,7 +138,7 @@ pub fn body(ui: &mut Ui) {
             r = r.inset(2.0, 2.0);
             ui.spot(r, &s.name, 12.0, Act::Space(n * 2 + i)).alt = Act::Open(What::Menu(Menu::Space(n * 2 + i)));
             r.cut_left(8.0);
-            ui.p.icon(g::SPACE, r.cut_left(28.0), 18.0, if st.space.as_ref() == Some(&s.name) { c.accent } else { c.dim });
+            ui.p.icon(g::SPACE, r.cut_left(28.0), 18.0, if s.here { c.accent } else { c.dim });
             r.cut_left(10.0);
             r.cut_right(8.0);
             for id in s.apps.iter().take(4).rev() {
