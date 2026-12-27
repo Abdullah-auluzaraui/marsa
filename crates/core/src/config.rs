@@ -159,11 +159,8 @@ pub struct General {
 pub enum Switcher {
     #[default]
     Grid,
-    /// All pictures next to each other.
-    Row,
     /// Titles, and a picture of the one that is chosen.
     List,
-    Icons,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

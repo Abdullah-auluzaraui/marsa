@@ -529,6 +529,4 @@ Go on listening = كمّل من حيث وقفت
 Paused, goes on in {} = وقف مؤقتًا، يكمل بعد {}
 Paused, goes on when this is closed = وقف مؤقتًا، يكمل إذا أغلقت هذا
 How it looks = شكله
-One row = صف واحد
 List = قائمة
-Icons = أيقونات

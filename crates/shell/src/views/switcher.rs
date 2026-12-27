@@ -10,42 +10,23 @@ const HEAD: f32 = 32.0;
 const LINE: f32 = 44.0;
 /// The picture beside a list.
 const SIDE: f32 = 400.0;
-const ICON: f32 = 76.0;
 
 /// Columns and tile size for `n` windows on this screen.
 fn cells(style: Switcher, n: usize, ctx: Ctx) -> (usize, f32, f32) {
     let n = n.max(1);
     let (w, h) = (ctx.w * 0.86 - 2.0 * PAD, ctx.h * 0.74 - 2.0 * PAD);
     match style {
-        // Smaller than this nobody could tell them apart any more.
-        Switcher::Row if w / n as f32 >= 150.0 => {
-            let t = (w / n as f32).min(330.0);
-            (n, t, t / 1.6 + HEAD)
-        }
-        Switcher::Row | Switcher::Grid => grid(n, ctx),
+        Switcher::Grid => grid(n, ctx),
         Switcher::List => {
             let cols = n.div_ceil((h / LINE) as usize);
             (cols, ((w - side(style, ctx)) / cols as f32).min(380.0), LINE)
         }
-        Switcher::Icons => {
-            let cols = n.min(10).min((w / ICON) as usize);
-            // Many of them get smaller instead of leaving the screen.
-            let q = ICON.min((h - HEAD) / n.div_ceil(cols) as f32);
-            (cols, q, q)
-        }
     }
 }
-/// What is beside the windows, and below them.
+/// What is beside the windows.
 fn side(style: Switcher, ctx: Ctx) -> f32 {
     if style == Switcher::List && ctx.w >= 1200.0 {
         SIDE + 12.0
-    } else {
-        0.0
-    }
-}
-fn below(style: Switcher) -> f32 {
-    if style == Switcher::Icons {
-        HEAD
     } else {
         0.0
     }
@@ -73,11 +54,10 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     }
     let style = st.cfg.general.switcher;
     let (cols, w, h) = cells(style, n, ctx);
-    let high = n.div_ceil(cols) as f32 * h + below(style);
+    let high = n.div_ceil(cols) as f32 * h;
     // The picture next to a list has to fit as well.
     let high = if side(style, ctx) > 0.0 { high.max(SIDE / 1.6) } else { high };
-    let least = if style == Switcher::Icons { 420.0 } else { 260.0 };
-    ((cols as f32 * w + side(style, ctx) + 2.0 * PAD).max(least), high + 2.0 * PAD + filter)
+    ((cols as f32 * w + side(style, ctx) + 2.0 * PAD).max(260.0), high + 2.0 * PAD + filter)
 }
 
 pub fn draw(ui: &mut Ui) {
@@ -100,10 +80,6 @@ pub fn draw(ui: &mut Ui) {
         a.cut_right(12.0);
         shot(ui, win, r.center(SIDE, r.h.min(SIDE / 1.6)));
     }
-    if let Some(win) = chosen.filter(|_| style == Switcher::Icons) {
-        let r = a.cut_bottom(HEAD);
-        ui.center(&win.title, rect(r.x, r.y + 6.0, r.w, r.h - 6.0), 13.5, 600, c.text);
-    }
     let left = a.cx() - cols as f32 * w / 2.0;
     for (i, hwnd) in st.switch.iter().enumerate() {
         let Some(win) = st.wins.iter().find(|x| x.hwnd == *hwnd) else { continue };
@@ -116,10 +92,6 @@ pub fn draw(ui: &mut Ui) {
         let s = ui.spot(r, &win.title, 16.0, Act::Window(*hwnd));
         s.role = Role::Radio(on);
         s.glow = None;
-        if style == Switcher::Icons {
-            ui.picture(&IconRef::App(id), r.center(r.h * 0.65, r.h * 0.65));
-            continue;
-        }
         if style == Switcher::List {
             let mut t = r.inset(12.0, 0.0);
             ui.picture(&IconRef::App(id), t.cut_left(24.0).center(24.0, 24.0));
@@ -162,9 +134,9 @@ mod tests {
         for (w, h) in [(1920.0, 1080.0), (1366.0, 768.0), (1080.0, 1920.0), (2560.0, 1440.0)] {
             let ctx = Ctx { apps: 0, squeezed: false, folded: None, monitor: 0, w, h };
             for n in 1..60 {
-                for style in [Switcher::Grid, Switcher::Row, Switcher::List, Switcher::Icons] {
+                for style in [Switcher::Grid, Switcher::List] {
                     let (cols, tw, th) = cells(style, n, ctx);
-                    assert!(cols as f32 * tw + side(style, ctx) + 2.0 * PAD <= w && n.div_ceil(cols) as f32 * th + below(style) + 2.0 * PAD <= h * 0.8, "{style:?} {n} on {w}x{h}");
+                    assert!(cols as f32 * tw + side(style, ctx) + 2.0 * PAD <= w && n.div_ceil(cols) as f32 * th + 2.0 * PAD <= h * 0.8, "{style:?} {n} on {w}x{h}");
                     assert!(tw > 40.0, "{style:?} {n} on {w}x{h}: {tw}");
                 }
             }

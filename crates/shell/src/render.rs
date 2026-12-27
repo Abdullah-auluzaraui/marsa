@@ -199,14 +199,9 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.update = new_version(true);
             What::Home
         }
-        "switcher" | "switcher-row" | "switcher-list" | "switcher-icons" => {
-            use smooth_core::config::Switcher as S;
-            st.cfg.general.switcher = match name {
-                "switcher-row" => S::Row,
-                "switcher-list" => S::List,
-                "switcher-icons" => S::Icons,
-                _ => S::Grid,
-            };
+        "switcher" => What::Switcher,
+        "switcher-list" => {
+            st.cfg.general.switcher = smooth_core::config::Switcher::List;
             What::Switcher
         }
         "windows" => What::Windows("Notes".into()),
