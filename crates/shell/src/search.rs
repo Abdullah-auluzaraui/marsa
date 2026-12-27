@@ -3,7 +3,7 @@ use crate::state::*;
 use crate::ui::g;
 use smooth_core::i18n::tr;
 use smooth_core::removal::Remove;
-use smooth_core::{calc, quickadd, search};
+use smooth_core::{calc, quickadd, search, units};
 
 /// Pages of Windows settings people look for, with words they might type.
 const PAGES: &[(&str, &str, char)] = &[
@@ -37,6 +37,10 @@ fn hit(title: &str, sub: &str, icon: IconRef, kind: &'static str, act: Act, scor
     Hit { title: title.into(), sub: sub.into(), icon, act, kind, more: vec![], score, asked: None }
 }
 
+/// What a space holds, in words.
+pub fn apps_of(st: &State, s: &smooth_core::spaces::Space) -> String {
+    s.apps.iter().map(|a| st.app_name(a)).collect::<Vec<_>>().join(", ")
+}
 pub fn app_hit(st: &State, id: &str, score: i32) -> Hit {
     let key = st.cfg.bar.icons.get(id).cloned().unwrap_or(id.into());
     let game = id.starts_with("steam:");
@@ -105,6 +109,10 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         let s = calc::show(x);
         v.push(hit(&s, q, IconRef::Glyph(g::CALC), tr("Result"), Act::Copy(s.replace(' ', "")), 1000));
     }
+    if let Some((x, unit)) = units::convert(q) {
+        let s = calc::show(x);
+        v.push(hit(&format!("{s} {unit}"), q, IconRef::Glyph(g::CALC), tr("Result"), Act::Copy(s), 1000));
+    }
     let words: Vec<&str> = q.split_whitespace().collect();
     let key = |w: &str| w.chars().map(search::fold).collect::<String>();
     // "timer 10", and "10 min" on its own.
@@ -129,7 +137,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
             v.push(app_hit(st, &a.id, s + known));
         }
     }
-    let commands: [(&'static str, char, Act); 13] = [
+    let commands: [(&'static str, char, Act); 16] = [
         ("Settings", g::SETTINGS, Act::Open(What::Settings(Page::General))),
         ("Lock", g::LOCK, Act::Session(Session::Lock)),
         ("Sleep", g::MOON, Act::Session(Session::Sleep)),
@@ -137,11 +145,14 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         ("Shut down", g::POWER, Act::Session(Session::ShutDown)),
         ("Sign out", g::SIGN_OUT, Act::Session(Session::SignOut)),
         ("Focus", g::FOCUS, Act::Focus),
+        ("Stopwatch", g::TIMER, Act::Timer(0)),
         ("Quick settings", g::SETTINGS, Act::Open(What::Quick(Quick::Main))),
         ("Screenshot", g::PICTURE, Act::Url("ms-screenclip:".into())),
         ("Clipboard", g::STASH, Act::Open(What::Clips)),
         ("Colour picker", g::PICKER, Act::ColorPicker),
         ("Task Manager", g::SPEED, Act::Url("taskmgr.exe".into())),
+        ("Arrange windows", g::TILE, Act::Arrange),
+        ("Spaces", g::SPACE, Act::Open(What::Settings(Page::Spaces))),
         ("Weather", g::SUN, Act::Open(What::Weather)),
     ];
     for (name, glyph, act) in commands {
@@ -150,6 +161,11 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         }
         if let Some(s) = search::best(&typed, tr(name)).max(search::best(&typed, name)) {
             v.push(hit(tr(name), tr(smooth_core::APP), IconRef::Glyph(glyph), tr("Command"), act, s - 30));
+        }
+    }
+    for (i, s) in st.cfg.spaces.iter().enumerate() {
+        if let Some(n) = search::best(&typed, &s.name) {
+            v.push(hit(&s.name, &apps_of(st, s), IconRef::Glyph(g::SPACE), tr("Space"), Act::Space(i), n + 25));
         }
     }
     for (name, url, glyph) in PAGES {
@@ -194,6 +210,7 @@ mod tests {
         assert_eq!(first("2+2*3"), "8");
         assert_eq!(first("timer 10"), "Timer 10m");
         assert_eq!(first("مؤقت ١٥"), "Timer 15m");
+        assert_eq!(first("10 km in miles"), "6.21371 mi");
         assert_eq!(first("20 min"), "Timer 20m");
         assert_eq!(first("ىخفثح"), "Notepad");
         assert_eq!(first("yt lofi beats"), "YouTube: lofi beats");

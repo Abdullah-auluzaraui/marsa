@@ -44,6 +44,14 @@ choice!(
     /// Whether the disk, the memory and the processor share one island.
     Gauges { Together, Apart }
 );
+choice!(
+    /// When the pill says that something in the calendar is due.
+    Remind { Start, Before, Off }
+);
+choice!(
+    /// Whether what was open comes back after a restart.
+    Again { Never, Ask, Always }
+);
 choice!(Glass { Live, Wallpaper, Solid });
 choice!(Theme { Dark, Light, Auto });
 choice!(MotionStyle { Springy, Calm });
@@ -131,6 +139,7 @@ pub struct Config {
     pub games: Games,
     pub feeds: Feeds,
     pub ai: Ai,
+    pub spaces: Vec<crate::spaces::Space>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -142,6 +151,7 @@ pub struct General {
     pub replace_taskbar: bool,
     pub win_key: bool,
     pub alt_tab: bool,
+    pub switcher: Switcher,
     pub media_keys: bool,
     /// Win+V opens our list of copied things.
     pub clips_key: bool,
@@ -150,6 +160,18 @@ pub struct General {
     pub welcomed: bool,
     /// Ask GitHub for new versions.
     pub updates: bool,
+    /// What was open before the restart.
+    pub again: Again,
+}
+
+/// What Alt+Tab looks like.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Switcher {
+    #[default]
+    Grid,
+    /// Titles, and a picture of the one that is chosen.
+    List,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -179,6 +201,8 @@ pub struct Bar {
     /// Only while the bar never hides.
     pub reserve_space: bool,
     pub magnify: bool,
+    /// The wheel over an app changes how loud it is.
+    pub app_volume: bool,
     pub labels: bool,
     /// App ids. `None` until the first change: then the taskbar's own pins are used.
     pub pins: Option<Vec<String>>,
@@ -198,6 +222,8 @@ pub struct Home {
     pub large_music: bool,
     /// Look for a better cover where the player has only a small one. That tells Apple what is playing.
     pub clear_covers: bool,
+    /// Show the words of the song that has the panel. That tells LRCLIB what is playing.
+    pub lyrics: bool,
     pub timer: bool,
     /// Voice calls in Discord.
     pub call: bool,
@@ -208,6 +234,8 @@ pub struct Home {
     pub stash: bool,
     pub todo: bool,
     pub notifications: bool,
+    /// What browsers are fetching.
+    pub downloads: bool,
     pub focus_minutes: i64,
     /// Ring when the time is up.
     pub timer_sound: bool,
@@ -234,12 +262,16 @@ pub struct SearchCfg {
 #[serde(default)]
 pub struct Alerts {
     pub do_not_disturb: bool,
+    /// What it goes back to when a quiet space ends.
+    pub undisturbed: bool,
     pub in_pill: bool,
     pub codes: bool,
     pub seconds: u32,
     pub agents: Agents,
     /// Screenshots wait in the pill for a moment, to be dragged somewhere.
     pub shots: bool,
+    /// How many wait is said beside the clock.
+    pub count: bool,
     pub muted: Vec<String>,
 }
 
@@ -255,7 +287,22 @@ pub struct Games {
 pub struct Feeds {
     pub github: String,
     pub calendars: Vec<String>,
+    pub remind: Remind,
+    /// With a sound, unless somebody wants quiet.
+    pub remind_sound: bool,
+    /// Cities whose time is shown too: their name, and the time zone Windows has for them.
+    pub cities: Vec<(String, String)>,
     pub clipboard: bool,
+}
+impl Remind {
+    /// How many seconds before the start, if at all.
+    pub fn ahead(self) -> Option<i64> {
+        match self {
+            Remind::Start => Some(0),
+            Remind::Before => Some(600),
+            Remind::Off => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -285,12 +332,14 @@ impl Default for General {
             replace_taskbar: true,
             win_key: true,
             alt_tab: true,
+            switcher: Switcher::Grid,
             media_keys: true,
             clips_key: true,
             clock: Clock::Auto,
             week_starts_monday: true,
             welcomed: false,
             updates: true,
+            again: Again::Never,
         }
     }
 }
@@ -320,6 +369,7 @@ impl Default for Bar {
             hide: Hide::Never,
             reserve_space: true,
             magnify: true,
+            app_volume: true,
             labels: true,
             pins: None,
             hidden_apps: vec![],
@@ -367,6 +417,7 @@ impl Default for Home {
             keep_music_size: true,
             large_music: false,
             clear_covers: false,
+            lyrics: false,
             timer: true,
             call: true,
             quiet_music: true,
@@ -374,6 +425,7 @@ impl Default for Home {
             stash: true,
             todo: true,
             notifications: true,
+            downloads: true,
             focus_minutes: 25,
             timer_sound: true,
         }
@@ -391,7 +443,7 @@ impl Default for SearchCfg {
 }
 impl Default for Alerts {
     fn default() -> Self {
-        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, muted: vec![] }
+        Self { do_not_disturb: false, undisturbed: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, count: true, muted: vec![] }
     }
 }
 impl Default for Games {
@@ -401,7 +453,7 @@ impl Default for Games {
 }
 impl Default for Feeds {
     fn default() -> Self {
-        Self { github: String::new(), calendars: vec![], clipboard: true }
+        Self { github: String::new(), calendars: vec![], remind: Remind::Start, remind_sound: true, cities: vec![], clipboard: true }
     }
 }
 
@@ -450,6 +502,7 @@ impl Config {
             games: section(&t, "games"),
             feeds: section(&t, "feeds"),
             ai: section(&t, "ai"),
+            spaces: t.get("spaces").and_then(|v| v.clone().try_into().ok()).unwrap_or_default(),
         };
         c.repair();
         c
@@ -503,6 +556,11 @@ mod tests {
             assert_eq!(c.bar.order.iter().filter(|i| **i == must).count(), 1);
         }
         assert_eq!(Config::parse("not toml ["), Config::default());
+    }
+    #[test]
+    fn spaces_come_back_as_they_were_written() {
+        let c = Config { spaces: vec![crate::spaces::Space { name: "عمل".into(), apps: vec!["C:\\a.exe".into()], keep: true, ..Default::default() }], ..Default::default() };
+        assert_eq!(Config::parse(&toml::to_string(&c).unwrap()), c);
     }
     #[test]
     fn limits_count_down_unless_told_otherwise() {

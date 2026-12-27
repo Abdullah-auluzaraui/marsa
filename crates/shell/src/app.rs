@@ -17,6 +17,7 @@ use smooth_core::i18n::tr;
 use smooth_core::i18n::Tongue;
 use smooth_core::mix::Mix;
 use smooth_core::release::{Memory, News, Version};
+use smooth_core::session::Session;
 use smooth_core::stash::StashKind;
 use smooth_core::store::{self, KeptTimer};
 use smooth_core::usage::{self, Turn};
@@ -40,6 +41,8 @@ pub const PAUSED: Duration = Duration::from_secs(120);
 /// Things that happen at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tick {
+    /// Windows have had time to come to the front.
+    Raised,
     Minute,
     Second,
     Stats,
@@ -47,8 +50,11 @@ pub enum Tick {
     /// Something the pill shows has run out.
     Pill,
     Windows,
+    /// Remember what is open.
+    Session,
     /// Is anything covering a screen?
     Look,
+    Tile,
     Cover,
     /// Whatever is known from last time may have changed.
     Apps,
@@ -243,6 +249,8 @@ pub struct App {
     used_up: HashMap<(String, String, i64), f32>,
     /// When T3 Code last wrote something.
     agents_at: Option<(u64, std::time::SystemTime)>,
+    /// Held as long as the folder of the downloads is watched.
+    downs_wanted: Option<std::sync::Arc<()>>,
     // The pointer and the keyboard.
     pub hover: Option<(isize, Slot, Option<Place>)>,
     /// Where it is, on which input window.
@@ -251,6 +259,8 @@ pub struct App {
     pub last: (i32, i32),
     /// Parts of a wheel step not used yet.
     pub turned: i32,
+    /// Where the pointer was when the wheel turned last.
+    pub wheeled: (i32, i32),
     pub grab: crate::input::Grab,
     pub focus_tray: bool,
     pub focus: Option<(isize, Slot, Place)>,
@@ -283,6 +293,10 @@ pub struct App {
     ears: bool,
     mix: Mix,
     used: (String, i64),
+    /// Up to when the calendar has been looked through for something to remind of.
+    reminded: i64,
+    /// What was written down when it was too late to say it ahead: that is said at its start.
+    pub soon: Vec<i64>,
     /// The last notification shown, and when.
     said: (String, Instant),
     /// How many times in a row the screens could not be set up.
@@ -308,8 +322,16 @@ pub struct App {
     apps_at: Option<Instant>,
     /// About updates, from one run to the next.
     memory: Memory,
+    pub tiles: crate::tile::Tiles,
+    /// How it was before the last space.
+    pub before_space: Option<crate::spaces::Before>,
     /// The pins the order of the apps was made for.
     pins_were: Vec<String>,
+    /// What was open before this session, until that is dealt with.
+    pub last_session: Option<Session>,
+    pub places: Vec<smooth_core::session::Place>,
+    pub kept_session: bool,
+    pub returning: Option<crate::session::Returning>,
     quit: bool,
 }
 
@@ -366,10 +388,12 @@ impl App {
             walls: HashMap::new(),
             used_up: HashMap::new(),
             agents_at: None,
+            downs_wanted: None,
             hover: None,
             pointer: None,
             last: (0, 0),
             turned: 0,
+            wheeled: (0, 0),
             grab: crate::input::Grab::None,
             focus_tray: false,
             focus: None,
@@ -391,6 +415,8 @@ impl App {
             ears: false,
             mix: Mix::default(),
             used: (String::new(), util::now()),
+            reminded: util::local_now(),
+            soon: vec![],
             said: (String::new(), Instant::now()),
             failed: 0,
             tray_click: None,
@@ -406,7 +432,13 @@ impl App {
             reveal: false,
             apps_at: None,
             memory: store::load(&crate::update::memory_file()),
+            tiles: Default::default(),
+            before_space: None,
             pins_were: vec![],
+            last_session: None,
+            places: vec![],
+            kept_session: false,
+            returning: None,
             quit: false,
         };
         (a.st.apps, a.st.shortcuts, a.st.start_pins) = jobs::kept_apps();
@@ -423,9 +455,14 @@ impl App {
         os::privacy::watch(a.link.post(Msg::InUse));
         os::wallpaper::watch(a.link.post(Msg::NewWallpaper));
         os::apps::watch_links(a.link.post(Msg::Relinked));
+        a.watch_downs();
         // With the list from last time there is no hurry, and everything else that starts now has less to wait for.
         a.after(Tick::Apps, if a.st.apps.is_empty() { 0 } else { 8000 });
         a.after(Tick::Icons, 60_000);
+        let (boot, logon) = util::logon();
+        let was: Session = store::load(&file("session.json"));
+        a.last_session = Some(was).filter(|s| !s.places.is_empty() && !s.same(&Session { boot, logon, places: vec![] }));
+        a.later(Tick::Session, crate::session::SETTLED);
         a.wallpaper();
         a.power();
         let now = Instant::now();
@@ -589,10 +626,19 @@ impl App {
         let counts = playing || self.st.track.as_ref().is_some_and(|t| t.due.is_some());
         let running = self.st.timer.as_ref().filter(|t| t.paused.is_none()).map(|t| t.left());
         if let Some(left) = running {
-            let ms = left.subsec_millis() as u64 + 2;
-            self.after(Tick::Second, if ms > 990 || left.is_zero() { 1 } else { ms });
+            let up = self.st.timer.as_ref().is_some_and(|t| t.up());
+            let ms = if up { 1000 - left.subsec_millis() as u64 } else { left.subsec_millis() as u64 } + 2;
+            self.after(Tick::Second, if !up && (ms > 990 || left.is_zero()) { 1 } else { ms });
         } else if home && counts || self.panel() == Some(&What::Call) {
             self.after(Tick::Second, 1000);
+        }
+        if home && crate::views::home::large(&self.st) {
+            self.lyrics();
+            // The next line comes when it is sung.
+            let next = self.st.track.as_ref().filter(|t| t.playing).and_then(|t| Some((t.now(), self.st.words()?))).and_then(|(now, l)| Some(l.iter().find(|l| l.0 > now)?.0 - now));
+            if let Some(s) = next.filter(|s| *s < 1.0) {
+                self.after(Tick::Second, (s * 1000.0) as u64 + 5);
+            }
         }
         if self.ears != bar {
             self.ears = bar;
@@ -608,7 +654,14 @@ impl App {
         }
         // When does what the pill shows run out?
         let now = Instant::now();
-        let ends = [self.st.volume_until, self.st.toast.as_ref().map(|t| t.until), self.st.code.as_ref().map(|c| c.until), self.st.shot.map(|s| s.until), self.st.paused_until];
+        let ends = [
+            self.st.volume_until,
+            self.st.toast.as_ref().map(|t| t.until),
+            self.st.code.as_ref().map(|c| c.until),
+            self.st.shot.map(|s| s.until),
+            self.st.paused_until,
+            self.st.back.as_ref().map(|b| b.until),
+        ];
         if let Some(t) = ends.into_iter().flatten().filter(|t| *t > now).min() {
             self.cancel(Tick::Pill);
             self.at(Tick::Pill, t);
@@ -632,13 +685,14 @@ impl App {
             Tick::Minute => {
                 self.st.now = util::local_now();
                 self.dirty |= topic::CLOCK | topic::AGENDA;
+                self.remind();
                 self.power();
                 self.language();
                 self.screen_time();
                 self.after(Tick::Minute, (60 - self.st.now.rem_euclid(60)) as u64 * 1000 + 20);
             }
             Tick::Second => {
-                if self.st.timer.as_ref().is_some_and(|t| t.paused.is_none() && t.left().is_zero()) {
+                if self.st.timer.as_ref().is_some_and(|t| !t.up() && t.paused.is_none() && t.left().is_zero()) {
                     self.timer_done();
                 }
                 self.dirty |=
@@ -665,8 +719,10 @@ impl App {
                     }
                 }
                 self.shot_expires();
+                self.back_expires();
                 self.dirty |= topic::PILL | topic::NOTES;
             }
+            Tick::Session => self.session(),
             Tick::Paste => self.go_on_pasting(),
             Tick::Land => self.land(),
             Tick::Level => self.level(),
@@ -674,6 +730,7 @@ impl App {
                 self.windows();
                 self.look_around();
             }
+            Tick::Tile => self.lay_again(),
             Tick::Passing => {
                 if let Some(p) = self.passing.take() {
                     let ours = self.screens.iter().any(|s| s.input == p.holder);
@@ -682,6 +739,7 @@ impl App {
                     }
                 }
             }
+            Tick::Raised => self.raise_again(),
             Tick::Haul => self.haul(),
             Tick::Look => {
                 self.look_around();
@@ -1090,6 +1148,12 @@ impl App {
                     self.dirty |= topic::MEDIA;
                 }
             }
+            Msg::Lyrics(song, lines) => {
+                if let Some(l) = st.lyrics.iter_mut().find(|l| l.0 == song) {
+                    l.1 = lines;
+                    self.dirty |= topic::MEDIA;
+                }
+            }
             Msg::Heard(app, title, tab) => drop(self.heard.insert(app, (title, tab))),
             Msg::Source(r) => self.found(r),
             Msg::Levels(v) => {
@@ -1098,7 +1162,11 @@ impl App {
                     s.levels(&v, Duration::from_millis(60));
                 }
             }
-            Msg::Sound(s) => {
+            Msg::Sound(mut s) => {
+                if let Some(v) = s.stepped.take() {
+                    self.volume_shown(Some(v));
+                }
+                let st = &mut self.st;
                 // While a slider is being dragged it knows better.
                 let mine = matches!(&self.grab, crate::input::Grab::Slide(Slide::Volume | Slide::App(_), ..));
                 if !mine && st.sound != s {
@@ -1265,6 +1333,22 @@ impl App {
                 }
                 self.st.update.stage = Stage::Failed(e);
                 self.dirty |= topic::UPDATE;
+            }
+            Msg::Downs((now, done)) => {
+                if self.downs_wanted.is_none() {
+                    return;
+                }
+                st.downs = now;
+                self.dirty |= topic::PILL;
+                if st.downs.is_empty() && self.panel() == Some(&What::Downs) {
+                    self.close(true);
+                }
+                if let Some(name) = done.last().filter(|_| !self.quiet()) {
+                    self.say(tr("Downloaded"), &done.join(" · "));
+                    if let (Some(t), Some(dir)) = (&mut self.st.toast, os::downs::folder()) {
+                        t.to = To::File(dir.join(name).to_string_lossy().into());
+                    }
+                }
             }
             Msg::Agents(now) => {
                 if now != st.agents {
@@ -1433,9 +1517,11 @@ impl App {
         // The list of Windows does the job when ours has nothing to show.
         let clips = g.clips_key && self.st.cfg.feeds.clipboard;
         keys::CLIPS.store(on && clips, Relaxed);
+        let spaces = self.st.cfg.spaces.len() as u32;
+        keys::SPACES.store(if on { spaces } else { 0 }, Relaxed);
         keys::GAME.store(self.game, Relaxed);
         // Without the Windows key, its Start menu would open over the game, and ours with the next press.
-        if on && (g.win_key || !self.game && (g.alt_tab || g.media_keys || clips)) {
+        if on && (g.win_key || !self.game && (g.alt_tab || g.media_keys || clips || spaces > 0)) {
             keys::start(self.link.post(Msg::Key));
         } else {
             keys::stop();
@@ -1523,6 +1609,20 @@ impl App {
             }
         }
     }
+    /// Look for the words of the song that has the panel, once for each.
+    fn lyrics(&mut self) {
+        let st = &mut self.st;
+        // Without its length nobody can say whether it is the same recording.
+        let Some(t) = st.track.as_ref().filter(|t| st.cfg.home.lyrics && t.duration > 0.0 && !t.artist.is_empty()) else { return };
+        if smooth_core::lyrics::wanted(st.lyrics.iter().map(|l| &l.0), &t.app, &t.title, t.duration) {
+            let song = smooth_core::lyrics::Song { app: t.app.clone(), title: t.title.clone(), length: t.duration };
+            jobs::lyrics(&self.link, song.clone(), t.artist.clone());
+            st.lyrics.push_back((song, vec![]));
+            if st.lyrics.len() > 8 {
+                st.lyrics.pop_front();
+            }
+        }
+    }
     /// Read the list of windows and match them with apps.
     pub fn windows(&mut self) {
         let list = self.lister.list();
@@ -1567,6 +1667,10 @@ impl App {
         st.attention.retain(|h| owner.contains_key(h));
         (st.wins, st.owner, st.tasks) = (list, owner, tasks);
         self.activated();
+        self.returned();
+        if self.last_session.is_none() {
+            self.after(Tick::Session, 5000);
+        }
         if let Some(p) = &self.passing {
             if let Some(h) = self.st.wins.iter().find(|w| !w.minimized && !p.known.contains(&w.hwnd)).map(|w| w.hwnd) {
                 self.pass_to(h);
@@ -1661,7 +1765,7 @@ impl App {
         // A code is offered for longer than anyone wants the pill in the way.
         let code = st.code.as_ref().is_some_and(|c| c.until > now && (c.copied || c.until - now + secs > CODE));
         let shot = st.shot.is_some_and(|s| s.until > now);
-        st.volume_until.is_some_and(|t| t > now) || !full && (shot || st.toast.as_ref().is_some_and(|t| t.until > now) || code)
+        st.volume_until.is_some_and(|t| t > now) || !full && (shot || st.toast.as_ref().is_some_and(|t| t.until > now) || code || st.back.is_some())
     }
     /// Where the pointer is on the desktop. Automatic checks only pretend to have one.
     pub fn pointer(&self) -> (i32, i32) {
@@ -1746,6 +1850,7 @@ impl App {
             What::Weather | What::Calendar | What::Quick(_) => Island::Status,
             What::Windows(_) => Island::Apps,
             What::Timer if self.st.twin() == Some(Twin::Timer) => Island::Twin,
+            What::Downs if self.st.twin() == Some(Twin::Downs) => Island::Twin,
             What::Call => Island::Twin,
             _ => Island::Pill,
         };
@@ -1818,9 +1923,11 @@ impl App {
             What::Calendar => {
                 self.st.day = self.st.today();
                 self.st.now = util::local_now();
+                self.cities();
             }
             What::Quick(q) => {
                 self.st.mode = power::mode();
+                self.st.night = power::night();
                 self.st.plans = power::plans();
                 let _ = self.to.light.send(power::Cmd::Refresh);
                 match q {
@@ -1846,6 +1953,7 @@ impl App {
                 self.later(Tick::Stats, 0);
             }
             What::Settings(_) => {
+                self.cities();
                 let c = &self.st.cfg;
                 for (f, t) in [(Field::Name, &c.general.name), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github)] {
                     self.st.drafts.insert(f, TextBox::new(t));
@@ -2054,7 +2162,9 @@ impl App {
             let _ = std::fs::remove_file(kept);
             if let Some(ms) = t.now(util::now()) {
                 let left = Duration::from_millis(ms as u64);
-                self.st.timer = Some(Timer { total: t.total, ends: Instant::now() + left, paused: t.paused.then_some(left), focus: t.focus });
+                let mut timer = Timer { total: t.total, ends: Instant::now(), paused: t.paused.then_some(left), focus: t.focus };
+                timer.resume(left);
+                self.st.timer = Some(timer);
             }
         }
         let was = self.memory.clone();
@@ -2074,6 +2184,15 @@ impl App {
             Some(News::Failed(v)) => self.say_update(&tr("Marsa {} did not start").replace("{}", &v), &tr("So this is {} again").replace("{}", &own)),
             None => {}
         }
+    }
+    /// Begin or end with the downloads, as the settings say.
+    fn watch_downs(&mut self) {
+        self.st.downs.clear();
+        self.downs_wanted = self.st.cfg.home.downloads.then(Default::default);
+        if let (Some(w), Some(dir)) = (&self.downs_wanted, os::downs::folder()) {
+            os::downs::watch(dir, std::sync::Arc::downgrade(w), self.link.post(Msg::Downs));
+        }
+        self.dirty |= topic::PILL;
     }
     /// A word about a version; a click on it shows more.
     fn say_update(&mut self, title: &str, body: &str) {
@@ -2127,6 +2246,11 @@ impl App {
         }
     }
 
+    /// How far ahead the clocks of the chosen cities are; summer time changes that.
+    fn cities(&mut self) {
+        let here = util::local_now() - util::now();
+        self.st.ahead = self.st.cfg.feeds.cities.iter().map(|c| smooth_platform::zones::ahead(&c.1).map_or(0, |a| a - here)).collect();
+    }
     fn timer_done(&mut self) {
         let Some(t) = self.end_timer() else { return };
         if self.st.cfg.home.timer_sound {
@@ -2134,6 +2258,27 @@ impl App {
         }
         let len = smooth_core::date::exact(t.total);
         self.say(if t.focus { tr("Focus is over") } else { tr("Time is up") }, &len);
+    }
+    /// Say what has come due in the calendar since the last look.
+    fn remind(&mut self) {
+        let since = std::mem::replace(&mut self.reminded, self.st.now);
+        let Some(ahead) = self.st.cfg.feeds.remind.ahead() else { return };
+        let all: Vec<_> = self.st.timed().collect();
+        let mut due = smooth_core::remind::due(all.iter().map(|e| e.0), since, self.st.now, ahead);
+        due.extend(smooth_core::remind::due(all.iter().map(|e| e.0), since, self.st.now, 0).into_iter().filter(|i| ahead > 0 && self.soon.contains(&all[*i].0)));
+        let Some((start, title, place)) = due.first().map(|i| all[*i]) else { return };
+        let more = if due.len() > 1 { tr("{} more").replace("{}", &(due.len() - 1).to_string()) } else { String::new() };
+        let body = [self.st.clock(smooth_core::date::minutes(start)).as_str(), place, &more].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
+        let title = title.to_string();
+        self.say(&title, &body);
+        if let Some(t) = &mut self.st.toast {
+            t.to = To::Calendar;
+            // Whoever is not looking at the screen right now should find it there.
+            t.until += Duration::from_secs(24);
+        }
+        if self.st.cfg.feeds.remind_sound && !self.quiet() {
+            audio::reminder();
+        }
     }
     /// No timer any more, and nothing to see on its panel.
     pub fn end_timer(&mut self) -> Option<Timer> {
@@ -2151,6 +2296,10 @@ impl App {
         let was = self.st.cfg.clone();
         f(&mut self.st.cfg);
         self.st.cfg.repair();
+        let quiet = |c: &Config| (smooth_core::spaces::quiet(&c.spaces), c.alerts.do_not_disturb);
+        let now = quiet(&self.st.cfg);
+        let a = &mut self.st.cfg.alerts;
+        a.do_not_disturb = smooth_core::spaces::disturb(quiet(&was), now, &mut a.undisturbed);
         let now = self.st.cfg.clone();
         if was == now {
             return;
@@ -2187,6 +2336,12 @@ impl App {
             self.take_over();
             self.look_around();
         }
+        if was.feeds.cities != now.feeds.cities {
+            self.cities();
+        }
+        if was.spaces.len() != now.spaces.len() {
+            self.take_keys();
+        }
         if was.weather.town != now.weather.town {
             self.st.weather = None;
             self.st.towns.clear();
@@ -2200,6 +2355,11 @@ impl App {
             self.st.renew_covers();
             self.clear_cover();
         }
+        if was.general.again != now.general.again {
+            let _ = std::fs::remove_file(file("session.json"));
+            self.kept_session = false;
+            self.stay();
+        }
         if was.alerts.agents != now.alerts.agents {
             self.after(Tick::Agents, 0);
         }
@@ -2208,6 +2368,9 @@ impl App {
         }
         if now.general.updates && !was.general.updates {
             self.look_for_update();
+        }
+        if was.home.downloads != now.home.downloads {
+            self.watch_downs();
         }
         if was.home.call != now.home.call {
             let _ = self.to.discord.send(discord::Cmd::On(now.home.call));

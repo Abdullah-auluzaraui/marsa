@@ -142,7 +142,54 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.over = name.ends_with("over").then_some(Over::Cover);
             What::Home
         }
+        "music-words" | "music-note" => {
+            st.large = true;
+            st.cfg.home.lyrics = true;
+            let lines = [
+                (10.0, "We counted every window on the pier"),
+                (if name == "music-note" { 70.0 } else { 90.0 }, ""),
+                (95.0, "And the harbour kept its lights on, all the way until the morning came around"),
+            ];
+            st.lyrics = [(smooth_core::lyrics::Song { app: "MSEdge".into(), title: "Northern Lights".into(), length: 214.0 }, lines.map(|l| (l.0, l.1.into())).into())].into();
+            What::Home
+        }
         "calendar" => What::Calendar,
+        "cities" | "cities-settings" => {
+            st.cfg.feeds.cities = [("Riyadh", 3), ("New York", -4), ("طوكيو", 9), ("Port-au-Prince", -9)].map(|(n, _)| (n.into(), n.into())).to_vec();
+            st.ahead = [1, -6, 8, -17].map(|h| h * 3600).to_vec();
+            if name == "cities" {
+                What::Calendar
+            } else {
+                st.cfg.feeds.cities.truncate(1);
+                st.zones = os::zones::all();
+                st.drafts.insert(Field::City, TextBox::new("to"));
+                What::Settings(Page::Feeds)
+            }
+        }
+        "stopwatch" | "stopwatch-home" | "stopwatch-pill" => {
+            st.timer = Some(Timer { total: 0, ends: Instant::now(), paused: Some(Duration::from_secs(754)), focus: false });
+            (st.code, st.track) = (None, None);
+            match name {
+                "stopwatch" => What::Timer,
+                "stopwatch-home" => What::Home,
+                _ => return Some(vec![]),
+            }
+        }
+        "downs" | "downs-pill" | "downs-twin" | "downs-many" => {
+            let down = |name: &str, got: u64, speed: f64| smooth_core::downs::Down { name: name.into(), got: got << 20, speed: speed * 1048576.0 };
+            st.downs = vec![down("field-recording.zip", 324, 46.2)];
+            if name == "downs-many" {
+                st.downs.extend([down("", 3, 0.4), down("تسجيل المحاضرة الأولى من مقرر الخوارزميات المتقدمة.mp4", 1890, 8.1)]);
+            }
+            st.code = None;
+            if name != "downs-twin" {
+                st.track = None;
+            }
+            match name {
+                "downs-pill" | "downs-twin" => return Some(vec![]),
+                _ => What::Downs,
+            }
+        }
         "todo" => {
             st.tab = Tab::Todo;
             What::Home
@@ -152,11 +199,23 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Home
         }
         "start" => What::Start,
-        "search" => {
-            st.drafts.insert(Field::Search, TextBox::new("no"));
+        s if s == "search" || s.starts_with("search:") => {
+            let typed = s.strip_prefix("search:").unwrap_or("no");
+            st.drafts.insert(Field::Search, TextBox::new(typed));
             st.field = Some(Field::Search);
-            st.results = crate::search::results(st, "no");
+            st.results = crate::search::results(st, typed);
             What::Start
+        }
+        "spaces" | "spaces-start" => {
+            let ids: Vec<String> = st.tasks.iter().map(|t| t.id.clone()).collect();
+            let space =
+                |name: &str, n: usize, quiet| smooth_core::spaces::Space { name: name.into(), apps: ids.iter().skip(n).take(3 + n).cloned().collect(), quiet, here: n == 0, ..Default::default() };
+            st.cfg.spaces = vec![space("Work", 0, false), space("الدراسة", 2, true), space("Video editing and everything else for it", 1, false)];
+            if name == "spaces" {
+                What::Settings(Page::Spaces)
+            } else {
+                What::Start
+            }
         }
         "code" => What::Code,
         "update" | "updating" | "updated" | "stuck" => {
@@ -200,6 +259,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Home
         }
         "switcher" => What::Switcher,
+        "switcher-list" => {
+            st.cfg.general.switcher = smooth_core::config::Switcher::List;
+            What::Switcher
+        }
         "windows" => What::Windows("Notes".into()),
         "carried" => What::Carried(61),
         "quick" => What::Quick(Quick::Main),
@@ -210,6 +273,8 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "weather" => What::Weather,
         "menu" => What::Menu(Menu::App("Notes".into())),
         "menu-start" => What::Menu(Menu::StartApp("Notes".into())),
+        "menu-power" => What::Menu(Menu::Power),
+        "menu-leave" => What::Menu(Menu::Leave(Session::ShutDown)),
         "menu-uninstall" => What::Menu(Menu::Uninstall("Notes".into())),
         "menu-home" => What::Menu(crate::views::settings::bar_menu(st, &What::Home)),
         "menu-memory" => What::Menu(crate::views::settings::bar_menu(st, &What::Widget(Island::Memory))),
@@ -238,13 +303,24 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                     "toast" => st.toast = st.notes.first().map(|n| Toast { note: n.clone(), until: soon, to: To::Sender }),
                     "agent" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Question)]),
                     "agents" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Working), agent("Release notes", Phase::Working)]),
+                    "remind" => {
+                        let mut note = st.notes[0].clone();
+                        (note.app, note.aumid, note.title, note.body) = (smooth_core::APP.into(), String::new(), "Design review".into(), "16:30 · Small room".into());
+                        st.toast = Some(Toast { note, until: soon, to: To::Calendar });
+                    }
                     "code" => {}
                     "over" => st.over = Some(Over::Pill),
                     "paused" => {
                         st.paused_until = Some(soon);
                         st.track.iter_mut().for_each(|t| t.playing = false);
                     }
+                    "ask" | "opening" | "back" | "partly" => {
+                        let stage = [("ask", Return::Ask), ("opening", Return::Opening(2)), ("back", Return::Done(3)), ("partly", Return::Done(2))];
+                        st.back = Some(Back { apps: ["MSEdge", "Notes", "Mail"].map(String::from).into(), stage: stage.iter().find(|s| mode == s.0).unwrap().1, until: soon });
+                    }
                     "volume" => st.volume_until = Some(soon),
+                    "volumeapp" => (st.volume_until, st.volume_of) = (Some(soon), Some(("MSEdge".into(), Some(0.35)))),
+                    "volumenone" => (st.volume_until, st.volume_of) = (Some(soon), Some(("Notes".into(), None))),
                     "timer" => st.timer = Some(Timer { total: 1500, ends: Instant::now() + Duration::from_secs(1112), paused: None, focus: true }),
                     _ => {}
                 }
@@ -479,7 +555,7 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
                 views::body(&mut ui, w);
                 let o = ui.finish();
                 slides(p, &o);
-                if let Some((r, q)) = o.ring {
+                for (r, q) in o.ring.into_iter().chain(o.ring_too) {
                     p.stroke(r, q, 2.0, st.pal.accent);
                 }
                 if let Some(c) = o.caret {
@@ -631,10 +707,13 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let dev = |id: &str, name: &str, h| os::audio::Device { id: id.into(), name: name.into(), headphones: h };
     let ses = |exe: &str, volume, muted| os::audio::Session { exe: exe.into(), volume, muted, playing: true };
     st.sound = os::audio::Sound {
+        stepped: None,
         volume: 0.62,
         muted: false,
         device: "a".into(),
         devices: vec![dev("a", "Headphones", true), dev("b", "Desk speakers", false)],
+        mic: "d".into(),
+        mics: vec![dev("c", "Headset microphone", true), dev("d", "Desk microphone", false)],
         sessions: vec![ses(r"C:\Windows\explorer.exe", 0.8, false), ses(r"C:\Windows\notepad.exe", 0.4, true), ses("", 0.5, false)],
     };
     let wifi = |s: &str, signal, secure, known, connected| os::net::Wifi { ssid: s.into(), signal, secure, known, connected, profile: String::new() };
@@ -658,6 +737,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     st.battery = Some(os::power::Battery { percent: 78, charging: false, plugged: false, saver: false, minutes: Some(312) });
     st.screens = vec![os::power::Screen { monitor: 1, level: 0.7 }];
     st.mode = Some(os::power::Mode::Balanced);
+    st.night = Some(true);
     st.plans = vec![os::power::Plan { id: 1, name: "Balanced".into(), active: true }, os::power::Plan { id: 2, name: "High performance".into(), active: false }];
     const GB: u64 = 1 << 30;
     let disk = |letter, label: &str, free, total| os::stats::Disk { letter, label: label.into(), free: free * GB, total: total * GB };

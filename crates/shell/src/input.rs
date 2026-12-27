@@ -618,18 +618,21 @@ impl App {
 
     fn wheel(&mut self, h: isize, delta: i32, x: i32, y: i32) {
         let Some(n) = self.index(h) else { return };
+        // The pill grows when it shows the volume and pushes the icons along: a pointer that rests still means the same app.
+        let rests = self.wheeled == (x, y) && self.st.volume_until.is_some_and(|t| t > Instant::now());
+        if let Some((id, _)) = self.st.volume_of.clone().filter(|_| rests) {
+            return self.wheel_volume(Some(id), delta);
+        }
+        self.wheeled = (x, y);
         let (x, y) = self.screens[n].point(x, y);
-        let Some((slot, _)) = self.screens[n].hit(&self.st, x, y) else { return };
-        let bar = matches!(self.screens[n].surface(slot).map(|s| &s.what), Some(What::Island(Island::Pill | Island::Status)));
-        if bar {
-            // Fine wheels send many small steps.
-            self.turned += delta;
-            let steps = self.turned / 60;
-            if steps != 0 {
-                self.turned -= steps * 60;
-                self.volume(steps);
+        let Some((slot, place)) = self.screens[n].hit(&self.st, x, y) else { return };
+        if matches!(slot, Slot::Bar(Island::Pill | Island::Status)) {
+            return self.wheel_volume(None, delta);
+        }
+        if let Some(p) = place.filter(|_| slot == Slot::Bar(Island::Apps) && self.st.cfg.bar.app_volume) {
+            if let Some(Act::App(id)) = self.screens[n].spot(slot, p).map(|s| s.0.act.clone()) {
+                return self.wheel_volume(Some(id), delta);
             }
-            return;
         }
         let _ = self.screens[n].with(&self.st, self.motion, slot, |cx, s| {
             let what = s.what.clone();
@@ -639,6 +642,21 @@ impl App {
         self.point(n, Some((x, y)));
         self.point_clip();
     }
+    /// Turn the volume of everything or of one app.
+    fn wheel_volume(&mut self, app: Option<String>, delta: i32) {
+        // Fine wheels send many small steps.
+        self.turned += delta;
+        let steps = self.turned / 60;
+        self.turned -= steps * 60;
+        match app {
+            _ if steps == 0 => {}
+            Some(id) => {
+                let exes = self.st.programs(&id);
+                let _ = self.to.audio.send(audio::Cmd::StepApp(id, exes, steps));
+            }
+            None => self.volume(steps),
+        }
+    }
     /// Louder or quieter, and show how much.
     pub fn volume(&mut self, steps: i32) {
         let _ = self.to.audio.send(audio::Cmd::Step(steps));
@@ -646,9 +664,11 @@ impl App {
         if steps > 0 {
             self.st.sound.muted = false;
         }
-        self.volume_shown();
+        self.volume_shown(None);
     }
-    fn volume_shown(&mut self) {
+    /// Of everything, or of one app.
+    pub fn volume_shown(&mut self, app: Option<(String, Option<f32>)>) {
+        self.st.volume_of = app;
         self.st.volume_until = Some(Instant::now() + Duration::from_millis(1500));
         self.dirty |= topic::SOUND | topic::PILL;
     }
@@ -747,6 +767,7 @@ impl App {
                 self.dirty |= topic::SEARCH;
             }
             Field::Town => self.later(Tick::Towns, 350),
+            Field::City if self.st.zones.is_empty() => self.st.zones = smooth_platform::zones::all(),
             Field::Filter => self.filter_switcher(),
             Field::Clips => self.first_clip(),
             _ => {}
@@ -1008,13 +1029,15 @@ impl App {
                     self.act(if new { Act::NewWindow(id) } else { Act::App(id) }, self.keyboard());
                 }
             }
+            Key::Tile => self.act(Act::Arrange, self.keyboard()),
+            Key::Space(n) => self.act(Act::Space(n), self.keyboard()),
             Key::Language => self.later(Tick::Language, 150),
             Key::VolumeUp => self.volume(2),
             Key::VolumeDown => self.volume(-2),
             Key::Mute => {
                 let _ = self.to.audio.send(audio::Cmd::ToggleMute);
                 self.st.sound.muted ^= true;
-                self.volume_shown();
+                self.volume_shown(None);
             }
             Key::Switch(back) => {
                 if self.st.switch.is_empty() {

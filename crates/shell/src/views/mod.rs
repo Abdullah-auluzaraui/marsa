@@ -2,6 +2,7 @@
 pub mod bar;
 pub mod call;
 pub mod clips;
+mod downs;
 pub mod home;
 pub mod menu;
 pub mod quick;
@@ -58,6 +59,8 @@ pub fn title(st: &State, w: &What) -> String {
         What::Start => tr("Start").into(),
         What::Code => tr("Login code").into(),
         What::Clips => tr("Clipboard").into(),
+        What::Downs => tr("Downloads").into(),
+        What::Island(smooth_core::config::Island::Twin) if st.twin() == Some(Twin::Downs) => tr("Downloads").into(),
         What::Shot => tr("Screenshot").into(),
         What::Update => tr("New version").into(),
         What::Quick(_) => tr("Quick settings").into(),
@@ -68,6 +71,7 @@ pub fn title(st: &State, w: &What) -> String {
         What::Welcome(_) => smooth_core::i18n::tr(smooth_core::APP).into(),
         What::Switcher => tr("Switch windows").into(),
         What::Menu(Menu::Uninstall(id)) => menu::question(st, id),
+        What::Menu(Menu::Leave(s)) => menu::leave(*s).1.into(),
         What::Menu(_) => tr("Menu").into(),
         What::Tip(t) => t.clone(),
         What::Island(i) if st.cfg.bar.together().contains(i) => tr("Disk, memory and processor").into(),
@@ -81,10 +85,10 @@ pub fn topics(w: &What) -> u32 {
     use topic::*;
     match w {
         What::Island(I::Pill) => PILL | MEDIA | TIMER | NOTES | ICONS | AGENDA | CLOCK | SOUND | LISTS | CALL,
-        What::Island(I::Twin) => TIMER | MEDIA | CALL | ICONS,
+        What::Island(I::Twin) => TIMER | MEDIA | CALL | ICONS | PILL | AGENDA | CLOCK,
         What::Timer => TIMER | VIEW,
         What::Call => CALL | SOUND | ICONS | VIEW,
-        What::Island(I::Status) => CLOCK | NET | SOUND | POWER | WEATHER | PRIVACY | KEYS,
+        What::Island(I::Status) => NOTES | CLOCK | NET | SOUND | POWER | WEATHER | PRIVACY | KEYS,
         What::Island(I::Apps) | What::Widget(I::Apps) => APPS | ICONS,
         What::Island(I::Memory | I::Cpu | I::Disk | I::Network) => STATS,
         What::Widget(I::Memory | I::Cpu | I::Disk | I::Network) => STATS | ICONS,
@@ -98,6 +102,7 @@ pub fn topics(w: &What) -> u32 {
         What::Start => SEARCH | ICONS | APPS | EDIT | VIEW,
         What::Code => PILL | VIEW,
         What::Clips => LISTS | ICONS | EDIT | VIEW | CLOCK,
+        What::Downs => PILL,
         What::Shot => PILL | LISTS | ICONS | VIEW,
         What::Update => UPDATE | VIEW,
         What::Switcher => VIEW | ICONS | EDIT,
@@ -119,11 +124,14 @@ pub fn key(st: &State, ctx: Ctx, w: &What) -> String {
         What::Island(i) if ctx.folded == Some(*i) => format!("folded{}", st.cover().map_or("", |_| st.track.as_ref().map_or("", |t| t.title.as_str()))),
         // The same as the timer has in the first pill: one becomes the other.
         What::Island(I::Twin) if st.twin() == Some(Twin::Timer) => TIMED.into(),
+        What::Island(I::Twin) if st.twin() == Some(Twin::Downs) => "downs".into(),
         What::Island(I::Twin) => "call".into(),
         What::Island(I::Pill) => match st.pill() {
             Pill::Media => format!("m{}", st.track.as_ref().map_or("", |t| t.title.as_str())),
             Pill::Shot => format!("s{}", st.shot.map_or(0, |s| s.id)),
             Pill::Timer => TIMED.into(),
+            Pill::Volume => format!("v{}", st.volume_of.as_ref().map_or("", |v| v.0.as_str())),
+            Pill::Back => format!("b{:?}", st.back.as_ref().map(|b| std::mem::discriminant(&b.stage))),
             Pill::Toast => st.toast.as_ref().map_or(String::new(), |t| format!("t{}{}", t.note.id, t.note.title)),
             p => format!("{p:?}"),
         },
@@ -153,6 +161,7 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
         What::Start => start::size(st, ctx),
         What::Code => bar::CODE_SIZE,
         What::Clips => clips::size(ctx),
+        What::Downs => downs::size(st),
         What::Shot => clips::shot_size(st),
         What::Update => update::size(st, sh, ctx),
         What::Switcher => switcher::size(st, ctx),
@@ -206,6 +215,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
         What::Start => start::draw(ui),
         What::Code => bar::code(ui),
         What::Clips => clips::draw(ui),
+        What::Downs => downs::draw(ui),
         What::Shot => clips::shot(ui),
         What::Update => update::draw(ui),
         What::Switcher => switcher::draw(ui),

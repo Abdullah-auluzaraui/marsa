@@ -95,6 +95,10 @@ impl App {
                     jobs::uninstall(&self.link, a);
                 }
             }
+            Act::Arrange => self.arrange(self.here()),
+            Act::Space(n) => self.space(n),
+            Act::SpaceBack => self.space_back(),
+            Act::SpaceTake(n) => self.space_take(n),
             Act::HideApp(id) => self.set(|c| c.bar.hidden_apps.push(id)),
             Act::ChooseIcon(id) => {
                 self.close(false);
@@ -156,12 +160,12 @@ impl App {
                 let _ = self.to.media.send(c);
             }
             Act::Timer(s) => self.timer(s, false),
-            Act::Focus => self.timer(self.st.cfg.home.focus_minutes * 60, true),
+            Act::Focus => self.timer(self.st.cfg.home.focus_minutes.max(1) * 60, true),
             Act::Call(c) => drop(self.to.discord.send(c)),
             Act::TimerPause => {
                 if let Some(t) = &mut self.st.timer {
                     match t.paused.take() {
-                        Some(left) => t.ends = Instant::now() + left,
+                        Some(left) => t.resume(left),
                         None => t.paused = Some(t.left()),
                     }
                 }
@@ -173,6 +177,17 @@ impl App {
                 self.cancel(Tick::Second);
             }
 
+            Act::Waiting => {
+                self.set_field(None);
+                let there = self.is_open(&What::Home, at.monitor) && !self.soft;
+                let on = std::mem::replace(&mut self.st.tab, Tab::Notes) == Tab::Notes;
+                self.dirty |= topic::VIEW;
+                if !there || on && !self.st.large {
+                    self.act(Act::Toggle(What::Home), at);
+                }
+                // The large song has no lists.
+                self.st.large = false;
+            }
             Act::Tab(t) => {
                 self.set_field(None);
                 self.st.tab = t;
@@ -288,6 +303,13 @@ impl App {
                 let _ = self.to.net.send(net::Cmd::WifiPower(on));
                 self.dirty |= topic::NET;
             }
+            Act::NightLight => {
+                if power::flip_night().is_none() {
+                    return self.act(Act::Url(NIGHT.into()), at);
+                }
+                self.st.night = power::night();
+                self.dirty |= topic::POWER;
+            }
             Act::Bluetooth(on) => {
                 self.st.net.bluetooth = Some(on);
                 let _ = self.to.net.send(net::Cmd::BluetoothPower(on));
@@ -309,6 +331,11 @@ impl App {
             }
             Act::Output(id) => {
                 self.st.sound.device.clone_from(&id);
+                let _ = self.to.audio.send(audio::Cmd::Device(id));
+                self.dirty |= topic::SOUND;
+            }
+            Act::Microphone(id) => {
+                self.st.sound.mic.clone_from(&id);
                 let _ = self.to.audio.send(audio::Cmd::Device(id));
                 self.dirty |= topic::SOUND;
             }
@@ -381,6 +408,11 @@ impl App {
                 self.set_field(None);
                 self.set(|c| c.weather.town = Some(t));
             }
+            Act::City(name, zone) => {
+                self.st.drafts.insert(Field::City, TextBox::default());
+                self.set_field(None);
+                self.set(|c| c.feeds.cities.push((name, zone)));
+            }
             Act::Set(f) => self.set(|c| f(c)),
             Act::Autostart(on) => {
                 if let Err(e) = crate::install::set_autostart(on) {
@@ -410,6 +442,8 @@ impl App {
                 self.close(false);
                 crate::pick::colour(&self.link);
             }
+            Act::BringBack(true) => self.bring_back(),
+            Act::BringBack(false) => self.stay(),
             Act::Quit => self.quit(),
             Act::RestartExplorer => util::thread("explorer", || {
                 let mut pids: Vec<u32> = taskbar::explorer_bars().into_iter().map(wins::pid).collect();
@@ -494,7 +528,7 @@ impl App {
         });
     }
     fn timer(&mut self, secs: i64, focus: bool) {
-        self.st.timer = Some(Timer { total: secs, ends: Instant::now() + Duration::from_secs(secs.max(1) as u64), paused: None, focus });
+        self.st.timer = Some(Timer { total: secs, ends: Instant::now() + Duration::from_secs(secs as u64), paused: None, focus });
         self.cancel(Tick::Second);
         self.dirty |= topic::TIMER;
         if self.panel() == Some(&What::Start) {
@@ -562,7 +596,11 @@ impl App {
                         self.todos_changed();
                     }
                     (_, m) => {
-                        self.st.own.push(OwnEvent { title: e.title, start: day.at(m.unwrap_or(0)) });
+                        let start = day.at(m.unwrap_or(0));
+                        if self.st.cfg.feeds.remind.ahead().is_some_and(|a| start - a <= util::local_now()) {
+                            self.soon.push(start);
+                        }
+                        self.st.own.push(OwnEvent { title: e.title, start });
                         self.events_changed();
                     }
                 }
@@ -588,6 +626,14 @@ impl App {
                 self.set_field(None);
                 self.dirty |= topic::VIEW;
             }
+            Field::City => {
+                let first = smooth_core::zones::cities(&self.st.zones, &text).first().map(|(n, z)| (n.to_string(), z.to_string()));
+                if let Some((n, z)) = first.filter(|_| !text.is_empty()) {
+                    clear(self);
+                    self.set_field(None);
+                    self.set(|c| c.feeds.cities.push((n, z)));
+                }
+            }
             Field::Town => {
                 if let Some(t) = self.st.towns.first().cloned() {
                     clear(self);
@@ -608,6 +654,12 @@ impl App {
                         }
                     });
                 }
+            }
+            Field::Space if text.is_empty() => {}
+            Field::Space => {
+                clear(self);
+                self.set_field(None);
+                self.new_space(&text);
             }
             Field::Limits => {
                 // Explorer copies paths in quotes.

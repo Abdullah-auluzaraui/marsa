@@ -28,6 +28,14 @@ pub fn question(st: &State, id: &str) -> String {
     };
     tr("Uninstall {}?").replace("{}", &name)
 }
+/// How each way to end is drawn, asked about and called.
+pub fn leave(s: Session) -> (char, &'static str, &'static str) {
+    match s {
+        Session::SignOut => (g::SIGN_OUT, tr("Sign out now?"), tr("Sign out")),
+        Session::Restart => (g::RESTART, tr("Restart now?"), tr("Restart")),
+        _ => (g::POWER, tr("Shut down now?"), tr("Shut down")),
+    }
+}
 fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
     let i = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: false });
     let bad = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: true });
@@ -82,6 +90,10 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
             let first = Item { glyph: QUESTION, label: question(st, id), act: Act::None, bad: false };
             vec![Some(first), None, bad(g::DELETE, tr("Uninstall"), Act::Uninstall(id.clone())), i(g::CLOSE, tr("Cancel"), Act::None)]
         }
+        Menu::Leave(s) => {
+            let (glyph, ask, name) = leave(*s);
+            vec![i(QUESTION, ask, Act::None), None, bad(glyph, name, Act::Session(*s)), i(g::CLOSE, tr("Cancel"), Act::None)]
+        }
         Menu::File(path) => {
             vec![i(g::WINDOW, tr("Open"), Act::Url(path.clone())), i(g::FOLDER, tr("Show in folder"), Act::Reveal(path.clone())), i(g::COPY, tr("Copy the path"), Act::Copy(path.clone()))]
         }
@@ -101,6 +113,7 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
                 i(g::SETTINGS, tr("All settings"), Act::Open(What::Settings(Page::General))),
                 i(g::APPS, tr("What is on the bar"), Act::Open(What::Settings(Page::Bar))),
                 None,
+                i(g::TILE, tr("Arrange windows"), Act::Arrange),
                 i(g::SPEED, tr("Task Manager"), Act::Url("taskmgr.exe".into())),
                 i(g::RESTART, tr("Restart Explorer"), Act::RestartExplorer),
                 None,
@@ -118,16 +131,17 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
         Menu::Power => vec![
             i(g::LOCK, tr("Lock"), Act::Session(Session::Lock)),
             i(g::MOON, tr("Sleep"), Act::Session(Session::Sleep)),
-            i(g::SIGN_OUT, tr("Sign out"), Act::Session(Session::SignOut)),
+            i(g::SIGN_OUT, tr("Sign out…"), Act::Open(What::Menu(Menu::Leave(Session::SignOut)))),
             None,
-            i(g::RESTART, tr("Restart"), Act::Session(Session::Restart)),
-            i(g::POWER, tr("Shut down"), Act::Session(Session::ShutDown)),
+            i(g::RESTART, tr("Restart…"), Act::Open(What::Menu(Menu::Leave(Session::Restart)))),
+            i(g::POWER, tr("Shut down…"), Act::Open(What::Menu(Menu::Leave(Session::ShutDown)))),
         ],
         Menu::Tabs => {
             let mut v = vec![i(QUESTION, tr("Where is it playing?"), Act::None)];
             v.extend(st.tabs.iter().enumerate().map(|(n, t)| i(g::GLOBE, &t.name, Act::SourceTab(n))));
             v
         }
+        Menu::Space(n) => vec![i(g::APPS, tr("Use the open apps"), Act::SpaceTake(*n)), i(g::SETTINGS, tr("Spaces"), Act::Open(What::Settings(Page::Spaces)))],
         Menu::Tray(pid) => vec![bad(g::STOP, tr("End task"), Act::EndProcess(*pid))],
         Menu::Stash(id) => {
             let Some(x) = st.stash.items.iter().find(|i| i.id == *id) else { return vec![] };

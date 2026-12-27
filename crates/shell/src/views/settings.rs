@@ -24,6 +24,7 @@ fn page(p: Page) -> (char, &'static str) {
         Page::Bar => (g::APPS, tr("Bar")),
         Page::Home => (g::HOME, tr("Home panel")),
         Page::Search => (g::SEARCH, tr("Start and search")),
+        Page::Spaces => (g::SPACE, tr("Spaces")),
         Page::Alerts => (g::BELL, tr("Notifications")),
         Page::Keys => (g::KEYBOARD, tr("Shortcuts")),
         Page::Ai => (g::BOLT, tr("AI limits")),
@@ -190,17 +191,22 @@ pub fn island_name(i: Island) -> &'static str {
 pub fn goal(st: &State, w: &What) -> Option<Goal> {
     let (page, row, name) = match w {
         What::Island(Island::Pill) => match st.pill() {
+            Pill::Toast if st.toast.as_ref().is_some_and(|t| t.to == To::Calendar) => (Page::Feeds, tr("Remind me"), tr("Reminders")),
             Pill::Toast => (Page::Alerts, "", tr("Notifications")),
             Pill::Agents => (Page::Alerts, tr("Agents"), "T3 Code"),
+            Pill::Back => (Page::General, tr("Open apps again after a restart"), tr("Last session")),
             Pill::Shot => return goal(st, &What::Shot),
             Pill::Code => return goal(st, &What::Code),
-            Pill::Next(_) => return goal(st, &What::Calendar),
+            Pill::Next(..) => return goal(st, &What::Calendar),
             Pill::Timer => return goal(st, &What::Timer),
+            Pill::Downs => return goal(st, &What::Downs),
             _ => return goal(st, &What::Home),
         },
         What::Home => (Page::Home, "", tr("Home panel")),
         What::Island(Island::Twin) if st.call.is_some() => (Page::Home, tr("Voice call"), tr("Voice call")),
         What::Call => (Page::Home, tr("Voice call"), tr("Voice call")),
+        What::Island(Island::Twin) if st.twin() == Some(Twin::Downs) => return goal(st, &What::Downs),
+        What::Downs => (Page::Home, tr("Downloads"), tr("Downloads")),
         What::Timer | What::Island(Island::Twin) => (Page::Home, tr("Timer and focus"), tr("Timer")),
         What::Shot => (Page::Alerts, tr("Screenshots"), tr("Screenshots")),
         What::Code => (Page::Alerts, tr("Offer login codes"), tr("Login code")),
@@ -237,6 +243,11 @@ fn rows(l: &mut List, p: Page) {
             l.pick(tr("Size"), "", picks!(cfg.general.size, general.size; tr("Small") => Size::Small, tr("Normal") => Size::Normal, tr("Large") => Size::Large, tr("Larger") => Size::Larger));
             l.section("Windows");
             l.switch(tr("Start with Windows"), "", st.autostart, Act::Autostart(!st.autostart));
+            l.pick(
+                tr("Open apps again after a restart"),
+                tr("And put their windows where they were"),
+                picks!(cfg.general.again, general.again; tr("Never") => Again::Never, tr("Ask") => Again::Ask, tr("Always") => Again::Always),
+            );
             l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
             l.toggle(tr("Step aside for games"), tr("Hides everything while a game is full screen and leaves it every key but the Windows key"), cfg.games.step_aside, |c| c.games.step_aside ^= true);
         }
@@ -293,6 +304,7 @@ fn rows(l: &mut List, p: Page) {
             }
             l.section(tr("Apps"));
             l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);
+            l.toggle(tr("Volume of an app with the wheel"), tr("Scroll over its icon; the pill shows how loud it is"), cfg.bar.app_volume, |c| c.bar.app_volume ^= true);
             l.toggle(tr("Show names while pointing"), "", cfg.bar.labels, |c| c.bar.labels ^= true);
             for id in &cfg.bar.hidden_apps {
                 let k = id.clone();
@@ -305,6 +317,7 @@ fn rows(l: &mut List, p: Page) {
             if cfg.home.media {
                 l.toggle(tr("Remember the size of the song"), tr("The panel opens the way you left it: large or small"), cfg.home.keep_music_size, |c| c.home.keep_music_size ^= true);
                 l.toggle(tr("Find clear covers"), tr(CLEAR), cfg.home.clear_covers, |c| c.home.clear_covers ^= true);
+                l.toggle(tr("Words of the song"), tr("Shown in time on the large song. Sends the title and the artist to LRCLIB"), cfg.home.lyrics, |c| c.home.lyrics ^= true);
             }
             l.toggle(tr("Timer and focus"), "", cfg.home.timer, |c| c.home.timer ^= true);
             l.toggle(tr("Voice call"), tr("Shows your call in Discord, with a key for the microphone"), cfg.home.call, |c| c.home.call ^= true);
@@ -314,6 +327,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Stash"), tr("Remembers what you copied"), cfg.home.stash, |c| c.home.stash ^= true);
             l.toggle(tr("To do"), "", cfg.home.todo, |c| c.home.todo ^= true);
             l.toggle(tr("Notifications"), "", cfg.home.notifications, |c| c.home.notifications ^= true);
+            l.toggle(tr("Downloads"), tr("What your browser is fetching, and a word when it is there"), cfg.home.downloads, |c| c.home.downloads ^= true);
             l.section(tr("Focus"));
             l.pick(tr("Length"), "", picks!(cfg.home.focus_minutes, home.focus_minutes; "15" => 15, "25" => 25, "45" => 45, "60" => 60, "90" => 90));
             l.toggle(tr("Sound when the time is up"), tr("For the timer and for focus"), cfg.home.timer_sound, |c| c.home.timer_sound ^= true);
@@ -330,7 +344,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Show recent files"), "", cfg.search.recent, |c| c.search.recent ^= true);
             l.toggle(tr("Show all apps"), tr("Without them only the pinned ones; search still finds everything"), cfg.search.all_apps, |c| c.search.all_apps ^= true);
             l.section(tr("Good to know"));
-            l.note(tr("Type a sum to calculate it, “timer 10” to start a timer, “yt”, “gh”, “wiki” or “maps” and a few words to search there."));
+            l.note(tr("Type a sum to calculate it, “10 km in miles” to convert, “timer 10” to start a timer, “yt”, “gh”, “wiki” or “maps” and a few words to search there."));
         }
         Page::Alerts => {
             l.section(tr("Notifications"));
@@ -338,6 +352,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Show in the pill"), "", cfg.alerts.in_pill, |c| c.alerts.in_pill ^= true);
             let sec = |n: u32| format!("{n} {}", tr("s"));
             l.pick(tr("For how long"), "", picks!(cfg.alerts.seconds, alerts.seconds; &sec(4) => 4, &sec(6) => 6, &sec(10) => 10, &sec(20) => 20));
+            l.toggle(tr("Count on the bar"), tr("Beside the clock; a click shows them"), cfg.alerts.count, |c| c.alerts.count ^= true);
             l.toggle(tr("Offer login codes"), tr("A code from a message is one click from the clipboard"), cfg.alerts.codes, |c| c.alerts.codes ^= true);
             l.toggle(tr("Screenshots"), tr("They wait in the pill for a moment, to be dragged where you need them"), cfg.alerts.shots, |c| c.alerts.shots ^= true);
             l.section("T3 Code");
@@ -356,10 +371,30 @@ fn rows(l: &mut List, p: Page) {
             }
             l.button(tr("Windows shows its own banners too"), tr("You can switch them off there"), tr("Open settings"), Act::Url("ms-settings:notifications".into()));
         }
+        Page::Spaces => {
+            l.section(tr("Apps that belong together"));
+            l.field(tr("New space"), tr("Named and saved with Enter; it takes the apps that are open now"), Field::Space, tr("Work"));
+            for (n, s) in cfg.spaces.iter().enumerate() {
+                l.section(&s.name);
+                // A second click may come after the space has gone.
+                let change = |f: fn(&mut smooth_core::spaces::Space)| Act::Set(Rc::new(move |c| c.spaces.get_mut(n).into_iter().for_each(f)));
+                l.button(tr("Apps"), &crate::search::apps_of(st, s), tr("Use the open apps"), Act::SpaceTake(n));
+                l.switch(tr("Leave other windows open"), "", s.keep, change(|s| s.keep ^= true));
+                l.switch(tr("Do not disturb"), tr("Until you go to another space"), s.quiet, change(|s| s.quiet ^= true));
+                let keys = if n < 9 { format!("Win + Alt + {}", n + 1) } else { String::new() };
+                l.button(tr("Go there"), &keys, tr("Open"), Act::Space(n));
+                l.button(tr("Remove this space"), tr("Its apps stay as they are"), tr("Remove"), Act::Set(Rc::new(move |c| drop((n < c.spaces.len()).then(|| c.spaces.remove(n))))));
+            }
+            l.note(tr("Going to a space opens its apps and puts away the windows of others. Start and the search know them too."));
+        }
         Page::Keys => {
             l.section(tr("Taken over from Windows"));
-            l.toggle(tr("Windows key"), tr("Start, Win+1–9, Win+A, Win+B, Win+S"), cfg.general.win_key, |c| c.general.win_key ^= true);
+            l.toggle(tr("Windows key"), tr("Start, Win+1–9, Win+A, Win+B, Win+S, Win+T"), cfg.general.win_key, |c| c.general.win_key ^= true);
             l.toggle("Alt+Tab", tr("Live window switcher; type to filter, Del closes"), cfg.general.alt_tab, |c| c.general.alt_tab ^= true);
+            if cfg.general.alt_tab {
+                use smooth_core::config::Switcher::*;
+                l.pick(tr("How it looks"), "", picks!(cfg.general.switcher, general.switcher; tr("Pictures") => Grid, tr("List") => List));
+            }
             l.toggle(tr("Volume keys"), tr("The pill shows the volume instead of the Windows bubble"), cfg.general.media_keys, |c| c.general.media_keys ^= true);
             l.toggle(
                 "Win+V",
@@ -372,9 +407,11 @@ fn rows(l: &mut List, p: Page) {
                 ("Win", tr("Start and search")),
                 ("Win + 1…9", tr("Open or switch to an app on the bar")),
                 ("Win + Shift + 1…9", tr("New window of that app")),
+                ("Win + Alt + 1…9", tr("Go to a space")),
                 ("Win + A", tr("Quick settings")),
                 ("Win + B", tr("Apps in the background")),
                 ("Win + V", tr("What you copied")),
+                ("Win + T", tr("Windows side by side, and back")),
                 ("Alt + Tab", tr("Switch windows")),
                 ("Ctrl + ↵", tr("Open a result as administrator")),
                 ("Esc", tr("Close")),
@@ -465,6 +502,34 @@ fn rows(l: &mut List, p: Page) {
                 );
             }
             l.field(tr("Add a calendar"), tr("Private .ics address from Google, Outlook or Apple"), Field::Calendar, "https://…");
+            l.pick(
+                tr("Remind me"),
+                tr("The pill says when an event is due"),
+                picks!(cfg.feeds.remind, feeds.remind; tr("At the start") => Remind::Start, tr("10 min before") => Remind::Before, tr("Off") => Remind::Off),
+            );
+            if cfg.feeds.remind != Remind::Off {
+                l.toggle(tr("Sound of a reminder"), tr("Silent while you focus or do not want to be disturbed"), cfg.feeds.remind_sound, |c| c.feeds.remind_sound ^= true);
+            }
+            for (i, (name, _)) in cfg.feeds.cities.iter().enumerate() {
+                l.button(
+                    name,
+                    tr("In the calendar"),
+                    tr("Remove"),
+                    Act::Set(Rc::new(move |c| {
+                        if i < c.feeds.cities.len() {
+                            c.feeds.cities.remove(i);
+                        }
+                    })),
+                );
+            }
+            // As many as the calendar has room for.
+            if cfg.feeds.cities.len() < 4 {
+                l.field(tr("The time elsewhere"), tr("A large city; shown in the calendar"), Field::City, tr("Search for a city"));
+                let typed = st.draft(Field::City).trim();
+                for (n, z) in smooth_core::zones::cities(&st.zones, typed).into_iter().take(if typed.is_empty() { 0 } else { 5 }) {
+                    l.button(n, st.zones.iter().find(|x| x.0 == z).map_or("", |x| &x.1), tr("Choose"), Act::City(n.into(), z.into()));
+                }
+            }
             l.section(tr("Weather"));
             match &cfg.weather.town {
                 Some(t) => l.button(
@@ -487,7 +552,7 @@ fn rows(l: &mut List, p: Page) {
             l.note(tr("There is no account and no tracking. Notes, codes, clipboard and screen time live in one folder on this PC and are never sent anywhere."));
             l.toggle(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
             l.section(tr("What goes online"));
-            l.note(tr("GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub, clear covers (the title and the artist go to Apple and YouTube). Web searches open in your browser."));
+            l.note(tr("GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub, clear covers (the title and the artist go to Apple and YouTube), the words of songs (the same goes to LRCLIB). Web searches open in your browser."));
             l.button(tr("Your data"), "", tr("Open folder"), Act::Url(smooth_platform::util::data_dir().to_string_lossy().into_owned()));
         }
         Page::About => {
@@ -550,7 +615,7 @@ mod tests {
     fn goals_lead_to_rows_that_exist() {
         let source = include_str!("settings.rs").split("fn rows(").nth(1).unwrap();
         let st = State::new(Config::default(), smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, tongue: Default::default() });
-        let panels = [What::Home, What::Timer, What::Call, What::Island(Island::Twin), What::Shot, What::Code, What::Calendar, What::Weather, What::Start, What::Clips];
+        let panels = [What::Home, What::Timer, What::Call, What::Island(Island::Twin), What::Shot, What::Code, What::Calendar, What::Weather, What::Start, What::Clips, What::Downs];
         for w in panels.into_iter().chain(Island::ALL.iter().map(|i| What::Widget(*i))) {
             let Some(to) = goal(&st, &w) else { continue };
             let island = Island::ALL.iter().any(|i| !i.fixed() && island_name(*i) == to.row);

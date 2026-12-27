@@ -68,6 +68,8 @@ pub mod g {
     pub const BRUSH: char = '\u{E771}';
     pub const APPS: char = '\u{E71D}';
     pub const INFO: char = '\u{E946}';
+    pub const TILE: char = '\u{F0E2}';
+    pub const SPACE: char = '\u{E7C4}';
     pub const LINK: char = '\u{E71B}';
     pub const SHIELD: char = '\u{EA18}';
     pub const PICTURE: char = '\u{E8B9}';
@@ -179,8 +181,8 @@ pub enum Drawn {
     Halo(Color),
     /// How much of a timer is left, and what it is for.
     Ring(f32, char),
-    /// Words that come and go by themselves: size and colour.
-    Words(String, f32, Color),
+    /// Words that come and go by themselves: size, weight and colour.
+    Words(String, f32, u16, Color),
     /// A few words and a glyph, where they lie on a cover.
     Label(String, char, Color),
 }
@@ -201,7 +203,7 @@ impl PartialEq for Drawn {
             (Drawn::Halo(a), Drawn::Halo(b)) => a == b,
             (Drawn::Face(a), Drawn::Face(b)) => a == b,
             (Drawn::Ring(a, g), Drawn::Ring(b, h)) => a == b && g == h,
-            (Drawn::Words(a, s, x), Drawn::Words(b, t, y)) => a == b && s == t && x == y,
+            (Drawn::Words(a, s, w, x), Drawn::Words(b, t, v, y)) => a == b && s == t && w == v && x == y,
             (Drawn::Label(a, g, x), Drawn::Label(b, h, y)) => a == b && g == h && x == y,
             _ => false,
         }
@@ -257,6 +259,8 @@ pub struct Out {
     pub caret: Option<Rect>,
     /// The selection frame; it glides between places.
     pub ring: Option<(Rect, f32)>,
+    /// The same for a second choice in one scrolled part.
+    pub ring_too: Option<(Rect, f32)>,
     pub sprites: Vec<Sprite>,
     pub slides: Vec<Glider>,
     pub wave: Option<(Rect, Color)>,
@@ -325,7 +329,9 @@ impl<'a, 'p> Ui<'a, 'p> {
         o.edits.iter_mut().for_each(|e| e.1 = p.flip(e.1));
         o.body = o.body.map(|(r, h)| (p.flip(r), h));
         o.under = o.under.map(|(r, k)| (p.flip(r), k));
-        o.ring = o.ring.map(|(r, q)| (p.flip(r), q));
+        for ring in [&mut o.ring, &mut o.ring_too].into_iter().flatten() {
+            ring.0 = p.flip(ring.0);
+        }
         o.wave = o.wave.map(|(r, c)| (p.flip(r), c));
         o.marquee = o.marquee.map(|(r, t, s)| (p.flip(r), t, s));
         o.caret = o.caret.map(|r| p.flip(r));
@@ -606,7 +612,7 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
             p.ring(r.cx(), r.cy(), r.h * 0.43, r.h * 0.107, *left, c.accent, c.track);
             p.icon(*glyph, r, r.h * 0.39, c.dim);
         }
-        Drawn::Words(words, size, ink) => p.text(words, r, Ui::style(*size, 400, *ink, Align::Left)),
+        Drawn::Words(words, size, weight, ink) => p.text(words, r, Ui::style(*size, *weight, *ink, Align::Left)),
         // Four drops around a point.
         Drawn::Mark => {
             for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {

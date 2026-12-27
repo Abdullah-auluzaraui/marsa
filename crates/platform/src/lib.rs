@@ -7,6 +7,7 @@ pub mod apps;
 pub mod audio;
 pub mod clipboard;
 pub mod discord;
+pub mod downs;
 pub mod files;
 pub mod image;
 pub mod keys;
@@ -25,6 +26,7 @@ pub mod util;
 pub mod wallpaper;
 pub mod web;
 pub mod wins;
+pub mod zones;
 
 use std::sync::Arc;
 

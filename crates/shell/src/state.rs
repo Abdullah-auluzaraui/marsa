@@ -35,6 +35,8 @@ pub enum What {
     Code,
     /// What was copied, to choose from.
     Clips,
+    /// Files on their way.
+    Downs,
     /// The screenshot that was just taken.
     Shot,
     /// A new version, and what is new in it.
@@ -76,11 +78,14 @@ pub enum Menu {
     /// Of the Start button.
     Start,
     Power,
+    /// Asks before everything open is closed.
+    Leave(Session),
     Stash(u64),
     /// A program that may have nothing but its icon in the notification area.
     Tray(u32),
     /// Which tab the music comes from.
     Tabs,
+    Space(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,6 +95,7 @@ pub enum Page {
     Bar,
     Home,
     Search,
+    Spaces,
     Alerts,
     Keys,
     Ai,
@@ -98,7 +104,7 @@ pub enum Page {
     About,
 }
 impl Page {
-    pub const ALL: [Page; 11] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
+    pub const ALL: [Page; 12] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Spaces, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
 }
 
 /// Where in the settings something is decided.
@@ -132,16 +138,22 @@ pub enum Field {
     Timer,
     WifiPassword,
     Town,
+    City,
     Github,
     Calendar,
     /// A file or address with limits.
     Limits,
     Name,
+    /// The name of a new space.
+    Space,
     Font,
     Filter,
     /// The search in what was copied.
     Clips,
 }
+
+/// Where Windows has everything about it.
+pub const NIGHT: &str = "ms-settings:nightlight";
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Slide {
@@ -186,6 +198,14 @@ pub enum Act {
     HideApp(String),
     ChooseIcon(String),
     ResetIcon(String),
+    /// Windows side by side, and back.
+    Arrange,
+    /// Go to a space.
+    Space(usize),
+    /// As it was before that.
+    SpaceBack,
+    /// It holds what is open now.
+    SpaceTake(usize),
     CloseApp(String),
     EndTask(String),
     EndProcess(u32),
@@ -205,6 +225,8 @@ pub enum Act {
     Call(os::discord::Cmd),
     TimerStop,
     Tab(Tab),
+    /// The notifications in the home panel, or away again.
+    Waiting,
     /// Copy it and put it where the user was writing.
     Paste(u64),
     StashCopy(u64),
@@ -231,10 +253,12 @@ pub enum Act {
     Result(usize),
     Session(Session),
     Wifi(bool),
+    NightLight,
     Bluetooth(bool),
     Connect(String, bool),
     Disconnect,
     Output(String),
+    Microphone(String),
     Mute,
     MuteApp(String, bool),
     Mode(os::power::Mode),
@@ -247,6 +271,8 @@ pub enum Act {
     Reveal(String),
     Copy(String),
     Town(Town),
+    /// Its name and time zone.
+    City(String, String),
     Set(Change),
     Autostart(bool),
     ClaudeSetup,
@@ -256,6 +282,8 @@ pub enum Act {
     ColorPicker,
     NextLanguage,
     Quit,
+    /// Open again what was open before the restart, or do not.
+    BringBack(bool),
     RestartExplorer,
 }
 
@@ -294,14 +322,39 @@ impl Hit {
 
 #[derive(Clone, Debug)]
 pub struct Timer {
+    /// Seconds; 0 is a stopwatch.
     pub total: i64,
+    /// Or when it began.
     pub ends: Instant,
     pub paused: Option<Duration>,
     pub focus: bool,
 }
 impl Timer {
     pub fn left(&self) -> Duration {
-        self.paused.unwrap_or_else(|| self.ends.saturating_duration_since(Instant::now()))
+        self.paused.unwrap_or_else(|| if self.up() { self.ends.elapsed() } else { self.ends.saturating_duration_since(Instant::now()) })
+    }
+    /// It counts up, and has no end.
+    pub fn up(&self) -> bool {
+        self.total == 0
+    }
+    /// What it says.
+    pub fn reads(&self) -> String {
+        let s = self.left().as_secs_f32();
+        smooth_core::date::countdown(if self.up() { s.floor() } else { s.ceil() } as i64)
+    }
+    /// How much of the ring is there: what is left, or the seconds of this minute.
+    pub fn part(&self) -> f32 {
+        let s = self.left().as_secs_f32();
+        if self.up() {
+            s % 60.0 / 60.0
+        } else {
+            s / self.total as f32
+        }
+    }
+    /// Goes on from what was `left`.
+    pub fn resume(&mut self, left: Duration) {
+        let now = Instant::now();
+        self.ends = if self.up() { now.checked_sub(left).unwrap_or(now) } else { now + left };
     }
 }
 
@@ -320,6 +373,33 @@ pub enum To {
     /// A thread of T3 Code.
     Thread(String),
     Update,
+    Calendar,
+    /// Back out of a space.
+    Before,
+    /// A file, in its folder.
+    File(String),
+}
+
+/// Bringing back what was open before a restart.
+#[derive(Clone, Debug)]
+pub struct Back {
+    pub apps: Vec<String>,
+    pub stage: Return,
+    pub until: Instant,
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Return {
+    Ask,
+    /// How many are there already.
+    Opening(usize),
+    Done(usize),
+}
+impl Back {
+    pub fn finish(&mut self) {
+        if let Return::Opening(n) = self.stage {
+            (self.stage, self.until) = (Return::Done(n), Instant::now() + Duration::from_secs(4));
+        }
+    }
 }
 
 /// What is known about new versions.
@@ -384,9 +464,12 @@ pub enum Pill {
     Toast,
     Shot,
     Code,
+    Back,
     Timer,
     Media,
-    Next(usize),
+    /// What comes next in the calendar, and when.
+    Next(String, i64),
+    Downs,
     Idle,
 }
 
@@ -396,6 +479,8 @@ pub enum Twin {
     Call,
     /// The song keeps the first.
     Timer,
+    /// The same, or whatever else matters more does.
+    Downs,
 }
 
 pub struct Cover {
@@ -451,6 +536,8 @@ pub struct State {
     pub covers: HashMap<String, Cover>,
     /// The app, the title, and the better cover, if there was one. The last few.
     pub clear: VecDeque<(String, String, Option<Arc<Pixels>>)>,
+    /// The songs whose words were looked for, and what was found. The last few.
+    pub lyrics: VecDeque<(smooth_core::lyrics::Song, Vec<smooth_core::lyrics::Line>)>,
     /// The song takes the whole panel.
     pub large: bool,
     /// Something was paused just now: until then the pill keeps it at hand.
@@ -466,6 +553,7 @@ pub struct State {
     pub gear: Vec<smooth_core::gear::Gear>,
     pub screens: Vec<os::power::Screen>,
     pub mode: Option<os::power::Mode>,
+    pub night: Option<bool>,
     pub plans: Vec<os::power::Plan>,
     pub in_use: os::privacy::InUse,
 
@@ -482,13 +570,21 @@ pub struct State {
     pub code: Option<Code>,
     pub shot: Option<Shot>,
     pub volume_until: Option<Instant>,
+    /// The app the pill shows the volume of, and that, if it makes any sound; `None` for the volume of everything.
+    pub volume_of: Option<(String, Option<f32>)>,
+    pub back: Option<Back>,
     pub tray: Vec<os::tray::Icon>,
 
     pub weather: Option<Weather>,
     pub towns: Vec<Town>,
+    /// All time zones, once somebody looks for a city.
+    pub zones: Vec<(String, String)>,
+    /// How many seconds the cities of `Feeds::cities` are ahead of the clock here, in the same order.
+    pub ahead: Vec<i64>,
     pub events: Vec<Event>,
     pub own: Vec<OwnEvent>,
     pub todos: Vec<Todo>,
+    pub downs: Vec<smooth_core::downs::Down>,
     pub stash: Stash,
     pub screen: ScreenTime,
     pub accounts: Vec<Plan>,
@@ -556,6 +652,7 @@ impl State {
             tabs: vec![],
             covers: Default::default(),
             clear: VecDeque::new(),
+            lyrics: VecDeque::new(),
             large: false,
             paused_until: None,
             over: None,
@@ -567,6 +664,7 @@ impl State {
             gear: vec![],
             screens: vec![],
             mode: None,
+            night: None,
             plans: vec![],
             in_use: Default::default(),
             stats: Default::default(),
@@ -579,12 +677,17 @@ impl State {
             code: None,
             shot: None,
             volume_until: None,
+            volume_of: None,
+            back: None,
             tray: vec![],
             weather: None,
             towns: vec![],
+            zones: vec![],
+            ahead: vec![],
             events: vec![],
             own: vec![],
             todos: vec![],
+            downs: vec![],
             stash: Default::default(),
             screen: Default::default(),
             accounts: vec![],
@@ -664,6 +767,11 @@ impl State {
     pub fn small_cover(&self) -> bool {
         self.track.as_ref().is_some_and(|t| !t.artist.is_empty() && t.cover.as_ref().is_none_or(|p| p.w.min(p.h) < 300))
     }
+    /// The words of what is playing.
+    pub fn words(&self) -> Option<&[smooth_core::lyrics::Line]> {
+        let t = self.track.as_ref().filter(|_| self.cfg.home.lyrics)?;
+        self.lyrics.iter().find(|l| l.0.is(&t.app, &t.title, t.duration)).map(|l| l.1.as_slice()).filter(|l| !l.is_empty())
+    }
     /// The covers of all players; clear ones where they have been found.
     pub fn renew_covers(&mut self) {
         let mut old = std::mem::take(&mut self.covers);
@@ -697,6 +805,14 @@ impl State {
         v.dedup();
         v
     }
+    /// The paths of the programs that belong to an app.
+    pub fn programs(&self, id: &str) -> Vec<String> {
+        let target = self.app(id).map(|a| a.target.clone()).filter(|t| !t.is_empty());
+        let mut v: Vec<String> = self.wins.iter().filter(|w| self.owner.get(&w.hwnd).is_some_and(|o| o == id)).map(|w| w.exe.clone()).chain(target).collect();
+        v.sort();
+        v.dedup();
+        v
+    }
     pub fn app_name(&self, id: &str) -> String {
         if let Some(a) = self.app(id) {
             return a.name.clone();
@@ -722,14 +838,18 @@ impl State {
             Pill::Toast
         } else if self.code.as_ref().is_some_and(|c| c.until > now) {
             Pill::Code
+        } else if self.back.as_ref().is_some_and(|b| b.until > now) {
+            Pill::Back
         } else if self.timer.is_some() && !self.listens() {
             Pill::Timer
         } else if self.listens() {
             Pill::Media
-        } else if let Some(i) = self.next_event() {
-            Pill::Next(i)
+        } else if let Some((title, start)) = self.next_event() {
+            Pill::Next(title, start)
         } else if !self.busy_agents().is_empty() {
             Pill::Agents
+        } else if !self.downs.is_empty() {
+            Pill::Downs
         } else if self.track.is_some() {
             Pill::Media
         } else {
@@ -745,6 +865,7 @@ impl State {
         match () {
             _ if self.call.is_some() => Some(Twin::Call),
             _ if self.timer.is_some() && self.listens() => Some(Twin::Timer),
+            _ if !self.downs.is_empty() && (self.timer.is_some() || self.listens() || self.next_event().is_some() || !self.busy_agents().is_empty()) => Some(Twin::Downs),
             _ => None,
         }
     }
@@ -773,8 +894,13 @@ impl State {
         t.windows.iter().any(|w| self.attention.contains(w)) || !t.windows.is_empty() && self.t3().is_some_and(|a| a.id == t.id) && self.agents.iter().flatten().any(|a| a.phase.waits())
     }
     /// An event starting within the hour.
-    fn next_event(&self) -> Option<usize> {
-        self.events.iter().position(|e| !e.all_day && e.start >= self.now - 300 && e.start <= self.now + 3600)
+    fn next_event(&self) -> Option<(String, i64)> {
+        self.timed().filter(|e| e.0 >= self.now - 300 && e.0 <= self.now + 3600).min_by_key(|e| e.0).map(|e| (e.1.to_string(), e.0))
+    }
+    /// Everything in the calendar that has a time: when, what and where.
+    pub fn timed(&self) -> impl Iterator<Item = (i64, &str, &str)> {
+        let own = self.own.iter().filter(|e| smooth_core::remind::timed(e.start)).map(|e| (e.start, e.title.as_str(), ""));
+        self.events.iter().filter(|e| !e.all_day).map(|e| (e.start, e.title.as_str(), e.place.as_str())).chain(own)
     }
     /// Events of one day, own ones included, in order: start, end, title, place, index of an own event.
     pub fn agenda(&self, day: Date) -> Vec<(i64, i64, String, String, Option<usize>)> {
@@ -797,6 +923,17 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_download_hides_neither_an_event_nor_an_agent_that_waits() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, tongue: Default::default() });
+        st.downs = vec![smooth_core::downs::Down { name: "a.zip".into(), got: 1, speed: 1.0 }];
+        assert!(st.pill() == Pill::Downs && st.twin().is_none());
+        st.agents = Some(vec![Agent { id: "1".into(), title: String::new(), project: String::new(), run: String::new(), phase: Phase::Question }]);
+        assert!(st.pill() == Pill::Agents && st.twin() == Some(Twin::Downs));
+        st.now = 1000;
+        st.events = vec![Event { title: "Exam".into(), place: String::new(), start: 1600, end: 2000, all_day: false }];
+        assert!(st.pill() == Pill::Next("Exam".into(), 1600) && st.twin() == Some(Twin::Downs));
+    }
     #[test]
     fn a_holiday_lasts_all_day() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, tongue: Default::default() });

@@ -36,12 +36,24 @@ pub struct Sound {
     /// Id of the output in use; empty when there is none.
     pub device: String,
     pub devices: Vec<Device>,
+    /// The same for what it listens with.
+    pub mic: String,
+    pub mics: Vec<Device>,
     pub sessions: Vec<Session>,
+    /// The answer to `Cmd::StepApp`: which app, and how loud it is now, or `None` if it makes no sound. Only once.
+    pub stepped: Option<(String, Option<f32>)>,
 }
 /// The alarm of Windows, once. The file itself, as its name in the sound scheme is mute when the scheme is.
 /// Without the file Windows plays its default sound.
 pub fn alarm() {
-    let file = HSTRING::from(format!("{}\\Media\\Alarm01.wav", std::env::var("SystemRoot").unwrap_or("C:\\Windows".into())));
+    play("Alarm01.wav");
+}
+/// The sound of Windows for something in the calendar.
+pub fn reminder() {
+    play("Windows Notify Calendar.wav");
+}
+fn play(name: &str) {
+    let file = HSTRING::from(format!("{}\\Media\\{name}", std::env::var("SystemRoot").unwrap_or("C:\\Windows".into())));
     let _ = unsafe { PlaySoundW(&file, None, SND_FILENAME | SND_ASYNC) };
 }
 #[derive(Clone, Debug)]
@@ -51,9 +63,12 @@ pub enum Cmd {
     /// Change by hundredths.
     Step(i32),
     ToggleMute,
+    /// Use this output or microphone, for everything.
     Device(String),
     Session(String, f32),
     SessionMute(String, bool),
+    /// Change one app, given by its id and its programs, by hundredths.
+    StepApp(String, Vec<String>, i32),
     /// Keep the per-app list fresh; only while someone is looking at it.
     Watch(bool),
 }
@@ -105,9 +120,9 @@ impl IMMNotificationClient_Impl for Listener_Impl {
 fn enumerator() -> Result<IMMDeviceEnumerator> {
     unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) }
 }
-fn devices(e: &IMMDeviceEnumerator) -> Result<Vec<Device>> {
+fn devices(e: &IMMDeviceEnumerator, flow: EDataFlow) -> Result<Vec<Device>> {
     unsafe {
-        let c = e.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
+        let c = e.EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE)?;
         let mut out = vec![];
         for i in 0..c.GetCount()? {
             let d = c.Item(i)?;
@@ -172,6 +187,7 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
         // Taken from the queue, but not yet its turn.
         let mut kept = None;
         loop {
+            let mut stepped = None;
             let current = e.GetDefaultAudioEndpoint(eRender, eMultimedia).ok();
             let id = current.as_ref().and_then(|d| d.GetId().ok()).map(take).unwrap_or_default();
             if open.as_ref().map_or("", |o| o.2.as_str()) != id {
@@ -212,6 +228,17 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                             let _ = s.SetMute(*m, std::ptr::null());
                         }
                     }
+                    Cmd::StepApp(id, exes, n) => {
+                        let lines = controls(d).unwrap_or_default();
+                        let mine: Vec<_> = lines.iter().filter(|c| exes.iter().any(|e| e.eq_ignore_ascii_case(&c.2))).collect();
+                        // All of its lines end up as loud as the first, as in the volume mixer.
+                        let to = mine.first().map(|c| ((c.1.GetMasterVolume().unwrap_or(1.0) * 100.0).round() + *n as f32).clamp(0.0, 100.0) / 100.0);
+                        for ((_, s, _), x) in mine.iter().zip(to.into_iter().cycle()) {
+                            let _ = s.SetMasterVolume(x, std::ptr::null());
+                            let _ = s.SetMute(x <= 0.001, std::ptr::null());
+                        }
+                        stepped = Some((id.clone(), to));
+                    }
                     _ => {}
                 }
             }
@@ -227,7 +254,9 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                 Cmd::Watch(w) => watch = *w,
                 _ => {}
             }
-            let mut now = Sound { device: id, devices: devices(&e).unwrap_or_default(), ..Default::default() };
+            let mic = e.GetDefaultAudioEndpoint(eCapture, eMultimedia).and_then(|d| d.GetId()).map(take).unwrap_or_default();
+            let all = |flow| devices(&e, flow).unwrap_or_default();
+            let mut now = Sound { device: id, devices: all(eRender), mic, mics: all(eCapture), stepped, ..Default::default() };
             if let Some((d, v, _)) = &open {
                 now.volume = v.GetMasterVolumeLevelScalar().unwrap_or(0.0);
                 now.muted = v.GetMute().is_ok_and(|m| m.as_bool());
@@ -236,7 +265,8 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                 }
             }
             if now != last {
-                last = now.clone();
+                // The answer to a turn of the wheel is news even if it is the same as before.
+                last = Sound { stepped: None, ..now.clone() };
                 post(now);
             }
             next = match kept.take() {
@@ -254,6 +284,7 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                     (Cmd::Refresh, _) | (Cmd::Volume(_), Cmd::Volume(_)) => next = c,
                     (Cmd::Session(a, _), Cmd::Session(b, _)) if a == b => next = c,
                     (Cmd::Step(a), Cmd::Step(b)) => next = Cmd::Step(a + b),
+                    (Cmd::StepApp(a, exes, n), Cmd::StepApp(b, _, m)) if a == b => next = Cmd::StepApp(b.clone(), exes.clone(), n + m),
                     _ => {
                         kept = Some(c);
                         break;

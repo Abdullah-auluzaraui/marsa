@@ -112,7 +112,8 @@ fn detail(st: &State, i: Island) -> String {
             let names: Vec<_> = c.people.iter().map(|p| p.name.as_str()).collect();
             [c.room.as_str(), &names.join(", "), if c.muted { tr("Muted") } else { "" }].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", ")
         }
-        Island::Twin => st.timer.as_ref().map_or(String::new(), |t| countdown(t.left().as_secs_f32().ceil() as i64)),
+        Island::Twin if st.twin() == Some(Twin::Downs) => super::downs::total(st),
+        Island::Twin => st.timer.as_ref().map_or(String::new(), |t| t.reads()),
         _ => String::new(),
     }
 }
@@ -125,6 +126,7 @@ fn whole(st: &State, i: Island, folded: bool) -> Option<(String, Act)> {
     let w = |s: &'static str| Some((tr(s).to_string(), Act::Toggle(What::Widget(i))));
     match i {
         Island::Twin if st.call.is_some() => Some((tr("Voice call").into(), Act::Toggle(What::Call))),
+        Island::Twin if st.twin() == Some(Twin::Downs) => Some((super::downs::name(st), Act::Toggle(What::Downs))),
         Island::Twin => Some((timer_name(st).into(), Act::Toggle(What::Timer))),
         Island::Pill if folded => Some((st.track.as_ref().map_or(tr("Home").to_string(), |t| t.title.clone()), Act::Toggle(What::Home))),
         Island::Pill => Some(match st.pill() {
@@ -136,6 +138,9 @@ fn whole(st: &State, i: Island, folded: bool) -> Option<(String, Act)> {
                         To::Sender => Act::NoteOpen(t.note.id),
                         To::Thread(id) => Act::Agent(id.clone()),
                         To::Update => Act::Open(What::Update),
+                        To::Calendar => Act::Open(What::Calendar),
+                        To::Before => Act::SpaceBack,
+                        To::File(p) => Act::Reveal(p.clone()),
                     },
                 )
             }
@@ -146,7 +151,9 @@ fn whole(st: &State, i: Island, folded: bool) -> Option<(String, Act)> {
             Pill::Shot => (tr("Screenshot").into(), Act::Open(What::Shot)),
             Pill::Code => (format!("{}: {}", tr("Copy"), st.code.as_ref()?.digits), Act::CopyCode),
             Pill::Media => (st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))?, Act::Toggle(What::Home)),
-            Pill::Next(i) => (st.events[i].title.clone(), Act::Toggle(What::Calendar)),
+            Pill::Next(title, _) => (title, Act::Toggle(What::Calendar)),
+                        Pill::Back => (tr("Open apps again after a restart").into(), Act::Toggle(What::Home)),
+            Pill::Downs => (super::downs::name(st), Act::Toggle(What::Downs)),
             _ => (tr("Home").to_string(), Act::Toggle(What::Home)),
         }),
         Island::Memory => w("Memory"),
@@ -221,6 +228,7 @@ fn chunk(f: &mut Flow, pad: f32, label: &str, detail: String, act: Act, draw: im
     if let Some(ui) = &mut f.ui {
         let menu = match &act {
             Act::Toggle(w) => bar_menu(ui.st, w),
+            Act::Waiting => Menu::Bar(None, Some(Goal { page: Page::Alerts, row: tr("Count on the bar"), name: tr("Notifications") })),
             _ => Menu::Bar(None, None),
         };
         let s = ui.spot(r, label, 16.0, act);
@@ -370,6 +378,14 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     // The tail of the letter hangs below the line and would pull it out of the middle.
                     let up = if l == "ع" { 3.0 } else { 0.0 };
                     f.add(w, |ui, r| ui.center(l, r.offset(0.0, -up), 13.0, 600, c.text));
+                });
+            }
+            if st.cfg.alerts.count && st.cfg.home.notifications && st.unread() > 0 {
+                let n = if st.unread() > 99 { "99+".into() } else { st.unread().to_string() };
+                chunk(f, 9.0, tr("Notifications"), n.clone(), Act::Waiting, |f| {
+                    f.icon(g::BELL, 14.0, c.text);
+                    f.gap(4.0);
+                    f.sized(&n, "8", 12.5, 600, c.text);
                 });
             }
             let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
@@ -637,13 +653,22 @@ fn timer_name(st: &State) -> &'static str {
     match &st.timer {
         Some(t) if t.paused.is_some() => tr("Paused"),
         Some(t) if t.focus => tr("Focus"),
+        Some(t) if t.up() => tr("Stopwatch"),
         _ => tr("Timer"),
+    }
+}
+/// The widest it is going to be, to make room for.
+fn most(t: &Timer) -> String {
+    if t.up() {
+        t.reads()
+    } else {
+        countdown(t.total)
     }
 }
 /// How much of the timer is left. The ring is `size` across.
 pub fn timer_ring(ui: &mut Ui, r: Rect, size: f32) {
     let Some(t) = &ui.st.timer else { return };
-    let draw = Drawn::Ring(t.left().as_secs_f32() / t.total.max(1) as f32, if t.focus { g::FOCUS } else { g::TIMER });
+    let draw = Drawn::Ring(t.part(), if t.focus { g::FOCUS } else { g::TIMER });
     ui.out.sprites.push(Sprite { key: "timer".into(), r: r.center(size, size), draw, magnify: false });
 }
 /// The key of the timer, the same as that of the music.
@@ -666,6 +691,14 @@ fn twin(f: &mut Flow, st: &State) {
         f.gap(7.0);
         return;
     }
+    if st.twin() == Some(Twin::Downs) {
+        f.gap(10.0);
+        f.add(28.0, |ui, r| super::downs::mark(ui, r, 28.0));
+        f.gap(9.0);
+        f.sized(&super::downs::total(st), "888 MB", 13.0, 600, c.text);
+        f.gap(15.0);
+        return;
+    }
     let Some(t) = &st.timer else { return };
     // The ring and the time are where the first pill has them, so they stay when one becomes the other.
     f.gap(8.0);
@@ -678,13 +711,16 @@ fn twin(f: &mut Flow, st: &State) {
         }
     });
     f.gap(8.0);
-    f.sized(&countdown(t.left().as_secs_f32().ceil() as i64), &countdown(t.total), 15.0, 600, c.text);
+    f.sized(&t.reads(), &most(t), 15.0, 600, c.text);
     f.gap(15.0);
 }
 /// What is left of a pill while the other one is open.
 fn circle(ui: &mut Ui, i: Island) {
     let (st, r) = (ui.st, ui.p.area());
     if i == Island::Twin {
+        if st.twin() == Some(Twin::Downs) {
+            return super::downs::mark(ui, r, 30.0);
+        }
         if st.call.is_none() {
             return timer_ring(ui, r, 30.0);
         }
@@ -709,6 +745,18 @@ fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
             f.gap(9.0);
             f.text(&greeting(st), 13.5, 600, c.text);
             f.gap(20.0);
+        }
+        Pill::Downs => {
+            f.gap(10.0);
+            f.add(28.0, |ui, r| super::downs::mark(ui, r, 28.0));
+            f.gap(10.0);
+            let (name, total) = (super::downs::name(st), super::downs::total(st));
+            let w = f.sh.measure(&name, 13.0, 600, None).0.ceil() + 2.0;
+            f.add(w.clamp(90.0, 200.0), |ui, r| {
+                ui.text(&name, rect(r.x, 6.0, r.w, 18.0), 13.0, 600, c.text);
+                ui.text(&total, rect(r.x, 23.0, r.w, 16.0), 11.5, 400, c.dim);
+            });
+            f.gap(18.0);
         }
         Pill::Agents => {
             let list = st.busy_agents();
@@ -744,8 +792,8 @@ fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
             f.gap(10.0);
             // The call has the second pill, so the time is told here.
             let time = st.timer.as_ref().filter(|_| st.call.is_some());
-            let left = time.map(|t| countdown(t.left().as_secs_f32().ceil() as i64));
-            let told = time.map(|t| format!("{} {}", countdown(t.total), timer_name(st)));
+            let left = time.map(|t| t.reads());
+            let told = time.map(|t| format!("{} {}", most(t), timer_name(st)));
             let more = if time.is_some() { 16.0 } else { 0.0 };
             let w = f.sh.measure(&t.title, 13.0, 600, None).0.max(f.sh.measure(told.as_deref().unwrap_or(line), 11.5, 400, None).0 + more).ceil() + 2.0;
             let shown = w.min(210.0 - given).max(60.0);
@@ -761,7 +809,7 @@ fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
                 match (artist, time, &left) {
                     (Some(mut a), Some(t), Some(left)) => {
                         let ring = a.cut_left(more);
-                        ui.p.ring(ring.x + 6.0, ring.cy(), 4.5, 2.0, t.left().as_secs_f32() / t.total.max(1) as f32, c.accent, c.track);
+                        ui.p.ring(ring.x + 6.0, ring.cy(), 4.5, 2.0, t.part(), c.accent, c.track);
                         ui.text(&format!("{left} {}", timer_name(st)), a, 11.5, 400, c.dim);
                     }
                     (Some(a), ..) => ui.text(line, a, 11.5, 400, c.dim),
@@ -784,25 +832,25 @@ fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
         }
         Pill::Timer => {
             let Some(t) = &st.timer else { return };
-            let left = t.left().as_secs_f32();
             f.gap(10.0);
             f.add(28.0, |ui, r| timer_ring(ui, r, 28.0));
             f.gap(10.0);
-            f.sized(&countdown(left.ceil() as i64), &countdown(t.total), 15.0, 600, c.text);
+            f.sized(&t.reads(), &most(t), 15.0, 600, c.text);
             f.gap(8.0);
             let name = timer_name(st);
             let w = f.sh.measure(name, 12.5, 400, None).0.ceil() + 1.0;
-            f.add(w, |ui, r| ui.out.sprites.push(Sprite { key: format!("name:{name}"), r: r.center(r.w, 20.0), draw: Drawn::Words(name.into(), 12.5, c.dim), magnify: false }));
+            f.add(w, |ui, r| ui.out.sprites.push(Sprite { key: format!("name:{name}"), r: r.center(r.w, 20.0), draw: Drawn::Words(name.into(), 12.5, 400, c.dim), magnify: false }));
             f.gap(10.0);
             f.add(32.0, |ui, r| timer_key(ui, r.center(32.0, 32.0)));
             f.gap(8.0);
         }
         Pill::Toast => {
-            let Some(Toast { note: n, .. }) = &st.toast else { return };
+            let Some(t @ Toast { note: n, to, .. }) = &st.toast else { return };
             f.gap(16.0);
             f.add(32.0, |ui, r| match smooth_core::color::Color::parse(&n.body) {
                 _ if !n.aumid.is_empty() || n.face.is_some() => ui.sender(n, r.center(34.0, 34.0)),
                 Some(picked) => ui.p.fill(r.center(30.0, 30.0), 9.0, picked),
+                None if t.to == To::Calendar => ui.p.icon(g::CALENDAR, r, 20.0, c.accent),
                 None if n.app == smooth_core::APP => super::welcome::mark(ui, r.center(26.0, 26.0)),
                 None => ui.p.icon(g::BELL, r, 20.0, c.dim),
             });
@@ -813,6 +861,14 @@ fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
                 ui.text(if n.title.is_empty() { &n.app } else { &n.title }, rect(r.x, 11.0, r.w, 20.0), 13.5, 600, c.text);
                 ui.text(if body.is_empty() { &n.app } else { &body }, rect(r.x, 31.0, r.w, 18.0), 12.5, 400, c.dim);
             });
+            if *to == To::Before {
+                let label = tr("Back to how it was");
+                let w = f.sh.measure(label, 13.0, 600, None).0.ceil() + 28.0;
+                f.gap(12.0);
+                f.add(w, |ui, r| {
+                    ui.button(r.center(w, 28.0), None, label, Kind::Normal, Act::SpaceBack);
+                });
+            }
             f.gap(8.0);
             f.add(30.0, |ui, r| {
                 ui.icon_button(r.center(28.0, 28.0), g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
@@ -842,6 +898,46 @@ fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
             });
             f.gap(20.0);
         }
+        Pill::Back => {
+            let Some(b) = &st.back else { return };
+            let all = b.apps.len();
+            let of = |n: usize| tr("{} of {}").replacen("{}", &n.to_string(), 1).replacen("{}", &all.to_string(), 1);
+            f.gap(16.0);
+            match b.stage {
+                Return::Ask => {
+                    f.icon(g::RESTART, 15.0, c.accent);
+                    f.gap(10.0);
+                    f.text(tr("Pick up where you left off?"), 13.0, 600, c.text);
+                    f.gap(14.0);
+                    for (label, kind, yes) in [(tr("Yes"), Kind::Primary, true), (tr("No"), Kind::Quiet, false)] {
+                        let w = f.sh.measure(label, 13.0, 600, None).0.ceil() + 28.0;
+                        f.add(w, |ui, r| {
+                            ui.button(r.center(w, 28.0), None, label, kind, Act::BringBack(yes));
+                        });
+                        f.gap(4.0);
+                    }
+                    f.gap(6.0);
+                }
+                Return::Opening(n) => {
+                    f.add(20.0, |ui, r| ui.p.ring(r.cx(), r.cy(), 8.5, 3.0, n as f32 / all.max(1) as f32, c.accent, c.track));
+                    f.gap(10.0);
+                    f.text(tr("Opening your apps"), 13.0, 600, c.text);
+                    f.gap(8.0);
+                    f.sized(&of(n), &of(all), 12.5, 400, c.dim);
+                    f.gap(18.0);
+                }
+                Return::Done(n) => {
+                    f.icon(if n == all { g::CHECK } else { g::RESTART }, 14.0, if n == all { c.good } else { c.dim });
+                    f.gap(10.0);
+                    f.text(tr(if n == all { "Everything is back" } else { "Some did not open" }), 13.0, 600, c.text);
+                    if n != all {
+                        f.gap(8.0);
+                        f.text(&of(n), 12.5, 400, c.dim);
+                    }
+                    f.gap(18.0);
+                }
+            }
+        }
         Pill::Code => {
             let Some(k) = &st.code else { return };
             f.gap(18.0);
@@ -853,10 +949,26 @@ fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
             f.gap(18.0);
         }
         Pill::Volume => {
-            let v = if st.sound.muted { 0.0 } else { st.sound.volume };
-            f.gap(16.0);
-            f.icon(volume_glyph(st), 16.0, c.text);
+            let (v, app) = match &st.volume_of {
+                Some((id, v)) => (v.unwrap_or(0.0), Some((id, v.is_some()))),
+                None => (if st.sound.muted { 0.0 } else { st.sound.volume }, None),
+            };
+            match app {
+                Some((id, _)) => {
+                    f.gap(11.0);
+                    let key = st.cfg.bar.icons.get(id).unwrap_or(id).clone();
+                    f.add(26.0, |ui, r| ui.picture(&IconRef::App(key), r.center(26.0, 26.0)));
+                }
+                None => {
+                    f.gap(16.0);
+                    f.icon(volume_glyph(st), 16.0, c.text);
+                }
+            }
             f.gap(12.0);
+            if app.is_some_and(|a| !a.1) {
+                f.text(tr("No sound from it"), 13.0, 400, c.dim);
+                return f.gap(18.0);
+            }
             f.add(130.0, |ui, r| {
                 let b = rect(r.x, r.cy() - 3.0, r.w, 6.0);
                 ui.p.fill(b, 3.0, c.track);
@@ -866,14 +978,13 @@ fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
             f.sized(&percent(v), "100%", 13.0, 600, c.text);
             f.gap(16.0);
         }
-        Pill::Next(i) => {
-            let e = &st.events[i];
-            let min = (e.start - st.now + 59) / 60;
+        Pill::Next(title, start) => {
+            let min = (start - st.now + 59) / 60;
             f.gap(16.0);
             f.icon(g::CALENDAR, 15.0, c.accent);
             f.gap(10.0);
-            let w = f.sh.measure(&e.title, 13.0, 600, None).0.min(210.0).ceil() + 1.0;
-            f.add(w, |ui, r| ui.text(&e.title, r, 13.0, 600, c.text));
+            let w = f.sh.measure(&title, 13.0, 600, None).0.min(210.0).ceil() + 1.0;
+            f.add(w, |ui, r| ui.text(&title, r, 13.0, 600, c.text));
             f.gap(8.0);
             f.text(&if min > 0 { format!("{} {min} {}", tr("in"), tr("min")) } else { tr("now").to_string() }, 12.5, 400, c.dim);
             f.gap(18.0);

@@ -15,9 +15,13 @@ pub enum Key {
     Win,
     /// Win+1…9, counted from 0; with Shift: a new window.
     App(usize, bool),
+    /// Win+Alt+1…9, counted from 0.
+    Space(usize),
     Quick,
     Tray,
     Search,
+    /// Win+T: windows side by side.
+    Tile,
     /// Win+V: what was copied.
     Clips,
     /// Alt+Tab pressed; true goes backwards.
@@ -37,6 +41,8 @@ pub static WIN: AtomicBool = AtomicBool::new(false);
 pub static ALT_TAB: AtomicBool = AtomicBool::new(false);
 pub static VOLUME: AtomicBool = AtomicBool::new(false);
 pub static CLIPS: AtomicBool = AtomicBool::new(false);
+/// How many spaces there are. The keys of those there are not stay with Windows.
+pub static SPACES: AtomicU32 = AtomicU32::new(0);
 /// Set by the shell while a game is full screen: it gets every key but the Windows key on its own.
 pub static GAME: AtomicBool = AtomicBool::new(false);
 /// Set by the shell while the window switcher is open.
@@ -83,6 +89,7 @@ struct On {
     alt_tab: bool,
     volume: bool,
     clips: bool,
+    spaces: usize,
     switching: bool,
     /// Only the Windows key on its own is ours.
     game: bool,
@@ -103,6 +110,12 @@ impl Machine {
     /// running as administrator keeps its keys to itself. Without this the letters typed next
     /// would be taken for shortcuts.
     fn agree(&mut self, vk: u16, h: Held) {
+        if matches!(VIRTUAL_KEY(vk), VK_LWIN | VK_RWIN) && !h.win {
+            // A new shortcut begins. A digit whose release was missed is still down here, and would do nothing.
+            for (i, d) in self.down.iter_mut().enumerate() {
+                *d &= h.ctrl && [VK_LCONTROL.0 as usize, VK_RCONTROL.0 as usize].contains(&i);
+            }
+        }
         if matches!(VIRTUAL_KEY(vk), VK_LWIN | VK_RWIN | VK_LMENU | VK_RMENU | VK_MENU | VK_LSHIFT | VK_RSHIFT | VK_SHIFT | VK_LCONTROL | VK_RCONTROL) {
             // These change with this very event.
             return;
@@ -197,12 +210,17 @@ impl Machine {
             return Verdict { swallow: true, mask: false, key: down.then_some(Key::SwitchKey(vk)) };
         }
         if self.win {
+            if self.alt && !on.game && (0x31..0x31 + on.spaces.min(9) as u16).contains(&vk) {
+                (self.kept, self.alt_kept) = (true, true);
+                return Verdict { swallow: true, mask: false, key: (down && !was).then_some(Key::Space(vk as usize - 0x31)) };
+            }
             if !self.alt && !self.down[VK_LCONTROL.0 as usize] && !self.down[VK_RCONTROL.0 as usize] {
                 let k = match vk {
                     0x56 if on.clips && !self.shift => Some(Key::Clips),
                     _ if !on.win || on.game => None,
                     0x31..=0x39 => Some(Key::App(vk as usize - 0x31, self.shift)),
                     0x41 if !self.shift => Some(Key::Quick),
+                    0x54 if !self.shift => Some(Key::Tile),
                     0x42 if !self.shift => Some(Key::Tray),
                     // Win+Shift+S is a screenshot and stays with Windows.
                     0x53 | 0x51 if !self.shift => Some(Key::Search),
@@ -296,6 +314,7 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                     alt_tab: ours(&ALT_TAB),
                     volume: ours(&VOLUME),
                     clips: ours(&CLIPS),
+                    spaces: SPACES.load(Relaxed) as usize,
                     switching: SWITCHING.load(Relaxed),
                     game,
                     theirs: win && !down && matches!(VIRTUAL_KEY(k.vkCode as u16), VK_LWIN | VK_RWIN) && their_start(),
@@ -389,7 +408,7 @@ pub fn stop() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const ALL: On = On { win: true, alt_tab: true, volume: true, clips: true, switching: false, game: false, theirs: false };
+    const ALL: On = On { win: true, alt_tab: true, volume: true, clips: true, spaces: 2, switching: false, game: false, theirs: false };
     fn run(m: &mut Machine, on: &On, keys: &[(u16, bool)]) -> Vec<Verdict> {
         keys.iter().map(|k| m.step(k.0, k.1, on)).collect()
     }
@@ -402,6 +421,15 @@ mod tests {
         let v = run(&mut Machine::default(), &ALL, &[(LWIN, true), (LWIN, true), (LWIN, false)]);
         assert_eq!(v[2], Verdict { swallow: false, mask: true, key: Some(Key::Win) });
         assert!(v.iter().all(|v| !v.swallow));
+    }
+    #[test]
+    fn a_space_opens_with_win_alt_and_its_number() {
+        let press = |n: u16| [(LWIN, true), (ALT, true), (n, true), (n, false), (ALT, false), (LWIN, false)];
+        let v = run(&mut Machine::default(), &ALL, &press(0x32));
+        assert_eq!(v[2], Verdict { swallow: true, mask: false, key: Some(Key::Space(1)) });
+        assert!(v[3].swallow && v[4].mask, "Alt was not pressed alone");
+        // There is no third one.
+        assert!(run(&mut Machine::default(), &ALL, &press(0x33)).iter().all(|v| !v.swallow && v.key.is_none()));
     }
     #[test]
     fn a_game_gets_every_key_but_win_alone() {
@@ -503,6 +531,12 @@ mod tests {
         run(&mut m, &ALL, &[(LWIN, true), (0x4C, true)]);
         m.agree(0x41, Held { win: false, alt: false, shift: false, ctrl: false });
         assert_eq!(m.step(0x41, true, &ALL), Verdict::default(), "just the letter a");
+        // An app opened, and took the releases of what had opened it. The next time has to work like the first.
+        for _ in 0..2 {
+            m.agree(LWIN, Held { win: false, alt: false, shift: false, ctrl: false });
+            let v = run(&mut m, &ALL, &[(LWIN, true), (ALT, true), (0x31, true), (0x31, true)]);
+            assert_eq!((v[2].key, v[3].key), (Some(Key::Space(0)), None));
+        }
     }
     #[test]
     fn everything_off_changes_nothing() {

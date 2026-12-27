@@ -73,7 +73,8 @@ impl KeptTimer {
     /// Milliseconds left now, if it still runs.
     pub fn now(&self, utc: i64) -> Option<i64> {
         let gone = if self.paused { 0 } else { (utc - self.at).max(0) * 1000 };
-        Some(self.left - gone).filter(|l| self.total > 0 && *l > 0)
+        // One without an end counts up.
+        Some(if self.total > 0 { self.left - gone } else { self.left + gone }).filter(|l| self.left > 0 && *l > 0)
     }
 }
 
@@ -121,6 +122,7 @@ mod tests {
         let t = KeptTimer { total: 600, left: 90_000, at: 1000, paused: false, focus: true };
         assert_eq!((t.now(1002), t.now(990), t.now(1090)), (Some(88_000), Some(90_000), None));
         assert_eq!(KeptTimer { paused: true, ..t }.now(5000), Some(90_000));
+        assert_eq!(KeptTimer { total: 0, ..t }.now(1002), Some(92_000), "a stopwatch");
         assert_eq!(KeptTimer::default().now(0), None);
     }
     #[test]
