@@ -81,6 +81,7 @@ pub enum Menu {
     Tray(u32),
     /// Which tab the music comes from.
     Tabs,
+    Space(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,6 +91,7 @@ pub enum Page {
     Bar,
     Home,
     Search,
+    Spaces,
     Alerts,
     Keys,
     Ai,
@@ -98,7 +100,7 @@ pub enum Page {
     About,
 }
 impl Page {
-    pub const ALL: [Page; 11] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
+    pub const ALL: [Page; 12] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Spaces, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
 }
 
 /// Where in the settings something is decided.
@@ -137,6 +139,8 @@ pub enum Field {
     /// A file or address with limits.
     Limits,
     Name,
+    /// The name of a new space.
+    Space,
     Font,
     Filter,
     /// The search in what was copied.
@@ -186,6 +190,10 @@ pub enum Act {
     HideApp(String),
     ChooseIcon(String),
     ResetIcon(String),
+    /// Go to a space.
+    Space(usize),
+    /// It holds what is open now.
+    SpaceTake(usize),
     CloseApp(String),
     EndTask(String),
     EndProcess(u32),
@@ -517,6 +525,8 @@ pub struct State {
     pub clips: Vec<u64>,
     pub sort: Sort,
     /// Which of them, in search, in that list and in the switcher.
+    /// The last one gone to.
+    pub space: Option<String>,
     pub selected: usize,
     pub screen_day: i64,
     pub wifi_ask: Option<String>,
@@ -606,6 +616,7 @@ impl State {
             results: vec![],
             clips: vec![],
             sort: Sort::All,
+            space: None,
             selected: 0,
             screen_day: 0,
             wifi_ask: None,

@@ -44,7 +44,7 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     let recent = if st.cfg.search.recent { st.recent.len().min(6).div_ceil(2) as f32 } else { 0.0 };
     // Pins, recent files and the beginning of all apps, so that it is clear there is more below.
     let apps = if listed(st).is_empty() { 0.0 } else { 34.0 + 2.4 * TILE };
-    let list = 30.0 + pins * TILE + if recent > 0.0 { 34.0 + recent * 48.0 } else { 0.0 } + apps;
+    let list = 30.0 + pins * TILE + spaces(st) + if recent > 0.0 { 34.0 + recent * 48.0 } else { 0.0 } + apps;
     (640.0, (PAD + 48.0 + 12.0 + list + 10.0 + 40.0 + PAD).min(ctx.h - 24.0))
 }
 
@@ -61,6 +61,7 @@ pub fn draw(ui: &mut Ui) {
     a.cut_bottom(10.0);
     let list = 30.0
         + pinned(st).len().div_ceil(COLS).max(1) as f32 * TILE
+        + spaces(st)
         + if recent(st) > 0 { 34.0 + recent(st).div_ceil(2) as f32 * 48.0 } else { 0.0 }
         + if listed(st).is_empty() { 0.0 } else { 34.0 + listed(st).len().div_ceil(COLS) as f32 * TILE };
     ui.out.body = Some((a, list));
@@ -82,6 +83,13 @@ pub fn draw(ui: &mut Ui) {
     ] {
         let b = foot.cut_right(40.0);
         ui.icon_button(b.center(36.0, 36.0), gl, l, act).tip = Some(l.into());
+    }
+}
+/// The height of the spaces, which are only there once somebody has made one.
+fn spaces(st: &State) -> f32 {
+    match st.cfg.spaces.len().div_ceil(2) {
+        0 => 0.0,
+        n => 34.0 + n as f32 * 48.0,
     }
 }
 fn recent(st: &State) -> usize {
@@ -120,6 +128,25 @@ pub fn body(ui: &mut Ui) {
     for row in pins.chunks(COLS) {
         for (id, r) in row.iter().zip(a.cut_top(TILE).columns(COLS, 0.0)) {
             tile(ui, r, id);
+        }
+    }
+    if !st.cfg.spaces.is_empty() {
+        ui.text(tr("Spaces"), a.cut_top(34.0).inset(6.0, 0.0), 13.0, 600, c.dim);
+    }
+    for (n, row) in st.cfg.spaces.chunks(2).enumerate() {
+        for ((i, s), mut r) in row.iter().enumerate().zip(a.cut_top(48.0).columns(2, 6.0)) {
+            r = r.inset(2.0, 2.0);
+            ui.spot(r, &s.name, 12.0, Act::Space(n * 2 + i)).alt = Act::Open(What::Menu(Menu::Space(n * 2 + i)));
+            r.cut_left(8.0);
+            ui.p.icon(g::SPACE, r.cut_left(28.0), 18.0, if st.space.as_ref() == Some(&s.name) { c.accent } else { c.dim });
+            r.cut_left(10.0);
+            r.cut_right(8.0);
+            for id in s.apps.iter().take(4).rev() {
+                let key = st.cfg.bar.icons.get(id).unwrap_or(id);
+                ui.picture(&IconRef::App(key.clone()), r.cut_right(24.0).center(20.0, 20.0));
+            }
+            r.cut_right(8.0);
+            ui.text(&s.name, r, 12.5, 400, c.text);
         }
     }
     if recent(st) > 0 {

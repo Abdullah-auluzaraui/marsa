@@ -1433,9 +1433,11 @@ impl App {
         // The list of Windows does the job when ours has nothing to show.
         let clips = g.clips_key && self.st.cfg.feeds.clipboard;
         keys::CLIPS.store(on && clips, Relaxed);
+        let spaces = self.st.cfg.spaces.len() as u32;
+        keys::SPACES.store(if on { spaces } else { 0 }, Relaxed);
         keys::GAME.store(self.game, Relaxed);
         // Without the Windows key, its Start menu would open over the game, and ours with the next press.
-        if on && (g.win_key || !self.game && (g.alt_tab || g.media_keys || clips)) {
+        if on && (g.win_key || !self.game && (g.alt_tab || g.media_keys || clips || spaces > 0)) {
             keys::start(self.link.post(Msg::Key));
         } else {
             keys::stop();
@@ -2186,6 +2188,9 @@ impl App {
         if g(&was) != g(&now) {
             self.take_over();
             self.look_around();
+        }
+        if was.spaces.len() != now.spaces.len() {
+            self.take_keys();
         }
         if was.weather.town != now.weather.town {
             self.st.weather = None;

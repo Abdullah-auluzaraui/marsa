@@ -14,6 +14,7 @@ mod pick;
 mod render;
 mod scene;
 mod search;
+mod spaces;
 mod state;
 mod surface;
 mod take;

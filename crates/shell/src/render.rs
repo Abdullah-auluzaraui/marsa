@@ -152,6 +152,17 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Home
         }
         "start" => What::Start,
+        "spaces" | "spaces-start" => {
+            let ids: Vec<String> = st.tasks.iter().map(|t| t.id.clone()).collect();
+            let space = |name: &str, n: usize, quiet| smooth_core::spaces::Space { name: name.into(), apps: ids.iter().skip(n).take(3 + n).cloned().collect(), keep: false, quiet };
+            st.cfg.spaces = vec![space("Work", 0, false), space("الدراسة", 2, true), space("Video editing and everything else for it", 1, false)];
+            st.space = Some("Work".into());
+            if name == "spaces" {
+                What::Settings(Page::Spaces)
+            } else {
+                What::Start
+            }
+        }
         "search" => {
             st.drafts.insert(Field::Search, TextBox::new("no"));
             st.field = Some(Field::Search);

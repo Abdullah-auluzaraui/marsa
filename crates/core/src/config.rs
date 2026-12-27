@@ -131,6 +131,7 @@ pub struct Config {
     pub games: Games,
     pub feeds: Feeds,
     pub ai: Ai,
+    pub spaces: Vec<crate::spaces::Space>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -450,6 +451,7 @@ impl Config {
             games: section(&t, "games"),
             feeds: section(&t, "feeds"),
             ai: section(&t, "ai"),
+            spaces: t.get("spaces").and_then(|v| v.clone().try_into().ok()).unwrap_or_default(),
         };
         c.repair();
         c
@@ -503,6 +505,11 @@ mod tests {
             assert_eq!(c.bar.order.iter().filter(|i| **i == must).count(), 1);
         }
         assert_eq!(Config::parse("not toml ["), Config::default());
+    }
+    #[test]
+    fn spaces_come_back_as_they_were_written() {
+        let c = Config { spaces: vec![crate::spaces::Space { name: "عمل".into(), apps: vec!["C:\\a.exe".into()], keep: true, quiet: false }], ..Default::default() };
+        assert_eq!(Config::parse(&toml::to_string(&c).unwrap()), c);
     }
     #[test]
     fn limits_count_down_unless_told_otherwise() {

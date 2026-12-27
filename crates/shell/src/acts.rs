@@ -95,6 +95,8 @@ impl App {
                     jobs::uninstall(&self.link, a);
                 }
             }
+            Act::Space(n) => self.space(n),
+            Act::SpaceTake(n) => self.space_take(n),
             Act::HideApp(id) => self.set(|c| c.bar.hidden_apps.push(id)),
             Act::ChooseIcon(id) => {
                 self.close(false);
@@ -608,6 +610,11 @@ impl App {
                         }
                     });
                 }
+            }
+            Field::Space => {
+                clear(self);
+                self.set_field(None);
+                self.new_space(text.trim());
             }
             Field::Limits => {
                 // Explorer copies paths in quotes.
