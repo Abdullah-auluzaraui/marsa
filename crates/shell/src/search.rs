@@ -3,7 +3,7 @@ use crate::state::*;
 use crate::ui::g;
 use smooth_core::i18n::tr;
 use smooth_core::removal::Remove;
-use smooth_core::{calc, quickadd, search, units};
+use smooth_core::{calc, currency, quickadd, search, units};
 
 /// Pages of Windows settings people look for, with words they might type.
 const PAGES: &[(&str, &str, char)] = &[
@@ -94,6 +94,26 @@ pub fn file_hit(f: &smooth_platform::files::Hit) -> Hit {
     h
 }
 
+/// So much of one currency in another, or what is missing to say it.
+fn money(st: &State, query: &str) -> Option<Hit> {
+    let q = currency::question(query)?;
+    if !st.cfg.search.currency {
+        let on = Act::Set(std::rc::Rc::new(|c| c.search.currency = true));
+        return Some(hit(tr("Turn on currency conversion"), tr("Gets the rates from Exchange Rate API"), IconRef::Glyph(g::CALC), tr("Settings"), on, 1000));
+    }
+    let Some(r) = &st.rates else {
+        let (title, sub) = if st.no_rates { ("No exchange rates", "The server did not answer. Try again in a minute") } else { ("Fetching the exchange rates…", "") };
+        return Some(hit(tr(title), tr(sub), IconRef::Glyph(g::CALC), tr("Result"), Act::Set(std::rc::Rc::new(|_| {})), 1000));
+    };
+    let (sum, one) = q.answer(r)?;
+    let day = smooth_core::i18n::short_date(smooth_core::date::Date::of(smooth_platform::util::to_local(r.at)));
+    let worth = format!("1 {} = {} {} · {day}", q.from(), calc::show(one), q.to());
+    let mut h = hit(&format!("{} {}", calc::show(sum), q.to()), &worth, IconRef::Glyph(g::CALC), tr("Result"), Act::Copy(calc::show(sum)), 1000);
+    // They ask for this line wherever their rates are shown.
+    h.more = vec![(g::GLOBE, "Rates By Exchange Rate API", Act::Url("https://www.exchangerate-api.com".into()))];
+    Some(h)
+}
+
 /// Everything that can be answered at once. Files arrive later, from `file_hit`.
 pub fn results(st: &State, query: &str) -> Vec<Hit> {
     let q = query.trim();
@@ -109,6 +129,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         let s = calc::show(x);
         v.push(hit(&format!("{s} {unit}"), q, IconRef::Glyph(g::CALC), tr("Result"), Act::Copy(s), 1000));
     }
+    v.extend(money(st, q));
     let words: Vec<&str> = q.split_whitespace().collect();
     let key = |w: &str| w.chars().map(search::fold).collect::<String>();
     // "timer 10", and "10 min" on its own.
@@ -207,6 +228,23 @@ mod tests {
         assert_eq!(first("shut"), "Shut down");
         assert_eq!(first("how tall is the eiffel tower"), "how tall is the eiffel tower");
         assert!(results(&st, "  ").is_empty());
+    }
+    #[test]
+    fn money_is_converted_once_that_is_on() {
+        let mut st = state();
+        let first = |st: &State| results(st, "100 usd to sar").remove(0);
+        let h = first(&st);
+        assert_eq!(h.title, "Turn on currency conversion");
+        let Act::Set(on) = h.act else { panic!() };
+        on(&mut st.cfg);
+        assert_eq!(first(&st).title, "Fetching the exchange rates…");
+        st.no_rates = true;
+        assert_eq!(first(&st).title, "No exchange rates");
+        st.rates = Some(smooth_core::currency::Rates { at: 1_798_329_751, next: 0, rates: [("USD".to_string(), 1.0), ("SAR".to_string(), 3.75)].into() });
+        let h = first(&st);
+        assert_eq!((h.title.as_str(), h.sub.as_str()), ("375 SAR", "1 USD = 3.75 SAR · December 27"));
+        assert!(matches!(h.act, Act::Copy(s) if s == "375"));
+        assert_eq!(results(&st, "10 km in miles")[0].title, "6.21371 mi");
     }
     #[test]
     fn turning_off_asks_first() {

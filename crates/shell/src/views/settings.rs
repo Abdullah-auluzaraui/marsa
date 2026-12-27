@@ -402,6 +402,9 @@ fn rows(l: &mut List, p: Page) {
                 picks!(cfg.search.engine, search.engine; "Google" => Engine::Google, "DuckDuckGo" => Engine::DuckDuckGo, "Bing" => Engine::Bing, "Brave" => Engine::Brave),
             );
             l.toggle(tr("Find files"), tr("Uses the index Windows already keeps"), cfg.search.files, |c| c.search.files ^= true);
+            l.toggle(tr("Convert currencies"), tr("“100 usd to sar”. Gets the rates of the day from Exchange Rate API; what you type is not sent"), cfg.search.currency, |c| {
+                c.search.currency ^= true
+            });
             l.note(tr("Type a sum to calculate it, “10 km in miles” to convert, “timer 10” to start a timer, “yt”, “gh”, “wiki” or “maps” and a few words to search there."));
         }
         Page::Alerts => {
@@ -597,7 +600,7 @@ fn rows(l: &mut List, p: Page) {
                 l.button(tr("What you copied"), tr("Passwords from password managers are always skipped"), tr("Open settings"), Act::Settings(to));
             }
             l.section(tr("What goes online"));
-            l.note(tr("GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub, clear covers (the title and the artist go to Apple and YouTube), the words of songs (the same goes to LRCLIB). Web searches open in your browser."));
+            l.note(tr("GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub, clear covers (the title and the artist go to Apple and YouTube), the words of songs (the same goes to LRCLIB), exchange rates (Exchange Rate API, without what you type). Web searches open in your browser."));
             l.button(tr("Your data"), "", tr("Open folder"), Act::Url(smooth_platform::util::data_dir().to_string_lossy().into_owned()));
         }
         Page::About => {

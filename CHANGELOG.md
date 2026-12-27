@@ -3,6 +3,13 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the program was Smooth.
 
+## Next
+
+### New
+
+- The search converts currencies: “100 usd to sar”, “$20 in euro”, “100 دولار بالريال”. It is off until you turn on *Convert currencies* in the settings,
+  under Start and search, or choose that right in the search. The rates of the day come from Exchange Rate API, which does not learn what you type.
+
 ## 0.8.3
 
 ### Better

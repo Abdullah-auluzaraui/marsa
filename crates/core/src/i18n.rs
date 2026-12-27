@@ -130,11 +130,18 @@ pub fn capital(s: &str) -> String {
 }
 /// `Thursday, December 24` / `الخميس، 24 ديسمبر`.
 pub fn long_date(d: crate::date::Date) -> String {
-    let i = (d.m.max(1) as usize - 1) % 12;
     let day = weekday(d.weekday());
     match tongue() {
-        English => format!("{day}, {} {}", MONTHS[i], d.d),
-        Arabic => format!("{day}، {} {}", d.d, MONTHS_AR[i]),
+        English => format!("{day}, {}", short_date(d)),
+        Arabic => format!("{day}، {}", short_date(d)),
+    }
+}
+/// `December 24` / `24 ديسمبر`.
+pub fn short_date(d: crate::date::Date) -> String {
+    let i = (d.m.max(1) as usize - 1) % 12;
+    match tongue() {
+        English => format!("{} {}", MONTHS[i], d.d),
+        Arabic => format!("{} {}", d.d, MONTHS_AR[i]),
     }
 }
 

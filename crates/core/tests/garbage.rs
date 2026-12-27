@@ -66,6 +66,11 @@ fn network_answers() {
         |t| drop(feeds::weather(t)),
     );
     feed(&[r#"<td data-date="2026-12-24" id="c-1" data-level="2"></td><tool-tip for="c-1">13 contributions on December 24th.</tool-tip>"#], |t| drop(feeds::contributions(t)));
+    feed(&[r#"{"result":"success","time_last_update_unix":1,"time_next_update_unix":2,"base_code":"USD","rates":{"USD":1,"SAR":3.75}}"#], |t| {
+        if let (Some(r), Some(q)) = (smooth_core::currency::Rates::read(t), smooth_core::currency::question("5 usd to sar")) {
+            let _ = q.answer(&r);
+        }
+    });
     feed(&["\"libraryfolders\"\n{\n \"0\"\n {\n  \"path\"\t\t\"C:\\\\Games\"\n }\n}"], |t| assert!(feeds::vdf(t, "path").len() < 100));
 }
 

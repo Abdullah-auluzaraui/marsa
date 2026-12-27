@@ -63,6 +63,8 @@ pub enum Msg {
     Name(String, String),
     Recent(Vec<(String, String)>),
     Files(String, Vec<os::files::Hit>),
+    /// What money is worth.
+    Rates(Option<smooth_core::currency::Rates>),
     Weather(Option<Weather>),
     Towns(Vec<Town>),
     Events(Vec<Event>),
@@ -497,6 +499,11 @@ pub fn weather(link: &Link, t: &Town) {
     );
     let link = link.clone();
     thread("weather", move || link.send(Msg::Weather(os::web::get(&url).ok().and_then(|j| feeds::weather(&j)))));
+}
+/// The rates of all currencies at once, so nobody learns which of them is asked for.
+pub fn rates(link: &Link) {
+    let link = link.clone();
+    thread("rates", move || link.send(Msg::Rates(os::web::get("https://open.er-api.com/v6/latest/USD").ok().and_then(|j| smooth_core::currency::Rates::read(&j)))));
 }
 pub fn towns(link: &Link, name: &str) {
     let lang = match smooth_core::i18n::tongue() {

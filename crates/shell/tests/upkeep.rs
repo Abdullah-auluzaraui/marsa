@@ -22,6 +22,7 @@ const TOLD: &[(&str, &str, &str)] = &[
     ("general.clips_key", "سجل للحافظة", "Clipboard history"),
     ("general.updates", "ليشوف التحديثات", "checks GitHub for updates"),
     ("general.again", "بعد إعادة التشغيل يفتح", "After a restart it opens"),
+    ("search.currency", "تحويل عملات", "currency conversion"),
     ("home.media", "للموسيقى", "for music"),
     ("home.large_music", "الأغنية تملأ اللوحة", "the song fills the panel"),
     ("home.clear_covers", "الأغلفة الواضحة", "clear covers"),
@@ -70,11 +71,13 @@ const ASKED: &[(&str, &str)] = &[
     ("geocoding-api.open-meteo.com", "Open-Meteo"),
     ("itunes.apple.com", "Apple"),
     ("lrclib.net", "LRCLIB"),
+    ("open.er-api.com", "Exchange Rate API"),
     ("www.youtube.com", "YouTube"),
     ("i.ytimg.com", "YouTube"),
 ];
 /// Addresses that only open in the browser, or stand in a sample picture.
-const OPENED: &[&str] = &["www.google.com", "duckduckgo.com", "www.bing.com", "search.brave.com", "en.wikipedia.org", "stackoverflow.com", "crates.io", "www.rust-lang.org"];
+const OPENED: &[&str] =
+    &["www.google.com", "duckduckgo.com", "www.bing.com", "search.brave.com", "en.wikipedia.org", "stackoverflow.com", "crates.io", "www.rust-lang.org", "www.exchangerate-api.com"];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
