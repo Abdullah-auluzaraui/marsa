@@ -7,6 +7,7 @@ use smooth_core::{rect, Rect};
 use smooth_platform::discord::Cmd;
 
 pub const MIC_KEY: &str = "mic-key";
+pub const EAR_KEY: &str = "ear-key";
 const W: f32 = 340.0;
 const PAD: f32 = 18.0;
 const HEAD: f32 = 46.0;
@@ -42,6 +43,10 @@ fn key(ui: &mut Ui, r: Rect, name: &str, glyph: char, off: bool, label: &'static
 pub fn mic_key(ui: &mut Ui, r: Rect) {
     let off = ui.st.call.as_ref().is_some_and(|c| c.muted);
     key(ui, r, MIC_KEY, if off { g::MIC_OFF } else { g::MIC }, off, if off { tr("Unmute") } else { tr("Mute") }, Cmd::Mute);
+}
+pub fn ear_key(ui: &mut Ui, r: Rect) {
+    let deaf = ui.st.call.as_ref().is_some_and(|c| c.deaf);
+    key(ui, r, EAR_KEY, g::HEADPHONES, deaf, if deaf { tr("Hear the others again") } else { tr("Stop hearing the others") }, Cmd::Deafen);
 }
 /// How high the card of the people is.
 fn list(st: &State) -> f32 {
@@ -107,9 +112,7 @@ pub fn draw(ui: &mut Ui) {
     let card = a.cut_top(SOUND);
     ui.card(card);
     let mut r = card.inset(12.0, 8.0);
-    let deaf = call.deaf;
-    let label = if deaf { tr("Hear the others again") } else { tr("Stop hearing the others") };
-    key(ui, r.cut_left(32.0).center(32.0, 32.0), "ear-key", g::HEADPHONES, deaf, label, Cmd::Deafen);
+    ear_key(ui, r.cut_left(32.0).center(32.0, 32.0));
     r.cut_left(12.0);
     let v = st.cfg.home.balance;
     let mut top = r.cut_top(22.0);

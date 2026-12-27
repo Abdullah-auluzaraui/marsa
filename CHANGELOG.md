@@ -3,6 +3,33 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the program was Smooth.
 
+## Next
+
+### New
+
+- Spaces: name the apps that belong together, for work or for a game, and go there with a click or Win+Alt+1 to 9. Its apps open and the
+  windows of others are put away. A second time brings everything back as it was. Make them in the settings, under Spaces.
+- Win+T lays the windows out side by side, and again puts them back where they were.
+- Downloads of your browser show in the pill while they come in, and it says when a file is there. Click for the list and the folder.
+- The words of a song, in time with the singing, on the large song. That sends the title and the artist to LRCLIB, so it is off until you
+  turn on *Words of the song* in the settings, under Home panel.
+- After a restart Marsa can open again what was open, and put the windows where they were. It is off until you choose it in the settings,
+  under *Last session*: always, or after a question.
+- The pill says when something in your calendar is due, at the start or 10 minutes before.
+- The time in other cities, in the calendar. Choose them in the settings.
+- A stopwatch: type “stopwatch” in the search.
+- The search converts units: “10 km in miles”, “72f to c”.
+- Turn the wheel over an app on the bar to change how loud it is.
+- Choose the microphone in the quick settings, next to the output. The night light has a tile there too.
+
+### Better
+
+- The small pill of a Discord call has a key to stop hearing the others, right beside the one that mutes you. Folded to a circle, it shows
+  which of the two is off.
+- Signing out, restarting and shutting down ask first.
+- The number of notifications that wait is beside the clock. A click shows them.
+- Alt+Tab can be a list with a large picture of the chosen window. Choose between it and the grid in the settings.
+
 ## 0.8.1
 
 ### New

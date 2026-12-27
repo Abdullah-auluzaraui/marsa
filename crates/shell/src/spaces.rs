@@ -51,6 +51,19 @@ impl App {
             (t.to, t.until) = (To::Before, t.until + Duration::from_secs(6));
         }
     }
+    /// Bring these up so that they lie in this order, front to back.
+    fn stack(&mut self, list: Vec<isize>) {
+        list.iter().skip(1).rev().for_each(|h| wins::raise(*h));
+        if let Some(h) = list.first() {
+            wins::activate(*h);
+            // Each comes in its own time, and a slow one ends up over the others.
+            self.raised = list;
+            self.later(Tick::Raised, 250);
+        }
+    }
+    pub fn raise_again(&mut self) {
+        wins::pile(&std::mem::take(&mut self.raised));
+    }
     /// The windows as they were before the last space. Apps it has started stay open.
     pub fn space_back(&mut self) {
         self.st.toast = None;
@@ -60,10 +73,7 @@ impl App {
         let there = |h: &&isize| self.st.owner.contains_key(*h);
         b.away.iter().filter(there).for_each(|h| wins::minimize(*h));
         let open: Vec<isize> = b.open.iter().filter(there).copied().collect();
-        open.iter().skip(1).rev().for_each(|h| wins::raise(*h));
-        if let Some(h) = open.first() {
-            wins::activate(*h);
-        }
+        self.stack(open);
         self.set(|c| c.spaces.iter_mut().for_each(|s| s.here = b.here.as_ref() == Some(&s.name)));
     }
     /// A space of this name, with what is open now. One there is already takes it over.

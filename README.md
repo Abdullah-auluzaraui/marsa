@@ -11,9 +11,15 @@
 ## وش فيه
 
 - كبسولة وسط الشريط للموسيقى والمؤقت والإشعارات ورموز التحقق. اضغطها تفتح لك المهام، واضغط الساعة تفتح لك التقويم.
-- مكالمة ديسكورد جنب الأغنية: اكتم المايك من الشريط، وشوف مين معك، والموسيقى تهدأ لحالها إذا أحد تكلم.
+- مكالمة ديسكورد جنب الأغنية: اكتم المايك أو السماعة من الشريط، وشوف مين معك، والموسيقى تهدأ لحالها إذا أحد تكلم.
 - الأغنية تملأ اللوحة بغلافها إذا ضغطت عليه، وإذا قاطعها مقطع ترجع تكمل بعده.
-- بحث في التطبيقات والملفات والويب، وفيه آلة حاسبة.
+- كلمات الأغنية تمشي مع الغناء إذا شغّلتها.
+- مساحات تجمع تطبيقات الشغل أو اللعب وتنقلك بينها بضغطة، و<kbd>Win</kbd>+<kbd>T</kbd> يرتب النوافذ جنب بعض.
+- تنزيلات المتصفح في الكبسولة وهي توصل، وتذكير إذا حان موعد في التقويم.
+- الوقت في مدن ثانية داخل التقويم.
+- بعد إعادة التشغيل يفتح لك التطبيقات اللي كانت مفتوحة ويرجع نوافذها لأماكنها، إذا اخترت.
+- لف عجلة الماوس فوق أي تطبيق في الشريط وتغيّر صوته لحاله.
+- بحث في التطبيقات والملفات والويب، وفيه آلة حاسبة وتحويل وحدات.
 - سجل للحافظة على <kbd>Win</kbd>+<kbd>V</kbd>: نصوص وصور وملفات.
 - المعالج والذاكرة والأقراص، ومين أكثر برنامج يستهلك.
 - بطارية الماوس والكيبورد والسماعة ويد التحكم.
@@ -83,9 +89,15 @@ A replacement taskbar for Windows 11, built for Arabic and right-to-left, and it
 ## What's in it
 
 - A pill in the middle of the bar for music, timers, notifications and login codes. Click it for your tasks, and click the clock for your calendar.
-- Your Discord call next to the song: mute your microphone from the bar, see who is there, and the music gets quieter while somebody talks.
+- Your Discord call next to the song: mute your microphone or stop hearing the others from the bar, see who is there, and the music gets quieter while somebody talks.
 - Click the cover and the song fills the panel. When a clip interrupts it, it goes on afterwards.
-- Search for apps, files and the web, with a calculator.
+- The words of the song in time with the singing, if you turn them on.
+- Spaces that keep the apps for work or for a game together, one click apart, and <kbd>Win</kbd>+<kbd>T</kbd> to lay windows side by side.
+- Downloads of your browser in the pill as they come in, and a reminder when something in your calendar is due.
+- The time in other cities, inside the calendar.
+- After a restart it opens the apps you had open and puts their windows back, if you choose that.
+- Turn the wheel over an app on the bar to change the volume of that app alone.
+- Search for apps, files and the web, with a calculator and unit conversion.
 - Clipboard history on <kbd>Win</kbd>+<kbd>V</kbd>: text, images and files.
 - Processor, memory and disks, and which programs are using them.
 - Battery of your mouse, keyboard, headset and controller.

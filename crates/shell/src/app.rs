@@ -325,6 +325,8 @@ pub struct App {
     pub tiles: crate::tile::Tiles,
     /// How it was before the last space.
     pub before_space: Option<crate::spaces::Before>,
+    /// Windows that were just raised, front to back.
+    pub raised: Vec<isize>,
     /// The pins the order of the apps was made for.
     pins_were: Vec<String>,
     /// What was open before this session, until that is dealt with.
@@ -434,6 +436,7 @@ impl App {
             memory: store::load(&crate::update::memory_file()),
             tiles: Default::default(),
             before_space: None,
+            raised: vec![],
             pins_were: vec![],
             last_session: None,
             places: vec![],

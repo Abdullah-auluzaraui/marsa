@@ -365,7 +365,7 @@ Every file is written next to the old one and then swapped in, so a power cut le
 
 - `marsa --try` starts beside the taskbar and takes no keys.
 - `marsa --render <view> out.png [light] [ar] [scale=1.5] [wall=picture.jpg]` paints one view with made-up data and no window: `bar`, `home`,
-  `calendar`, `todo`, `notes`, `start`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `pill-timer`, `twin`, `timer`, `bar-twin`, `call`, `call-muted`, `call-timer`, `call-panel`, `bar-call`, `update`, `updating`…
+  `calendar`, `todo`, `notes`, `start`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `pill-timer`, `twin`, `timer`, `bar-twin`, `call`, `call-muted`, `call-deaf`, `call-timer`, `call-panel`, `bar-call`, `update`, `updating`…
 - `marsa --render layers <folder> <view>…` takes views apart: the content without the glass, icons on their own, and `layers.json` with where it all goes.
   Views can have a value there, such as `pill-volume:0.4` or `search:timer 10`. Pictures are put together from these.
 - `SMOOTH_HOME` is the data folder. Two copies with different folders can run at once.

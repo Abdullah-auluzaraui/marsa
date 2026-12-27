@@ -21,9 +21,14 @@ const TOLD: &[(&str, &str, &str)] = &[
     ("general.alt_tab", "Alt+Tab", "Alt+Tab"),
     ("general.clips_key", "سجل للحافظة", "Clipboard history"),
     ("general.updates", "ليشوف التحديثات", "checks GitHub for updates"),
+    ("general.again", "بعد إعادة التشغيل يفتح", "After a restart it opens"),
+    ("spaces", "مساحات تجمع", "Spaces that keep"),
+    ("bar.app_volume", "عجلة الماوس فوق أي تطبيق", "wheel over an app"),
     ("home.media", "للموسيقى", "for music"),
     ("home.large_music", "الأغنية تملأ اللوحة", "the song fills the panel"),
     ("home.clear_covers", "الأغلفة الواضحة", "clear covers"),
+    ("home.lyrics", "كلمات الأغنية", "words of the song"),
+    ("home.downloads", "تنزيلات المتصفح", "Downloads of your browser"),
     ("home.timer", "المؤقت", "timers"),
     ("home.call", "مكالمة ديسكورد", "Discord call"),
     ("home.quiet_music", "الموسيقى تهدأ", "music gets quieter"),
@@ -36,6 +41,8 @@ const TOLD: &[(&str, &str, &str)] = &[
     ("alerts.codes", "رموز التحقق", "login codes"),
     ("feeds.github", "مساهمات GitHub", "GitHub contributions"),
     ("feeds.calendars", "التقاويم", "calendars"),
+    ("feeds.remind", "تذكير إذا حان موعد", "a reminder when"),
+    ("feeds.cities", "الوقت في مدن ثانية", "The time in other cities"),
     ("feeds.clipboard", "سجل للحافظة", "Clipboard history"),
     ("ai.claude", "Claude وCodex", "Claude and Codex"),
     ("ai.codex", "Claude وCodex", "Claude and Codex"),
@@ -48,11 +55,11 @@ const TOLD: &[(&str, &str, &str)] = &[
 ];
 /// Too small for the README, by decision.
 const SMALL: &str = "
-    general.name general.size general.replace_taskbar general.win_key general.media_keys general.clock general.week_starts_monday general.welcomed
+    general.name general.size general.replace_taskbar general.win_key general.media_keys general.clock general.week_starts_monday general.welcomed general.switcher
     look.theme look.glass look.tint look.accent look.font look.style look.speed look.marquee look.album_colour
     bar.edge bar.order bar.gauges bar.all_screens bar.hide bar.reserve_space bar.magnify bar.labels bar.pins bar.hidden_apps bar.icons bar.start_pins
     home.keep_music_size home.balance home.focus_minutes home.timer_sound weather.units search.recent search.all_apps
-    alerts.do_not_disturb alerts.in_pill alerts.seconds alerts.agents alerts.shots alerts.muted games.step_aside games.exes
+    alerts.do_not_disturb alerts.in_pill alerts.seconds alerts.agents alerts.shots alerts.muted alerts.undisturbed alerts.count feeds.remind_sound games.step_aside games.exes
     ai.t3 ai.sources ai.number ai.count ai.detail ai.warn ai.accounts
     island.status island.apps island.network island.screen-time island.wallpaper";
 
@@ -63,6 +70,7 @@ const ASKED: &[(&str, &str)] = &[
     ("api.open-meteo.com", "Open-Meteo"),
     ("geocoding-api.open-meteo.com", "Open-Meteo"),
     ("itunes.apple.com", "Apple"),
+    ("lrclib.net", "LRCLIB"),
     ("www.youtube.com", "YouTube"),
     ("i.ytimg.com", "YouTube"),
 ];
@@ -214,7 +222,15 @@ fn readme() -> (String, String) {
 #[test]
 fn the_readme_tells_of_every_feature() {
     let config = serde_json::to_value(Config::default()).unwrap();
-    let mut is: BTreeSet<String> = config.as_object().unwrap().iter().flat_map(|(part, v)| v.as_object().unwrap().keys().map(move |k| format!("{part}.{k}"))).collect();
+    let mut is: BTreeSet<String> = config
+        .as_object()
+        .unwrap()
+        .iter()
+        .flat_map(|(part, v)| match v.as_object() {
+            Some(v) => v.keys().map(|k| format!("{part}.{k}")).collect(),
+            None => vec![part.clone()],
+        })
+        .collect();
     is.extend(Island::ALL.iter().map(|i| format!("island.{}", serde_json::to_value(i).unwrap().as_str().unwrap())));
     let listed: BTreeSet<String> = TOLD.iter().map(|t| t.0).chain(SMALL.split_whitespace()).map(String::from).collect();
     let new: Vec<_> = is.difference(&listed).collect();
