@@ -32,6 +32,8 @@ pub enum Msg {
     Lyrics(smooth_core::lyrics::Song, Vec<smooth_core::lyrics::Line>),
     /// The tab a song comes from, found out while it plays: the app, the title and the tab.
     Heard(String, String, os::tabs::Tab),
+    /// The page of the music should close, but it could be any of these.
+    Doubtful(Vec<os::tabs::Tab>),
     /// Where to go for the music: a window, or some tabs to choose from.
     Source(Result<isize, Vec<os::tabs::Tab>>),
     Levels([f32; os::audio::BANDS]),
@@ -360,6 +362,56 @@ pub fn source(link: &Link, title: String, playing: bool, windows: Vec<isize>, he
         }
     });
 }
+/// Held while a page is being closed. A second click meanwhile would look again, and find another page.
+struct Closing;
+static CLOSING: AtomicBool = AtomicBool::new(false);
+impl Closing {
+    fn begin() -> Option<Closing> {
+        (!CLOSING.swap(true, SeqCst)).then_some(Closing)
+    }
+}
+impl Drop for Closing {
+    fn drop(&mut self) {
+        CLOSING.store(false, SeqCst);
+    }
+}
+/// Close the page the music comes from. `back` is the window to return to if the browser came forward for it.
+pub fn close_source(link: &Link, back: isize, title: String, playing: bool, windows: Vec<isize>, heard: Option<(os::tabs::Tab, bool)>) {
+    let Some(turn) = Closing::begin() else { return };
+    let link = link.clone();
+    thread("close source", move || {
+        let _turn = turn;
+        let all = os::tabs::list(&windows);
+        let names: Vec<&str> = all.iter().map(|t| t.name.as_str()).collect();
+        // By the name it had then: many pages take the title away once they are paused.
+        let heard = heard.filter(|(t, this)| *this && smooth_core::tabs::sure(&t.name, &title)).and_then(|h| all.iter().position(|t| t.id == h.0.id));
+        match smooth_core::tabs::to_close(&names, &title, playing, heard) {
+            Ok(i) => shut(&link, back, &all[i]),
+            Err(v) if (1..=6).contains(&v.len()) => link.send(Msg::Doubtful(v.into_iter().map(|i| all[i].clone()).collect())),
+            Err(_) => link.send(Msg::Source(Ok(windows[0]))),
+        }
+    });
+}
+pub fn close_tab(link: &Link, back: isize, tab: os::tabs::Tab) {
+    let Some(turn) = Closing::begin() else { return };
+    let link = link.clone();
+    thread("close tab", move || {
+        let _turn = turn;
+        shut(&link, back, &tab);
+    });
+}
+fn shut(link: &Link, back: isize, tab: &os::tabs::Tab) {
+    if os::tabs::close(tab) {
+        let front = os::wins::root_owner(os::wins::foreground());
+        if front == tab.window && back != front && os::wins::exists(back) {
+            os::wins::activate(back);
+        }
+    } else {
+        // It may be asking something. Whoever wanted it closed can see to it there.
+        os::tabs::turn_to(tab);
+        link.send(Msg::Source(Ok(tab.window)));
+    }
+}
 pub fn turn_to(link: &Link, tab: os::tabs::Tab) {
     let link = link.clone();
     thread("tab", move || {
@@ -676,6 +728,13 @@ pub fn choose_icon(link: &Link, id: String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn one_page_closes_at_a_time() {
+        let turn = Closing::begin();
+        assert!(turn.is_some() && Closing::begin().is_none());
+        drop(turn);
+        assert!(Closing::begin().is_some());
+    }
     #[test]
     fn a_program_left_behind_holds_nothing_up() {
         let cmd = std::path::Path::new("cmd.exe");

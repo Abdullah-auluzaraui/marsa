@@ -140,6 +140,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 }
             }
             st.over = name.ends_with("over").then_some(Over::Cover);
+            st.on_song = st.over.is_some();
             What::Home
         }
         "music-words" | "music-note" => {
@@ -281,6 +282,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "menu-tabs" => {
             st.tabs = ["YouTube Music", "Library | YouTube Music"].map(|n| os::tabs::Tab { window: 0, id: vec![], name: n.into() }).into();
             What::Menu(Menu::Tabs)
+        }
+        "menu-close-tabs" => {
+            st.tabs = ["YouTube Music", "Library | YouTube Music"].map(|n| os::tabs::Tab { window: 0, id: vec![], name: n.into() }).into();
+            What::Menu(Menu::CloseTabs)
         }
         "tip" => What::Tip("Visual Studio Code".into()),
         "welcome0" => What::Welcome(0),

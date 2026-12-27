@@ -19,6 +19,9 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The changelog is compared with the last release.
+          fetch-depth: 0
       - run: rustup update stable --no-self-update && rustup default stable && rustup component add rustfmt clippy
       - uses: actions/cache@v4
         with:

@@ -86,6 +86,8 @@ pub enum Menu {
     /// Which tab the music comes from.
     Tabs,
     Space(usize),
+    /// Which of them to close.
+    CloseTabs,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -218,6 +220,10 @@ pub enum Act {
     Enlarge,
     /// It is this tab of those in `State::tabs`.
     SourceTab(usize),
+    /// Close the page the music comes from.
+    CloseSource,
+    /// It is this one of `State::tabs` that should close.
+    CloseTab(usize),
     Timer(i64),
     Focus,
     TimerPause,
@@ -268,6 +274,8 @@ pub enum Act {
     Wallpaper(String),
     ScreenDay(i64),
     Url(String),
+    /// What Marsa is made from, and under which terms.
+    Licences,
     Reveal(String),
     Copy(String),
     Town(Town),
@@ -543,6 +551,8 @@ pub struct State {
     /// Something was paused just now: until then the pill keeps it at hand.
     pub paused_until: Option<Instant>,
     pub over: Option<Over>,
+    /// The pointer is somewhere on the song in the panel.
+    pub on_song: bool,
     pub levels: [f32; os::audio::BANDS],
     pub sound: os::audio::Sound,
     pub net: os::net::Net,
@@ -656,6 +666,7 @@ impl State {
             large: false,
             paused_until: None,
             over: None,
+            on_song: false,
             levels: Default::default(),
             sound: Default::default(),
             net: Default::default(),
@@ -792,6 +803,10 @@ impl State {
         let window = self.wins.iter().find(|w| w.aumid == id).or_else(|| self.wins.iter().find(|w| program(&w.exe)));
         let app = || self.apps.iter().find(|a| a.id == id).or_else(|| self.apps.iter().find(|a| program(&a.target)));
         window.and_then(|w| self.owner.get(&w.hwnd).cloned()).or_else(|| Some(app()?.id.clone()))
+    }
+    /// Whether the song comes from a page that can be closed.
+    pub fn has_page(&self) -> bool {
+        self.music_programs().iter().any(|p| smooth_core::tabs::browser(p))
     }
     /// The programs that may be playing the song, by their file names.
     pub fn music_programs(&self) -> Vec<String> {

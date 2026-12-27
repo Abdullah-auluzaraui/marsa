@@ -31,13 +31,28 @@ cargo test --workspace
 - Nothing may run while nothing happens. After a change to timers or animations, look at the processor time of an idle copy.
 - Anything near the taskbar must survive `taskkill /F` at any moment.
 - `unsafe` stays in `platform`, `compose`, `gear` and the few window files of `shell`, close to the call that needs it.
-- Texts of the interface go through `tr("…")`. English is the key; Polish is in `crates/core/src/pl.txt`, one line each. Another language is
+- Texts of the interface go through `tr("…")`. English is the key; Arabic is in `crates/core/src/ar.txt`, one line each. Another language is
   one more such file.
 - New dependencies need a reason. There are few on purpose.
 
+## What a test keeps up to date
+
+`crates/shell/tests/upkeep.rs` runs with all the others, here and on GitHub, and says what to write when one of these falls behind:
+
+| You add | It asks for |
+|---|---|
+| something learnt or taken from another project | a row in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), under a licence that goes with the GPL-3.0 |
+| or update a library | the same file, written by `MARSA_NOTICES=write cargo test -p smooth-shell --test upkeep` |
+| a setting or an island | a word in both halves of the README, or the decision that it is too small for that |
+| a server that is asked | its name under Privacy in both halves of the README and in the settings |
+| anything to the program | a line in the changelog, under `## Next` |
+
+It finds other projects by their address, so **write `github.com/owner/name` in a comment where the code is**, with what was taken: code, or only facts.
+It cannot know about code that came without a word. A project without a licence may only be read for facts.
+
 ## Making a release
 
-1. Write a section `## x.y.z` at the top of [CHANGELOG.md](CHANGELOG.md). It is the text of the release and what people read before they update.
+1. Turn `## Next` at the top of [CHANGELOG.md](CHANGELOG.md) into `## x.y.z`. It is the text of the release and what people read before they update.
    Use headings, lists and plain sentences; the program shows nothing else.
 2. Set the same version in `Cargo.toml`, and run `cargo check` so that `Cargo.lock` follows.
 3. Commit, then `git tag vx.y.z` and `git push origin main vx.y.z`.
