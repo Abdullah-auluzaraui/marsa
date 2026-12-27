@@ -9,7 +9,7 @@ type Money = (&'static str, &'static str, &'static str);
 #[rustfmt::skip]
 const ALL: &[Money] = &[
     ("SAR", "saudi riyal,riyal,riyals,saudi,saudi riyals", "ريال سعودي,ريال,ريالات,سعودي,ر.س"),
-    ("USD", "us dollar,dollar,dollars,us dollars,bucks", "دولار أمريكي,دولار,دولارات,دولار اميركي"),
+    ("USD", "us dollar,dollar,dollars,us dollars,us usd,bucks", "دولار أمريكي,دولار,دولارات,دولار اميركي"),
     ("EUR", "euro,euros", "يورو"),
     ("GBP", "british pound,pound,pounds,sterling,pound sterling,british pounds,quid", "جنيه إسترليني,استرليني,باوند,باوند استرليني,جنيه بريطاني"),
     ("AED", "uae dirham,dirham,dirhams,emirati dirham", "درهم إماراتي,درهم,دراهم,اماراتي"),
@@ -33,7 +33,7 @@ const ALL: &[Money] = &[
     ("PKR", "pakistani rupee,pakistani rupees", "روبية باكستانية,باكستاني"),
     ("BDT", "bangladeshi taka,taka", "تاكا بنغلاديشي,تاكا"),
     ("LKR", "sri lankan rupee", "روبية سريلانكية"),
-    ("IRR", "iranian rial", "ريال إيراني,ايراني,تومان"),
+    ("IRR", "iranian rial", "ريال إيراني,ايراني"),
     ("AFN", "afghan afghani,afghani", "أفغاني"),
     ("ETB", "ethiopian birr,birr", "بر إثيوبي,بر"),
     ("JPY", "japanese yen,yen", "ين ياباني,ين"),
@@ -69,7 +69,7 @@ const ALL: &[Money] = &[
 ];
 const SIGNS: &[(char, &str)] = &[('$', "usd"), ('€', "eur"), ('£', "gbp"), ('¥', "jpy"), ('₺', "try"), ('₹', "inr"), ('₽', "rub"), ('₩', "krw"), ('﷼', "sar"), ('\u{20c1}', "sar")];
 /// Said around the question, and nothing to do with it.
-const FILLERS: &[&str] = &["كم", "يساوي", "تساوي", "يعادل", "حول", "تحويل", "من", "convert", "="];
+const FILLERS: &[&str] = &["كم", "يساوي", "تساوي", "يعادل", "حول", "تحويل", "من", "ب", "convert", "into", "="];
 const TIMES: &[(&str, f64)] = &[("k", 1e3), ("thousand", 1e3), ("الف", 1e3), ("الاف", 1e3), ("million", 1e6), ("مليون", 1e6), ("ملايين", 1e6), ("billion", 1e9), ("مليار", 1e9), ("مليارات", 1e9)];
 
 /// What one dollar is worth, as the server last said it.
@@ -103,7 +103,7 @@ impl Question {
     /// How much that is, and what a single one is worth.
     pub fn answer(&self, r: &Rates) -> Option<(f64, f64)> {
         let one = r.rates.get(self.to.0)? / r.rates.get(self.from.0)?;
-        Some((rounded(self.amount * one), rounded(one))).filter(|a| a.0.is_finite() && a.1.is_finite())
+        Some((rounded(self.amount * one, 2), rounded(one, 4))).filter(|a| a.0.is_finite() && a.1.is_finite())
     }
     pub fn from(&self) -> &'static str {
         written(self.from)
@@ -119,9 +119,9 @@ fn written(m: &Money) -> &'static str {
         m.0
     }
 }
-/// Cents are enough, but what is worth less than one keeps four digits.
-fn rounded(v: f64) -> f64 {
-    let digits = if v.abs() >= 1.0 { 2 } else { (3 - v.abs().max(1e-12).log10().floor() as i32).clamp(2, 10) };
+/// Cents are enough for a sum, but what is worth less than one keeps four digits.
+fn rounded(v: f64, cents: i32) -> f64 {
+    let digits = if v.abs() >= 1.0 { cents } else { (3 - v.abs().max(1e-12).log10().floor() as i32).clamp(2, 10) };
     let p = 10f64.powi(digits);
     (v * p).round() / p
 }
@@ -171,6 +171,9 @@ mod tests {
         ok("100$ to sar", 375.0, "SAR");
         ok("usd 1,500 = sar", 5625.0, "SAR");
         ok("€20 to dollars", 21.33, "USD");
+        ok("100 US$ to sar", 375.0, "SAR");
+        ok("100 usd into sar", 375.0, "SAR");
+        ok("100 دولار ب ريال", 375.0, "SAR");
         ok("2k usd to sar", 7500.0, "SAR");
         ok("1.5 million egyptian pounds in saudi riyals", 112500.0, "SAR");
         ok("١٠٠ دولار بالريال", 375.0, "SAR");
@@ -183,9 +186,11 @@ mod tests {
         ok("10 دينار كويتي بالجنيه المصري", 1666.67, "EGP");
         ok("1 ريال يمني بالدولار", 0.004, "USD");
         ok("1 ريال يمني باليورو", 0.00375, "EUR");
-        for not in ["100 usd", "100", "usd to sar", "10 km in miles", "5 كيلو بالباوند", "100 usd to usd", "100 usd to go", "20 min", "", "$", "1/0 usd in sar"] {
+        for not in ["100 usd", "100", "usd to sar", "10 km in miles", "5 كيلو بالباوند", "100 usd to usd", "100 usd to go", "20 min", "", "$", "1/0 usd in sar", "100 تومان بالدولار"]
+        {
             assert_eq!(question(not), None, "{not}");
         }
+        assert_eq!(question("100 eur to usd").unwrap().answer(&r), Some((106.67, 1.0667)), "a single one is told more exactly");
         assert_eq!(question("5 usd to jpy").unwrap().answer(&r), None, "the server does not know it");
     }
     #[test]
