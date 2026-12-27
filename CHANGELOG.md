@@ -15,8 +15,9 @@ those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the prog
 - The timer has a panel of its own there, with the time in large digits. Point at the ring in the small pill to pause.
 - In a Discord voice call the pill parts in two as well, song or no song. The small pill has a key that mutes your microphone in Discord, and a
   ring that lights up when somebody can be heard. Click it for the call: the room, who is there, and keys to stop hearing it or to leave.
-  If a timer runs beside a song, its time takes the place of the artist until the call is over. There is nothing to set up and nothing to sign in to:
-  Marsa reads the window of Discord like a screen reader does. To do without it, turn off *Voice call* in the settings, under Home panel.
+  It stays right while Discord is minimized or behind other windows. If a timer runs beside a song, its time takes the place of the artist
+  until the call is over. There is nothing to set up and nothing to sign in to: Marsa reads the window of Discord like a screen reader does.
+  To do without it, turn off *Voice call* in the settings, under Home panel.
 - While somebody talks in the call, the music gets quieter by itself and comes back when they are silent. One slider in the panel of the call
   sets how loud the call is beside everything else, for any headphones. Neither changes the volumes you have set in Windows, and both end with
   the call. To leave the music alone, turn off *Quiet the music while others talk* below *Voice call*.
@@ -47,6 +48,8 @@ those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the prog
 - The card of a screenshot, and the windows of an app, stay open while you go to the menu of a right click.
 - Your apps stay on the bar next to Start and every other open panel, as many as fit. They used to vanish from it all at once.
 - A program that was updated shows its new icon by itself.
+
+Thank you @YeahMah for the Windows key in games, the card of a screenshot that stays, and the icons of updated programs!
 
 ## 0.7.2
 

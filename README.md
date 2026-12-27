@@ -11,6 +11,8 @@
 ## وش فيه
 
 - كبسولة وسط الشريط للموسيقى والمؤقت والإشعارات ورموز التحقق. اضغطها تفتح لك المهام، واضغط الساعة تفتح لك التقويم.
+- مكالمة ديسكورد جنب الأغنية: اكتم المايك من الشريط، وشوف مين معك، والموسيقى تهدأ لحالها إذا أحد تكلم.
+- الأغنية تملأ اللوحة بغلافها إذا ضغطت عليه، وإذا قاطعها مقطع ترجع تكمل بعده.
 - بحث في التطبيقات والملفات والويب، وفيه آلة حاسبة.
 - سجل للحافظة على <kbd>Win</kbd>+<kbd>V</kbd>: نصوص وصور وملفات.
 - المعالج والذاكرة والأقراص، ومين أكثر برنامج يستهلك.
@@ -44,7 +46,7 @@
 
 ## الخصوصية
 
-بدون حساب وبدون تتبع، وبياناتك تبقى على جهازك. يتصل مرسى بـ GitHub ليشوف التحديثات، ويقرأ حدود Claude من Claude Code اللي عندك، وتقدر توقف الاثنين. الطقس والتقاويم ومساهمات GitHub والأغلفة الواضحة للأغاني مطفية إلى أن تشغّلها، والأغلفة ترسل اسم الأغنية والفنان إلى Apple وYouTube.
+بدون حساب وبدون تتبع، وبياناتك تبقى على جهازك. يتصل مرسى بـ GitHub ليشوف التحديثات، ويقرأ حدود Claude من Claude Code اللي عندك، وتقدر توقف الاثنين. مكالمة ديسكورد يقرأها من نافذته على جهازك بدون تسجيل دخول، وتقدر توقفها من الإعدادات. الطقس والتقاويم ومساهمات GitHub والأغلفة الواضحة للأغاني مطفية إلى أن تشغّلها، والأغلفة ترسل اسم الأغنية والفنان إلى Apple وYouTube.
 
 ## للمطورين
 
@@ -81,6 +83,8 @@ A replacement taskbar for Windows 11, built for Arabic and right-to-left, and it
 ## What's in it
 
 - A pill in the middle of the bar for music, timers, notifications and login codes. Click it for your tasks, and click the clock for your calendar.
+- Your Discord call next to the song: mute your microphone from the bar, see who is there, and the music gets quieter while somebody talks.
+- Click the cover and the song fills the panel. When a clip interrupts it, it goes on afterwards.
 - Search for apps, files and the web, with a calculator.
 - Clipboard history on <kbd>Win</kbd>+<kbd>V</kbd>: text, images and files.
 - Processor, memory and disks, and which programs are using them.
@@ -106,7 +110,7 @@ To remove Marsa, use *Installed apps* in Windows settings.
 
 ## Privacy
 
-No account, no tracking, and your data stays on your computer. Marsa checks GitHub for updates and reads your Claude limits through your own Claude Code; you can turn both off. Weather, calendars, GitHub contributions and clear covers for songs are off until you turn them on; the covers send the title and the artist to Apple and YouTube.
+No account, no tracking, and your data stays on your computer. Marsa checks GitHub for updates and reads your Claude limits through your own Claude Code; you can turn both off. A Discord call is read from its window on your computer, with nothing to sign in to; you can turn that off in the settings. Weather, calendars, GitHub contributions and clear covers for songs are off until you turn them on; the covers send the title and the artist to Apple and YouTube.
 
 ## Building
 
