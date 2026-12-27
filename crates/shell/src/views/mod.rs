@@ -68,6 +68,7 @@ pub fn title(st: &State, w: &What) -> String {
         What::Welcome(_) => smooth_core::i18n::tr(smooth_core::APP).into(),
         What::Switcher => tr("Switch windows").into(),
         What::Menu(Menu::Uninstall(id)) => menu::question(st, id),
+        What::Menu(Menu::Leave(s)) => menu::leave(*s).1.into(),
         What::Menu(_) => tr("Menu").into(),
         What::Tip(t) => t.clone(),
         What::Island(i) if st.cfg.bar.together().contains(i) => tr("Disk, memory and processor").into(),
