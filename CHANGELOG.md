@@ -30,6 +30,7 @@ those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the prog
   name, click it and the two trade places.
 - Its cross is on the cover now, when you point at it. *Clear cover* and the settings are in the menu of a right click.
 - Next to the title you choose where the sound comes out. In a clip, two keys go back and forward 10 seconds.
+- A Discord call shows on the bar about a second after you join, instead of up to five.
 - Signing out, restarting and shutting down ask first.
 - The number of notifications that wait is beside the clock. A click shows them.
 - Alt+Tab can be a list with a large picture of the chosen window. Choose between it and the grid in the settings.

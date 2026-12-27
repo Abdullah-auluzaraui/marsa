@@ -35,10 +35,12 @@ pub struct Report {
 }
 
 /// Between two looks whether Discord has its sound open.
-/// shortcut: a call shows up to three seconds late; `IAudioSessionNotification` would tell at once.
-const LOOK: Duration = Duration::from_secs(3);
+/// shortcut: a call shows up to half a second late; `IAudioSessionNotification` would tell at once.
+const LOOK: Duration = Duration::from_millis(500);
 /// It has, but there is no call: a video, or the test in its settings.
 const NO_CALL: Duration = Duration::from_secs(12);
+/// The sound may open before the page shows the call, so for this long it is looked for at every `LOOK`.
+const JOINING: Duration = Duration::from_secs(5);
 /// Reading the whole window costs Discord a tenth of a second, so who is there is not news at once.
 const PEOPLE: Duration = Duration::from_secs(10);
 const PATIENCE: u32 = 1500;
@@ -47,7 +49,7 @@ const PATIENCE: u32 = 1500;
 pub fn start(post: Post<Report>, lowered: PathBuf) -> Sender<Cmd> {
     let (tx, rx) = channel();
     util::thread("call", move || {
-        let mut w = Watcher { rx, post, told: Report::default(), seen: true, on: false, mix: Mix::default(), mixer: Mixer::new(lowered) };
+        let mut w = Watcher { rx, post, told: Report::default(), seen: true, on: false, mix: Mix::default(), mixer: Mixer::new(lowered), opened: None };
         while w.wait_for_call().is_some() {}
         w.mixer.restore();
     });
@@ -66,6 +68,8 @@ struct Watcher {
     on: bool,
     mix: Mix,
     mixer: Mixer,
+    /// Since when Discord has its sound open without a call.
+    opened: Option<Instant>,
 }
 impl Watcher {
     fn tell(&mut self, call: Option<Call>, voice: bool) {
@@ -99,12 +103,17 @@ impl Watcher {
         }
         let line = Line::of(ours);
         if !line.open() {
+            self.opened = None;
             return Some(());
         }
+        let opened = *self.opened.get_or_insert_with(Instant::now);
         let Some(page) = Page::find() else {
-            self.next(NO_CALL).ok()?;
+            if opened.elapsed() > JOINING {
+                self.next(NO_CALL).ok()?;
+            }
             return Some(());
         };
+        self.opened = None;
         self.stay(page, line)
     }
     fn stay(&mut self, mut page: Page, mut line: Line) -> Option<()> {
