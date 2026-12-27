@@ -26,7 +26,7 @@
 
 **الشغل اليومي**
 
-- بحث في التطبيقات والملفات والويب، وفيه آلة حاسبة وتحويل وحدات.
+- بحث في التطبيقات والملفات والويب، وفيه آلة حاسبة وتحويل وحدات، وتحويل عملات إذا شغّلته.
 - سجل للحافظة على <kbd>Win</kbd>+<kbd>V</kbd>: نصوص وصور وملفات.
 - زر يوريك لغة الكتابة ويبدلها.
 - الوقت في مدن ثانية داخل التقويم.
@@ -64,7 +64,7 @@
 
 ## الخصوصية
 
-بدون حساب وبدون تتبع، وبياناتك تبقى على جهازك. يتصل مرسى بـ GitHub ليشوف التحديثات، ويقرأ حدود Claude من Claude Code اللي عندك، وتقدر توقف الاثنين. مكالمة ديسكورد يقرأها من نافذته على جهازك بدون تسجيل دخول، وتقدر توقفها من الإعدادات. ولتنبيه «أنت مكتوم» يقرأ مستوى صوت المايك فقط وما يسجّل شيء. الطقس والتقاويم ومساهمات GitHub والأغلفة الواضحة للأغاني وكلماتها مطفية إلى أن تشغّلها، والأغلفة ترسل اسم الأغنية والفنان إلى Apple وYouTube، والكلمات ترسلهما إلى LRCLIB.
+بدون حساب وبدون تتبع، وبياناتك تبقى على جهازك. يتصل مرسى بـ GitHub ليشوف التحديثات، ويقرأ حدود Claude من Claude Code اللي عندك، وتقدر توقف الاثنين. مكالمة ديسكورد يقرأها من نافذته على جهازك بدون تسجيل دخول، وتقدر توقفها من الإعدادات. ولتنبيه «أنت مكتوم» يقرأ مستوى صوت المايك فقط وما يسجّل شيء. الطقس والتقاويم ومساهمات GitHub والأغلفة الواضحة للأغاني وكلماتها وتحويل العملات مطفية إلى أن تشغّلها، والأغلفة ترسل اسم الأغنية والفنان إلى Apple وYouTube، والكلمات ترسلهما إلى LRCLIB، وأسعار العملات تجي من Exchange Rate API بدون ما يعرف وش كتبت.
 
 ## للمطورين
 
@@ -125,7 +125,7 @@ A replacement taskbar for Windows 11, built for Arabic and right-to-left, and it
 
 **Every day**
 
-- Search for apps, files and the web, with a calculator and unit conversion.
+- Search for apps, files and the web, with a calculator and unit conversion, and currency conversion if you turn it on.
 - Clipboard history on <kbd>Win</kbd>+<kbd>V</kbd>: text, images and files.
 - A button that shows your typing language and switches it.
 - The time in other cities, inside the calendar.
@@ -155,7 +155,7 @@ To remove Marsa, use *Installed apps* in Windows settings.
 
 ## Privacy
 
-No account, no tracking, and your data stays on your computer. Marsa checks GitHub for updates and reads your Claude limits through your own Claude Code; you can turn both off. A Discord call is read from its window on your computer, with nothing to sign in to; you can turn that off in the settings. To tell you that you are muted it only looks at how loud your microphone is, and records nothing. Weather, calendars, GitHub contributions, clear covers and the words of songs are off until you turn them on; the covers send the title and the artist to Apple and YouTube, the words send them to LRCLIB.
+No account, no tracking, and your data stays on your computer. Marsa checks GitHub for updates and reads your Claude limits through your own Claude Code; you can turn both off. A Discord call is read from its window on your computer, with nothing to sign in to; you can turn that off in the settings. To tell you that you are muted it only looks at how loud your microphone is, and records nothing. Weather, calendars, GitHub contributions, clear covers, the words of songs and currency conversion are off until you turn them on; the covers send the title and the artist to Apple and YouTube, the words send them to LRCLIB, and exchange rates come from Exchange Rate API without telling it what you type.
 
 ## Building
 

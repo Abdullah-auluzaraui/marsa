@@ -86,19 +86,24 @@ const UNITS: &[Unit] = &[
 /// Nothing that is not asked for: both the unit and what it should become have to be there.
 pub fn convert(src: &str) -> Option<(f64, &'static str)> {
     let s: String = i18n::plain(src).to_lowercase().chars().map(search::fold).collect();
+    let (n, (from, to)) = asked(&s, pair)?;
+    let zero = |u: &Unit| if u.0 != Heat { 0.0 } else { [273.15, 459.67, 0.0][["°C", "°F", "K"].iter().position(|n| u.2.starts_with(n)).unwrap_or(2)] };
+    let v = (n + zero(from)) * from.1 / to.1 - zero(to);
+    Some((rounded(v), if i18n::arabic() { to.3 } else { to.2 }.split(',').next().unwrap_or_default()))
+}
+/// A number, what it is of, and what that should become; `pair` knows the names.
+pub(crate) fn asked<T>(s: &str, pair: impl Fn(&str, &str) -> Option<T>) -> Option<(f64, T)> {
     let (num, rest) = s.trim().split_at(s.trim().find(|c: char| !(c.is_ascii_digit() || " .,+-*/()".contains(c)))?);
     let num = calc::thousands(num.trim()).replace(',', ".");
     let n: f64 = num.parse().ok().or_else(|| calc::eval(&num)).filter(|n: &f64| n.is_finite())?;
     let words: Vec<&str> = rest.split_whitespace().filter(|w| *w != "=").collect();
-    let (from, to) = (1..words.len()).find_map(|i| {
+    let found = (1..words.len()).find_map(|i| {
         let (a, b) = (words[..i].join(" "), &words[i..]);
         // "in" is an inch as well, so what follows is tried with and without it.
         let ends = [b.strip_prefix(&["in"]), b.strip_prefix(&["to"]), b.strip_prefix(&["الي"]), Some(b)];
         ends.into_iter().flatten().find_map(|b| pair(&a, &b.join(" ")))
     })?;
-    let zero = |u: &Unit| if u.0 != Heat { 0.0 } else { [273.15, 459.67, 0.0][["°C", "°F", "K"].iter().position(|n| u.2.starts_with(n)).unwrap_or(2)] };
-    let v = (n + zero(from)) * from.1 / to.1 - zero(to);
-    Some((rounded(v), if i18n::arabic() { to.3 } else { to.2 }.split(',').next().unwrap_or_default()))
+    Some((n, found))
 }
 /// "كيلو" is a weight and a distance: the other unit tells which.
 fn pair(a: &str, b: &str) -> Option<(&'static Unit, &'static Unit)> {

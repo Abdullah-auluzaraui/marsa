@@ -292,6 +292,8 @@ pub struct App {
     reminded: i64,
     /// What was written down when it was too late to say it ahead: that is said at its start.
     pub soon: Vec<i64>,
+    /// When the exchange rates were asked for last.
+    rates_at: Option<Instant>,
     /// The last notification shown, and when.
     said: (String, Instant),
     /// How many times in a row the screens could not be set up.
@@ -408,6 +410,7 @@ impl App {
             used: (String::new(), util::now()),
             reminded: util::local_now(),
             soon: vec![],
+            rates_at: None,
             said: (String::new(), Instant::now()),
             failed: 0,
             tray_click: None,
@@ -453,6 +456,7 @@ impl App {
         let was: Session = store::load(&file("session.json"));
         a.last_session = Some(was).filter(|s| !s.places.is_empty() && !s.same(&Session { boot, logon, places: vec![] }));
         a.later(Tick::Session, crate::session::SETTLED);
+        a.st.rates = store::load(&file("rates.json"));
         a.wallpaper();
         a.power();
         let now = Instant::now();
@@ -1279,6 +1283,14 @@ impl App {
                 // Perhaps there is no network yet.
                 None => self.later(Tick::Weather, 60_000),
             },
+            Msg::Rates(r) => {
+                st.no_rates = r.is_none();
+                if let Some(r) = r {
+                    let _ = store::save(&file("rates.json"), &r);
+                    st.rates = Some(r);
+                }
+                self.answer_again();
+            }
             Msg::Towns(v) => {
                 st.towns = v;
                 self.dirty |= topic::VIEW;
@@ -1610,6 +1622,35 @@ impl App {
                 st.lyrics.pop_front();
             }
         }
+    }
+    /// Have the exchange rates ready if the search is about money. They are made once a day, so they are asked for only
+    /// when somebody wants to know and there are newer ones.
+    pub fn rates(&mut self) {
+        let st = &mut self.st;
+        if !st.cfg.search.currency || st.rates.as_ref().is_some_and(|r| util::now() < r.next) || smooth_core::currency::question(st.draft(Field::Search)).is_none() {
+            return;
+        }
+        // The server wants at most one question an hour; without any rates it is worth trying sooner.
+        let rest = Duration::from_secs(if st.rates.is_some() { 3600 } else { 60 });
+        if self.rates_at.is_some_and(|t| t.elapsed() < rest) {
+            return;
+        }
+        self.rates_at = Some(Instant::now());
+        st.no_rates = false;
+        jobs::rates(&self.link);
+    }
+    /// Something the results are made of has changed while they are on the screen.
+    fn answer_again(&mut self) {
+        let st = &mut self.st;
+        if st.draft(Field::Search).trim().is_empty() {
+            return;
+        }
+        let files: Vec<_> = std::mem::take(&mut st.results).into_iter().filter(|h| matches!(h.icon, IconRef::File(_))).collect();
+        st.results = crate::search::results(st, st.draft(Field::Search));
+        st.results.extend(files);
+        crate::search::sort(&mut st.results);
+        st.selected = st.selected.min(st.results.len().saturating_sub(1));
+        self.dirty |= topic::SEARCH;
     }
     /// Read the list of windows and match them with apps.
     pub fn windows(&mut self) {
@@ -2319,6 +2360,10 @@ impl App {
         if g(&was) != g(&now) {
             self.take_over();
             self.look_around();
+        }
+        if was.search.currency != now.search.currency {
+            self.rates();
+            self.answer_again();
         }
         if was.feeds.cities != now.feeds.cities {
             self.cities();

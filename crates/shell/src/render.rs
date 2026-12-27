@@ -802,6 +802,8 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         ev(say("Release day", "يوم الإصدار"), "", 4, 540, 60),
     ];
     st.own = vec![OwnEvent { title: say("Call the bank", "اتصل بالبنك").into(), start: day.at(17 * 60 + 30) }];
+    st.cfg.search.currency = true;
+    st.rates = Some(smooth_core::currency::Rates { at: st.now, next: i64::MAX, rates: [("USD".to_string(), 1.0), ("SAR".to_string(), 3.75), ("EUR".to_string(), 0.935)].into() });
     st.weather = Some(Weather {
         temp: 17.0,
         feels: 15.4,

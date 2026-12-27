@@ -581,6 +581,9 @@ pub struct State {
     pub tray: Vec<os::tray::Icon>,
 
     pub weather: Option<Weather>,
+    /// What money is worth, and whether the last question for that went unanswered.
+    pub rates: Option<smooth_core::currency::Rates>,
+    pub no_rates: bool,
     pub towns: Vec<Town>,
     /// All time zones, once somebody looks for a city.
     pub zones: Vec<(String, String)>,
@@ -687,6 +690,8 @@ impl State {
             back: None,
             tray: vec![],
             weather: None,
+            rates: None,
+            no_rates: false,
             towns: vec![],
             zones: vec![],
             ahead: vec![],
