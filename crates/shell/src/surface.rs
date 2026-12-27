@@ -336,7 +336,7 @@ pub const STEP: f32 = 6.0;
 /// What the pills show and what opens out of them hold the same things: a cover, a ring, a key. Those move
 /// from one page to the next instead of fading.
 fn kin(a: &What, b: &What) -> bool {
-    [a, b].iter().all(|w| matches!(w, What::Home | What::Timer | What::Call | What::Island(Island::Pill | Island::Twin)))
+    [a, b].iter().all(|w| matches!(w, What::Home | What::Timer | What::Downs | What::Call | What::Island(Island::Pill | Island::Twin)))
 }
 
 /// One content of the glass. When the content becomes something else, a new page fades in.

@@ -112,6 +112,7 @@ fn detail(st: &State, i: Island) -> String {
             let names: Vec<_> = c.people.iter().map(|p| p.name.as_str()).collect();
             [c.room.as_str(), &names.join(", "), if c.muted { tr("Muted") } else { "" }].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", ")
         }
+        Island::Twin if st.twin() == Some(Twin::Downs) => super::downs::total(st),
         Island::Twin => st.timer.as_ref().map_or(String::new(), |t| countdown(t.left().as_secs_f32().ceil() as i64)),
         _ => String::new(),
     }
@@ -125,6 +126,7 @@ fn whole(st: &State, i: Island, folded: bool) -> Option<(String, Act)> {
     let w = |s: &'static str| Some((tr(s).to_string(), Act::Toggle(What::Widget(i))));
     match i {
         Island::Twin if st.call.is_some() => Some((tr("Voice call").into(), Act::Toggle(What::Call))),
+        Island::Twin if st.twin() == Some(Twin::Downs) => Some((super::downs::name(st), Act::Toggle(What::Downs))),
         Island::Twin => Some((timer_name(st).into(), Act::Toggle(What::Timer))),
         Island::Pill if folded => Some((st.track.as_ref().map_or(tr("Home").to_string(), |t| t.title.clone()), Act::Toggle(What::Home))),
         Island::Pill => Some(match st.pill() {
@@ -136,6 +138,7 @@ fn whole(st: &State, i: Island, folded: bool) -> Option<(String, Act)> {
                         To::Sender => Act::NoteOpen(t.note.id),
                         To::Thread(id) => Act::Agent(id.clone()),
                         To::Update => Act::Open(What::Update),
+                        To::File(p) => Act::Reveal(p.clone()),
                     },
                 )
             }
@@ -146,6 +149,7 @@ fn whole(st: &State, i: Island, folded: bool) -> Option<(String, Act)> {
             Pill::Shot => (tr("Screenshot").into(), Act::Open(What::Shot)),
             Pill::Code => (format!("{}: {}", tr("Copy"), st.code.as_ref()?.digits), Act::CopyCode),
             Pill::Media => (st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))?, Act::Toggle(What::Home)),
+            Pill::Downs => (super::downs::name(st), Act::Toggle(What::Downs)),
             Pill::Next(i) => (st.events[i].title.clone(), Act::Toggle(What::Calendar)),
             _ => (tr("Home").to_string(), Act::Toggle(What::Home)),
         }),
@@ -666,6 +670,14 @@ fn twin(f: &mut Flow, st: &State) {
         f.gap(7.0);
         return;
     }
+    if st.twin() == Some(Twin::Downs) {
+        f.gap(10.0);
+        f.add(28.0, |ui, r| super::downs::mark(ui, r, 28.0));
+        f.gap(9.0);
+        f.sized(&super::downs::total(st), "888 MB", 13.0, 600, c.text);
+        f.gap(15.0);
+        return;
+    }
     let Some(t) = &st.timer else { return };
     // The ring and the time are where the first pill has them, so they stay when one becomes the other.
     f.gap(8.0);
@@ -685,6 +697,9 @@ fn twin(f: &mut Flow, st: &State) {
 fn circle(ui: &mut Ui, i: Island) {
     let (st, r) = (ui.st, ui.p.area());
     if i == Island::Twin {
+        if st.twin() == Some(Twin::Downs) {
+            return super::downs::mark(ui, r, 30.0);
+        }
         if st.call.is_none() {
             return timer_ring(ui, r, 30.0);
         }
@@ -709,6 +724,18 @@ fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
             f.gap(9.0);
             f.text(&greeting(st), 13.5, 600, c.text);
             f.gap(20.0);
+        }
+        Pill::Downs => {
+            f.gap(10.0);
+            f.add(28.0, |ui, r| super::downs::mark(ui, r, 28.0));
+            f.gap(10.0);
+            let (name, total) = (super::downs::name(st), super::downs::total(st));
+            let w = f.sh.measure(&name, 13.0, 600, None).0.ceil() + 2.0;
+            f.add(w.clamp(90.0, 200.0), |ui, r| {
+                ui.text(&name, rect(r.x, 6.0, r.w, 18.0), 13.0, 600, c.text);
+                ui.text(&total, rect(r.x, 23.0, r.w, 16.0), 11.5, 400, c.dim);
+            });
+            f.gap(18.0);
         }
         Pill::Agents => {
             let list = st.busy_agents();

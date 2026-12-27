@@ -243,6 +243,8 @@ pub struct App {
     used_up: HashMap<(String, String, i64), f32>,
     /// When T3 Code last wrote something.
     agents_at: Option<(u64, std::time::SystemTime)>,
+    /// Held as long as the folder of the downloads is watched.
+    downs_wanted: Option<std::sync::Arc<()>>,
     // The pointer and the keyboard.
     pub hover: Option<(isize, Slot, Option<Place>)>,
     /// Where it is, on which input window.
@@ -366,6 +368,7 @@ impl App {
             walls: HashMap::new(),
             used_up: HashMap::new(),
             agents_at: None,
+            downs_wanted: None,
             hover: None,
             pointer: None,
             last: (0, 0),
@@ -423,6 +426,7 @@ impl App {
         os::privacy::watch(a.link.post(Msg::InUse));
         os::wallpaper::watch(a.link.post(Msg::NewWallpaper));
         os::apps::watch_links(a.link.post(Msg::Relinked));
+        a.watch_downs();
         // With the list from last time there is no hurry, and everything else that starts now has less to wait for.
         a.after(Tick::Apps, if a.st.apps.is_empty() { 0 } else { 8000 });
         a.after(Tick::Icons, 60_000);
@@ -1266,6 +1270,22 @@ impl App {
                 self.st.update.stage = Stage::Failed(e);
                 self.dirty |= topic::UPDATE;
             }
+            Msg::Downs((now, done)) => {
+                if self.downs_wanted.is_none() {
+                    return;
+                }
+                st.downs = now;
+                self.dirty |= topic::PILL;
+                if st.downs.is_empty() && self.panel() == Some(&What::Downs) {
+                    self.close(true);
+                }
+                if let Some(name) = done.last().filter(|_| !self.quiet()) {
+                    self.say(tr("Downloaded"), name);
+                    if let (Some(t), Some(dir)) = (&mut self.st.toast, os::downs::folder()) {
+                        t.to = To::File(dir.join(name).to_string_lossy().into());
+                    }
+                }
+            }
             Msg::Agents(now) => {
                 if now != st.agents {
                     self.agents(now);
@@ -1746,6 +1766,7 @@ impl App {
             What::Weather | What::Calendar | What::Quick(_) => Island::Status,
             What::Windows(_) => Island::Apps,
             What::Timer if self.st.twin() == Some(Twin::Timer) => Island::Twin,
+            What::Downs if self.st.twin() == Some(Twin::Downs) => Island::Twin,
             What::Call => Island::Twin,
             _ => Island::Pill,
         };
@@ -2076,6 +2097,15 @@ impl App {
         }
     }
     /// A word about a version; a click on it shows more.
+    /// Begin or end with the downloads, as the settings say.
+    fn watch_downs(&mut self) {
+        self.st.downs.clear();
+        self.downs_wanted = self.st.cfg.home.downloads.then(Default::default);
+        if let (Some(w), Some(dir)) = (&self.downs_wanted, os::downs::folder()) {
+            os::downs::watch(dir, std::sync::Arc::downgrade(w), self.link.post(Msg::Downs));
+        }
+        self.dirty |= topic::PILL;
+    }
     fn say_update(&mut self, title: &str, body: &str) {
         self.say(title, body);
         if let Some(t) = &mut self.st.toast {
@@ -2208,6 +2238,9 @@ impl App {
         }
         if now.general.updates && !was.general.updates {
             self.look_for_update();
+        }
+        if was.home.downloads != now.home.downloads {
+            self.watch_downs();
         }
         if was.home.call != now.home.call {
             let _ = self.to.discord.send(discord::Cmd::On(now.home.call));

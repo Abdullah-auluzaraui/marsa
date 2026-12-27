@@ -36,6 +36,8 @@ pub enum Msg {
     Sound(os::audio::Sound),
     Net(os::net::Net),
     Discord(os::discord::Report),
+    /// What is being downloaded, and what has just arrived.
+    Downs((Vec<smooth_core::downs::Down>, Vec<String>)),
     Screens(Vec<os::power::Screen>),
     InUse(os::privacy::InUse),
     Notes(os::notify::Event),

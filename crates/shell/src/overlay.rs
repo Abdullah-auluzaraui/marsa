@@ -51,6 +51,7 @@ pub fn grows_from(st: &State, w: &What) -> Option<Island> {
     match w {
         What::Home | What::Start | What::Code | What::Clips | What::Shot | What::Update => Some(Island::Pill),
         What::Timer => Some(if st.twin() == Some(Twin::Timer) { Island::Twin } else { Island::Pill }),
+        What::Downs => Some(if st.twin() == Some(Twin::Downs) { Island::Twin } else { Island::Pill }),
         What::Call => Some(Island::Twin),
         What::Quick(_) | What::Calendar | What::Weather => Some(Island::Status),
         // The apps have to stay in sight below their windows.

@@ -143,6 +143,21 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Home
         }
         "calendar" => What::Calendar,
+        "downs" | "downs-pill" | "downs-twin" | "downs-many" => {
+            let down = |name: &str, got: u64, speed: f64| smooth_core::downs::Down { name: name.into(), got: got << 20, speed: speed * 1048576.0 };
+            st.downs = vec![down("field-recording.zip", 324, 46.2)];
+            if name == "downs-many" {
+                st.downs.extend([down("", 3, 0.4), down("تسجيل المحاضرة الأولى من مقرر الخوارزميات المتقدمة.mp4", 1890, 8.1)]);
+            }
+            st.code = None;
+            if name != "downs-twin" {
+                st.track = None;
+            }
+            match name {
+                "downs-pill" | "downs-twin" => return Some(vec![]),
+                _ => What::Downs,
+            }
+        }
         "todo" => {
             st.tab = Tab::Todo;
             What::Home

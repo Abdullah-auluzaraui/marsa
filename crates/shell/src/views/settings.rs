@@ -196,11 +196,14 @@ pub fn goal(st: &State, w: &What) -> Option<Goal> {
             Pill::Code => return goal(st, &What::Code),
             Pill::Next(_) => return goal(st, &What::Calendar),
             Pill::Timer => return goal(st, &What::Timer),
+            Pill::Downs => return goal(st, &What::Downs),
             _ => return goal(st, &What::Home),
         },
         What::Home => (Page::Home, "", tr("Home panel")),
         What::Island(Island::Twin) if st.call.is_some() => (Page::Home, tr("Voice call"), tr("Voice call")),
         What::Call => (Page::Home, tr("Voice call"), tr("Voice call")),
+        What::Island(Island::Twin) if st.twin() == Some(Twin::Downs) => return goal(st, &What::Downs),
+        What::Downs => (Page::Home, tr("Downloads"), tr("Downloads")),
         What::Timer | What::Island(Island::Twin) => (Page::Home, tr("Timer and focus"), tr("Timer")),
         What::Shot => (Page::Alerts, tr("Screenshots"), tr("Screenshots")),
         What::Code => (Page::Alerts, tr("Offer login codes"), tr("Login code")),
@@ -314,6 +317,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Stash"), tr("Remembers what you copied"), cfg.home.stash, |c| c.home.stash ^= true);
             l.toggle(tr("To do"), "", cfg.home.todo, |c| c.home.todo ^= true);
             l.toggle(tr("Notifications"), "", cfg.home.notifications, |c| c.home.notifications ^= true);
+            l.toggle(tr("Downloads"), tr("What your browser is fetching, and a word when it is there"), cfg.home.downloads, |c| c.home.downloads ^= true);
             l.section(tr("Focus"));
             l.pick(tr("Length"), "", picks!(cfg.home.focus_minutes, home.focus_minutes; "15" => 15, "25" => 25, "45" => 45, "60" => 60, "90" => 90));
             l.toggle(tr("Sound when the time is up"), tr("For the timer and for focus"), cfg.home.timer_sound, |c| c.home.timer_sound ^= true);
@@ -550,7 +554,7 @@ mod tests {
     fn goals_lead_to_rows_that_exist() {
         let source = include_str!("settings.rs").split("fn rows(").nth(1).unwrap();
         let st = State::new(Config::default(), smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, tongue: Default::default() });
-        let panels = [What::Home, What::Timer, What::Call, What::Island(Island::Twin), What::Shot, What::Code, What::Calendar, What::Weather, What::Start, What::Clips];
+        let panels = [What::Home, What::Timer, What::Call, What::Island(Island::Twin), What::Shot, What::Code, What::Calendar, What::Weather, What::Start, What::Clips, What::Downs];
         for w in panels.into_iter().chain(Island::ALL.iter().map(|i| What::Widget(*i))) {
             let Some(to) = goal(&st, &w) else { continue };
             let island = Island::ALL.iter().any(|i| !i.fixed() && island_name(*i) == to.row);

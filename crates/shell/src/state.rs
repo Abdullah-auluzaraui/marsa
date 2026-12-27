@@ -35,6 +35,8 @@ pub enum What {
     Code,
     /// What was copied, to choose from.
     Clips,
+    /// Files on their way.
+    Downs,
     /// The screenshot that was just taken.
     Shot,
     /// A new version, and what is new in it.
@@ -320,6 +322,8 @@ pub enum To {
     /// A thread of T3 Code.
     Thread(String),
     Update,
+    /// A file, in its folder.
+    File(String),
 }
 
 /// What is known about new versions.
@@ -386,6 +390,7 @@ pub enum Pill {
     Code,
     Timer,
     Media,
+    Downs,
     Next(usize),
     Idle,
 }
@@ -396,6 +401,8 @@ pub enum Twin {
     Call,
     /// The song keeps the first.
     Timer,
+    /// The same, or the timer does.
+    Downs,
 }
 
 pub struct Cover {
@@ -489,6 +496,7 @@ pub struct State {
     pub events: Vec<Event>,
     pub own: Vec<OwnEvent>,
     pub todos: Vec<Todo>,
+    pub downs: Vec<smooth_core::downs::Down>,
     pub stash: Stash,
     pub screen: ScreenTime,
     pub accounts: Vec<Plan>,
@@ -585,6 +593,7 @@ impl State {
             events: vec![],
             own: vec![],
             todos: vec![],
+            downs: vec![],
             stash: Default::default(),
             screen: Default::default(),
             accounts: vec![],
@@ -726,6 +735,8 @@ impl State {
             Pill::Timer
         } else if self.listens() {
             Pill::Media
+        } else if !self.downs.is_empty() {
+            Pill::Downs
         } else if let Some(i) = self.next_event() {
             Pill::Next(i)
         } else if !self.busy_agents().is_empty() {
@@ -745,6 +756,7 @@ impl State {
         match () {
             _ if self.call.is_some() => Some(Twin::Call),
             _ if self.timer.is_some() && self.listens() => Some(Twin::Timer),
+            _ if !self.downs.is_empty() && (self.timer.is_some() || self.listens()) => Some(Twin::Downs),
             _ => None,
         }
     }

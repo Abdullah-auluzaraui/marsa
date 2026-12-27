@@ -208,6 +208,8 @@ pub struct Home {
     pub stash: bool,
     pub todo: bool,
     pub notifications: bool,
+    /// What browsers are fetching.
+    pub downloads: bool,
     pub focus_minutes: i64,
     /// Ring when the time is up.
     pub timer_sound: bool,
@@ -374,6 +376,7 @@ impl Default for Home {
             stash: true,
             todo: true,
             notifications: true,
+            downloads: true,
             focus_minutes: 25,
             timer_sound: true,
         }
