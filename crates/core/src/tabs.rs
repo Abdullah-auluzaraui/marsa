@@ -5,6 +5,13 @@ const HEARD: &str = "Audio playing";
 /// Pages for music that take the title out of their own while they are paused.
 const SITES: [&str; 7] = ["YouTube Music", "Spotify", "SoundCloud", "Anghami", "Deezer", "TIDAL", "Apple Music"];
 
+/// Programs that show pages in tabs, by their file names.
+const BROWSERS: [&str; 10] = ["brave", "chrome", "chromium", "msedge", "firefox", "opera", "vivaldi", "arc", "zen", "librewolf"];
+
+/// Whether what this program plays comes from a page, which can be closed without closing the program.
+pub fn browser(program: &str) -> bool {
+    BROWSERS.iter().any(|b| b.eq_ignore_ascii_case(program))
+}
 fn site(name: &str) -> bool {
     SITES.iter().any(|s| name.contains(s))
 }
@@ -37,6 +44,20 @@ pub fn likely(names: &[&str], title: &str, playing: bool) -> Vec<usize> {
     }
 }
 
+/// The one to close: `Err` has those to ask about, and asking is only for when nothing tells them apart. `heard` is the tab the
+/// music was last heard from, and whether that was this very song.
+pub fn to_close(names: &[&str], title: &str, playing: bool, heard: Option<(usize, bool)>) -> Result<usize, Vec<usize>> {
+    if let Some((i, true)) = heard {
+        return Ok(i);
+    }
+    let v = likely(names, title, playing);
+    match (&v[..], heard) {
+        ([i], _) => Ok(*i),
+        (_, Some((i, _))) if v.contains(&i) => Ok(i),
+        _ => Err(v),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -51,6 +72,22 @@ mod tests {
         // What is heard while the music is paused is something else.
         assert!(known(&["Mail", "Meeting - Audio playing"], "In Circles", false).is_empty());
         assert!(known(&["Mail"], "", true).is_empty());
+    }
+    #[test]
+    fn closing_asks_only_when_nothing_tells_them_apart() {
+        let two = ["Spotify - Web Player", "Mail", "YouTube Music"];
+        assert_eq!(to_close(&two[..2], "In Circles", false, None), Ok(0));
+        assert_eq!(to_close(&two, "In Circles", false, None), Err(vec![0, 2]));
+        // It was heard from there, if with another song.
+        assert_eq!(to_close(&two, "In Circles", false, Some((2, false))), Ok(2));
+        assert_eq!(to_close(&two, "In Circles", false, Some((1, false))), Err(vec![0, 2]));
+        assert_eq!(to_close(&two, "In Circles", false, Some((1, true))), Ok(1));
+        assert_eq!(to_close(&["Mail"], "In Circles", false, None), Err(vec![]));
+    }
+    #[test]
+    fn only_browsers_have_pages() {
+        assert!(browser("brave") && browser("MSEdge"));
+        assert!(!browser("Spotify") && !browser("Bravely") && !browser(""));
     }
     #[test]
     fn a_paused_page_is_found_by_its_name_or_asked_for() {

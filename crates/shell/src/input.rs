@@ -221,6 +221,14 @@ impl App {
         let hit = at.and_then(|(x, y)| self.screens[n].hit(&self.st, x, y)).map(|(s, p)| (win, s, p));
         self.pointer = at.map(|(x, y)| (win, x, y));
         let over_apps = matches!(hit, Some((_, Slot::Bar(Island::Apps), _)));
+        // Not only on what can be clicked there: on the way to the cross it has to stay.
+        let on_song = hit.zip(at).is_some_and(|((_, slot, _), (x, y))| {
+            let home = self.screens[n].surface(slot).filter(|f| f.what == What::Home);
+            home.is_some_and(|f| f.local(x, y).is_some_and(|(x, y)| crate::views::home::song_area(&self.st, f.rect.w, f.rect.h).contains(x, y)))
+        });
+        if std::mem::replace(&mut self.st.on_song, on_song) != on_song {
+            self.dirty |= topic::MEDIA;
+        }
         if hit == self.hover {
             if let (true, Some((x, _))) = (over_apps, at) {
                 self.screens[n].lens_to(x);

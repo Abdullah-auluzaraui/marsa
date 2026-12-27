@@ -128,6 +128,11 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
             v.extend(st.tabs.iter().enumerate().map(|(n, t)| i(g::GLOBE, &t.name, Act::SourceTab(n))));
             v
         }
+        Menu::CloseTabs => {
+            let mut v = vec![i(QUESTION, tr("Which page should close?"), Act::None)];
+            v.extend(st.tabs.iter().enumerate().map(|(n, t)| i(g::CLOSE, &t.name, Act::CloseTab(n))));
+            v
+        }
         Menu::Tray(pid) => vec![bad(g::STOP, tr("End task"), Act::EndProcess(*pid))],
         Menu::Stash(id) => {
             let Some(x) = st.stash.items.iter().find(|i| i.id == *id) else { return vec![] };

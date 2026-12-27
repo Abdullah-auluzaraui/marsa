@@ -30,6 +30,8 @@ pub enum Msg {
     Cover(String, String, Pixels),
     /// The tab a song comes from, found out while it plays: the app, the title and the tab.
     Heard(String, String, os::tabs::Tab),
+    /// The page of the music should close, but it could be any of these.
+    Doubtful(Vec<os::tabs::Tab>),
     /// Where to go for the music: a window, or some tabs to choose from.
     Source(Result<isize, Vec<os::tabs::Tab>>),
     Levels([f32; os::audio::BANDS]),
@@ -355,6 +357,36 @@ pub fn source(link: &Link, title: String, playing: bool, windows: Vec<isize>, he
             _ => link.send(Msg::Source(Ok(windows[0]))),
         }
     });
+}
+/// Close the page the music comes from. `back` is the window to return to if the browser came forward for it.
+pub fn close_source(link: &Link, back: isize, title: String, playing: bool, windows: Vec<isize>, heard: Option<(os::tabs::Tab, bool)>) {
+    let link = link.clone();
+    thread("close source", move || {
+        let all = os::tabs::list(&windows);
+        let names: Vec<&str> = all.iter().map(|t| t.name.as_str()).collect();
+        let heard = heard.and_then(|h| Some((all.iter().position(|t| t.id == h.0.id)?, h.1)));
+        match smooth_core::tabs::to_close(&names, &title, playing, heard) {
+            Ok(i) => shut(&link, back, &all[i]),
+            Err(v) if (2..=6).contains(&v.len()) => link.send(Msg::Doubtful(v.into_iter().map(|i| all[i].clone()).collect())),
+            Err(_) => link.send(Msg::Source(Ok(windows[0]))),
+        }
+    });
+}
+pub fn close_tab(link: &Link, back: isize, tab: os::tabs::Tab) {
+    let link = link.clone();
+    thread("close tab", move || shut(&link, back, &tab));
+}
+fn shut(link: &Link, back: isize, tab: &os::tabs::Tab) {
+    if os::tabs::close(tab) {
+        let front = os::wins::root_owner(os::wins::foreground());
+        if front == tab.window && back != front && os::wins::exists(back) {
+            os::wins::activate(back);
+        }
+    } else {
+        // It may be asking something. Whoever wanted it closed can see to it there.
+        os::tabs::turn_to(tab);
+        link.send(Msg::Source(Ok(tab.window)));
+    }
 }
 pub fn turn_to(link: &Link, tab: os::tabs::Tab) {
     let link = link.clone();

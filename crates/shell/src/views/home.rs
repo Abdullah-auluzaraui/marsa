@@ -168,6 +168,20 @@ fn back(st: &State) -> f32 {
     st.track.as_ref().and_then(other).map_or(0.0, |_| BACK)
 }
 
+/// Where the pointer is on the song, in a panel of this size.
+pub fn song_area(st: &State, w: f32, h: f32) -> Rect {
+    let panel = rect(0.0, 0.0, w, h);
+    if !st.cfg.home.media || st.track.is_none() {
+        rect(0.0, 0.0, 0.0, 0.0)
+    } else if large(st) {
+        panel
+    } else {
+        card(panel, st)
+    }
+}
+/// The cross on the card of the song.
+const SHUT: f32 = 24.0;
+
 /// Where the parts of the song are.
 struct Places {
     cover: Rect,
@@ -202,7 +216,11 @@ fn places(st: &State, panel: Rect) -> Places {
     let mut a = a.inset(12.0, 12.0);
     let cover = a.cut_left(a.h);
     a.cut_left(14.0);
-    let (title, artist) = (a.cut_top(20.0), a.cut_top(20.0));
+    let (mut title, artist) = (a.cut_top(20.0), a.cut_top(20.0));
+    if st.has_page() {
+        // Always, so the title does not move when the cross appears.
+        title.cut_right(SHUT);
+    }
     let keys = a.cut_bottom(32.0);
     Places { cover, back, title, artist, line: rect(a.x, a.y + 3.0, a.w, 14.0), times: keys, keys }
 }
@@ -296,6 +314,11 @@ fn song_large(ui: &mut Ui) {
     media(ui);
     // Above the cover, so it is a picture as well.
     let mut head = ui.p.area().inset(14.0, 12.0).cut_top(34.0);
+    if st.has_page() {
+        let r = head.cut_right(34.0);
+        shut(ui, r);
+        head.cut_right(8.0);
+    }
     let mut label = |ui: &mut Ui, key: &str, words: String, glyph| {
         let r = head.cut_right(ui.p.measure(&words, 15.0, 600) + 40.0);
         ui.out.sprites.push(Sprite { key: key.into(), r, draw: Drawn::Label(words, glyph, ui.c.text), magnify: false });
@@ -310,6 +333,18 @@ fn song_large(ui: &mut Ui) {
         let r = label(ui, "clear", tr("Clear cover").into(), g::PICTURE);
         ui.spot(r, tr("Clear cover"), 17.0, Act::Set(Rc::new(|c| c.home.clear_covers = true))).tip = Some(tr(super::settings::CLEAR).into());
     }
+}
+
+/// The cross that closes the page the song comes from.
+fn shut(ui: &mut Ui, r: Rect) {
+    let large = large(ui.st);
+    if large || ui.st.on_song {
+        ui.out.sprites.push(Sprite { key: "shut".into(), r, draw: Drawn::Hint(g::CLOSE), magnify: false });
+    }
+    // It is there without the pointer too, for the keyboard and for those who cannot see it.
+    let words = tr("Close the page of the song");
+    let s = ui.spot(r, words, r.h / 2.0, Act::CloseSource);
+    (s.tip, s.pic) = (Some(words.into()), Some("shut".into()));
 }
 
 fn media(ui: &mut Ui) {
@@ -331,6 +366,10 @@ fn media(ui: &mut Ui) {
         let wide = ui.p.measure(&t.title, if large { 24.0 } else { 14.5 }, 700).max(ui.p.measure(&by_line(st, t), by_size(st), 400) + 44.0) + 16.0;
         let r = rect(at.title.x - 8.0, at.title.y - 2.0, wide.min(at.title.w + 8.0), if large { 56.0 } else { 42.0 });
         ui.spot(r, go, 10.0, Act::Source).tip = Some(go.clone());
+    }
+    if !large && st.has_page() {
+        let card = card(panel, st);
+        shut(ui, rect(card.right() - 8.0 - SHUT, card.y + 8.0, SHUT, SHUT));
     }
     let cover = |ui: &mut Ui, s: &Source, r: Rect, front: bool| {
         let app = st.player(&s.app).unwrap_or(s.app.clone());

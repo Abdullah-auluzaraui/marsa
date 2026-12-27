@@ -143,6 +143,13 @@ impl App {
                     jobs::turn_to(&self.link, t);
                 }
             }
+            Act::CloseSource => self.close_source(at),
+            Act::CloseTab(i) => {
+                if let Some(t) = self.st.tabs.get(i).cloned() {
+                    self.close_menu();
+                    jobs::close_tab(&self.link, self.before, t);
+                }
+            }
             Act::Media(c) => {
                 if c == media::Cmd::Toggle {
                     // Do not wait for the player to answer.
@@ -441,21 +448,34 @@ impl App {
         jobs::source(&self.link, t.title.clone(), t.playing, windows, heard);
         self.asked = Some(at);
     }
+    /// Close the page the music comes from, and leave the rest of the browser alone.
+    fn close_source(&mut self, at: At) {
+        let (Some(id), Some(t)) = (self.st.source(), &self.st.track) else { return };
+        let windows: Vec<isize> = self.st.wins.iter().filter(|w| self.st.owner.get(&w.hwnd) == Some(&id)).map(|w| w.hwnd).collect();
+        if windows.is_empty() {
+            return;
+        }
+        let heard = self.heard.get(&t.app).map(|h| (h.1.clone(), h.0 == t.title));
+        jobs::close_source(&self.link, self.before, t.title.clone(), t.playing, windows, heard);
+        self.asked = Some(at);
+    }
     /// It has been found, or there is more than one place it could be.
     pub fn found(&mut self, r: Result<isize, Vec<smooth_platform::tabs::Tab>>) {
-        let at = self.asked.take();
         match r {
             Ok(h) => {
+                self.asked = None;
                 self.close(false);
                 wins::activate(h);
             }
-            Err(tabs) => {
-                // Whoever has left the panel by now does not want to be asked.
-                if let Some(at) = at.filter(|_| self.panel() == Some(&What::Home)) {
-                    self.st.tabs = tabs;
-                    self.open_menu(What::Menu(Menu::Tabs), at.monitor, at.x, at.y);
-                }
-            }
+            Err(tabs) => self.which(tabs, Menu::Tabs),
+        }
+    }
+    /// Ask which of these tabs is meant.
+    pub fn which(&mut self, tabs: Vec<smooth_platform::tabs::Tab>, menu: Menu) {
+        // Whoever has left the panel by now does not want to be asked.
+        if let Some(at) = self.asked.take().filter(|_| self.panel() == Some(&What::Home)) {
+            self.st.tabs = tabs;
+            self.open_menu(What::Menu(menu), at.monitor, at.x, at.y);
         }
     }
     /// A click on an app: start it, bring it forward, put it away, or go to its next window.

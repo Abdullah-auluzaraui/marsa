@@ -257,7 +257,7 @@ pub struct App {
     /// The panel was opened by pointing, so it leaves with the pointer and never takes the keyboard.
     pub soft: bool,
     /// Whose keyboard it was before a panel took it.
-    before: isize,
+    pub before: isize,
     active: bool,
     passing: Option<Passing>,
     /// The tab the last song of each app came from, and its title.
@@ -1092,6 +1092,7 @@ impl App {
             }
             Msg::Heard(app, title, tab) => drop(self.heard.insert(app, (title, tab))),
             Msg::Source(r) => self.found(r),
+            Msg::Doubtful(v) => self.which(v, Menu::CloseTabs),
             Msg::Levels(v) => {
                 st.levels = v;
                 for s in self.screens.iter().filter(|s| s.has_wave()) {
