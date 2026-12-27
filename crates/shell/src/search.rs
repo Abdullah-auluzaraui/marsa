@@ -37,10 +37,6 @@ fn hit(title: &str, sub: &str, icon: IconRef, kind: &'static str, act: Act, scor
     Hit { title: title.into(), sub: sub.into(), icon, act, kind, more: vec![], score, asked: None }
 }
 
-/// What a space holds, in words.
-pub fn apps_of(st: &State, s: &smooth_core::spaces::Space) -> String {
-    s.apps.iter().map(|a| st.app_name(a)).collect::<Vec<_>>().join(", ")
-}
 pub fn app_hit(st: &State, id: &str, score: i32) -> Hit {
     let key = st.cfg.bar.icons.get(id).cloned().unwrap_or(id.into());
     let game = id.starts_with("steam:");
@@ -137,7 +133,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
             v.push(app_hit(st, &a.id, s + known));
         }
     }
-    let commands: [(&'static str, char, Act); 16] = [
+    let commands: [(&'static str, char, Act); 15] = [
         ("Settings", g::SETTINGS, Act::Open(What::Settings(Page::General))),
         ("Lock", g::LOCK, Act::Session(Session::Lock)),
         ("Sleep", g::MOON, Act::Session(Session::Sleep)),
@@ -152,7 +148,6 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         ("Colour picker", g::PICKER, Act::ColorPicker),
         ("Task Manager", g::SPEED, Act::Url("taskmgr.exe".into())),
         ("Arrange windows", g::TILE, Act::Arrange),
-        ("Spaces", g::SPACE, Act::Open(What::Settings(Page::Spaces))),
         ("Weather", g::SUN, Act::Open(What::Weather)),
     ];
     for (name, glyph, act) in commands {
@@ -161,11 +156,6 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         }
         if let Some(s) = search::best(&typed, tr(name)).max(search::best(&typed, name)) {
             v.push(hit(tr(name), tr(smooth_core::APP), IconRef::Glyph(glyph), tr("Command"), act, s - 30));
-        }
-    }
-    for (i, s) in st.cfg.spaces.iter().enumerate() {
-        if let Some(n) = search::best(&typed, &s.name) {
-            v.push(hit(&s.name, &apps_of(st, s), IconRef::Glyph(g::SPACE), tr("Space"), Act::Space(i), n + 25));
         }
     }
     for (name, url, glyph) in PAGES {

@@ -22,7 +22,6 @@ const TOLD: &[(&str, &str, &str)] = &[
     ("general.clips_key", "سجل للحافظة", "Clipboard history"),
     ("general.updates", "ليشوف التحديثات", "checks GitHub for updates"),
     ("general.again", "بعد إعادة التشغيل يفتح", "After a restart it opens"),
-    ("spaces", "مساحات تجمع", "Spaces that keep"),
     ("bar.app_volume", "عجلة الماوس فوق أي تطبيق", "wheel over an app"),
     ("home.media", "للموسيقى", "for music"),
     ("home.large_music", "الأغنية تملأ اللوحة", "the song fills the panel"),
@@ -59,7 +58,7 @@ const SMALL: &str = "
     look.theme look.glass look.tint look.accent look.font look.style look.speed look.marquee look.album_colour
     bar.edge bar.order bar.gauges bar.all_screens bar.hide bar.reserve_space bar.magnify bar.labels bar.pins bar.hidden_apps bar.icons bar.start_pins
     home.keep_music_size home.balance home.focus_minutes home.timer_sound weather.units search.recent search.all_apps
-    alerts.do_not_disturb alerts.in_pill alerts.seconds alerts.agents alerts.shots alerts.muted alerts.undisturbed alerts.count feeds.remind_sound games.step_aside games.exes
+    alerts.do_not_disturb alerts.in_pill alerts.seconds alerts.agents alerts.shots alerts.muted alerts.count feeds.remind_sound games.step_aside games.exes
     ai.t3 ai.sources ai.number ai.count ai.detail ai.warn ai.accounts
     island.status island.apps island.network island.screen-time island.wallpaper";
 

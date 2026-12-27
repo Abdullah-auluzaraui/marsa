@@ -7,8 +7,6 @@ those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the prog
 
 ### New
 
-- Spaces: name the apps that belong together, for work or for a game, and go there with a click or Win+Alt+1 to 9. Its apps open and the
-  windows of others are put away. A second time brings everything back as it was. Make them in the settings, under Spaces.
 - Win+T lays the windows out side by side, and again puts them back where they were.
 - Downloads of your browser show in the pill while they come in, and it says when a file is there. Click for the list and the folder.
 - The words of a song, in time with the singing. A key next to the title of the large song shows them in place of the cover. That sends the title and the artist to LRCLIB, so it is off until you

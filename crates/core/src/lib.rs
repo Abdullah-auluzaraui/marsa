@@ -21,7 +21,6 @@ pub mod remind;
 pub mod removal;
 pub mod search;
 pub mod session;
-pub mod spaces;
 pub mod stash;
 pub mod store;
 pub mod tabs;

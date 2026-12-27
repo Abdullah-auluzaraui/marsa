@@ -96,9 +96,6 @@ impl App {
                 }
             }
             Act::Arrange => self.arrange(self.here()),
-            Act::Space(n) => self.space(n),
-            Act::SpaceBack => self.space_back(),
-            Act::SpaceTake(n) => self.space_take(n),
             Act::HideApp(id) => self.set(|c| c.bar.hidden_apps.push(id)),
             Act::ChooseIcon(id) => {
                 self.close(false);
@@ -693,12 +690,6 @@ impl App {
                         }
                     });
                 }
-            }
-            Field::Space if text.is_empty() => {}
-            Field::Space => {
-                clear(self);
-                self.set_field(None);
-                self.new_space(&text);
             }
             Field::Limits => {
                 // Explorer copies paths in quotes.
