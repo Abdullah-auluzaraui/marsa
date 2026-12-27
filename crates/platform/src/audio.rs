@@ -252,7 +252,8 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                 }
             }
             if now != last {
-                last = now.clone();
+                // The answer to a turn of the wheel is news even if it is the same as before.
+                last = Sound { stepped: None, ..now.clone() };
                 post(now);
             }
             next = match kept.take() {
