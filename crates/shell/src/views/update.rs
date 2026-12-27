@@ -4,7 +4,7 @@ use crate::state::*;
 use crate::ui::*;
 use smooth_compose::painter::Shared;
 use smooth_core::i18n::tr;
-use smooth_core::release::{Note, Release, Version};
+use smooth_core::release::{self, Note, Release, Version};
 use smooth_core::{rect, Rect};
 
 const W: f32 = 440.0;
@@ -34,7 +34,7 @@ fn places<'a>(sh: &Shared, r: &'a Release, w: f32) -> (Vec<(&'a Note, Rect)>, f3
 /// Room for what went wrong, if something did.
 fn trouble(st: &State, sh: &Shared) -> f32 {
     match &st.update.stage {
-        Stage::Failed(e) => 16.0 + sh.measure(e, 12.5, 400, Some(W - 2.0 * PAD)).1.ceil().min(68.0),
+        Stage::Failed(e) => 16.0 + sh.measure(e, 12.5, 400, Some(W - 2.0 * PAD)).1.ceil().min(102.0),
         _ => 0.0,
     }
 }
@@ -79,12 +79,16 @@ pub fn draw(ui: &mut Ui) {
             ui.out.body = Some((a, h));
         }
         if !u.busy() {
-            let label = tr("All changes");
+            // After a failure the other way to the new version matters more than the list.
+            let (label, to) = match u.stage {
+                Stage::Failed(_) if newer => (tr("Download the installer"), release::setup()),
+                _ => (tr("All changes"), r.page.clone()),
+            };
             let w = ui.p.measure(label, 13.0, 600) + 26.0;
             // The words, not the invisible button, line up with what is above.
             foot.x -= 13.0;
             foot.w += 13.0;
-            ui.button(foot.cut_left(w), None, label, Kind::Quiet, Act::Url(r.page.clone()));
+            ui.button(foot.cut_left(w), None, label, Kind::Quiet, Act::Url(to));
         }
     }
     let part = match u.stage {

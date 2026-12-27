@@ -8,6 +8,7 @@ use smooth_core::release::{self, Memory, Release, LARGEST, REPO};
 use smooth_core::store;
 use smooth_platform::util::{sha256, thread};
 use smooth_platform::web;
+use std::io;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -98,21 +99,21 @@ fn bytes(link: &Link, r: &Release) -> Result<Vec<u8>, String> {
 fn replace(exe: &Path, bytes: &[u8], r: &Release, trial: bool) -> Result<(), String> {
     let (new, old) = (new(exe), old(exe));
     let write = || {
-        use std::io::Write;
+        use io::Write;
         let mut f = std::fs::File::create(&new)?;
         f.write_all(bytes)?;
         f.sync_all()
     };
     // A folder that belongs to administrators, for example.
-    write().map_err(|e| format!("{} {e}", tr("Marsa cannot change its own file:")))?;
+    patiently(PATIENCE, write).map_err(|e| {
+        let folder = exe.parent().unwrap_or(exe).display().to_string();
+        why(tr("Marsa could not save the new version in {}. The folder may be protected, or the antivirus stopped it.").replace("{}", &folder), e)
+    })?;
     if says(&new).as_deref() != Some(&format!("{} {}", smooth_core::APP, r.version)) {
         let _ = std::fs::remove_file(&new);
         return Err(tr("The new version does not start on this computer").into());
     }
-    let _ = std::fs::remove_file(&old);
-    // Windows lets a program that is running be renamed, but not overwritten.
-    let swapped = std::fs::rename(exe, &old).and_then(|_| std::fs::rename(&new, exe).inspect_err(|_| drop(std::fs::rename(&old, exe))));
-    swapped.map_err(|e| format!("{} {e}", tr("Marsa cannot change its own file:")))?;
+    swap(exe, PATIENCE)?;
     let mut c = Command::new(&old);
     c.args(["--handover", &std::process::id().to_string(), &r.version.to_string()]).args(trial.then_some("--try"));
     c.creation_flags(CREATE_NEW_PROCESS_GROUP.0 | DETACHED_PROCESS.0).spawn().map(drop).map_err(|e| {
@@ -120,6 +121,35 @@ fn replace(exe: &Path, bytes: &[u8], r: &Release, trial: bool) -> Result<(), Str
         let _ = std::fs::rename(&old, exe);
         e.to_string()
     })
+}
+/// How long to wait for whoever else has a file open.
+const PATIENCE: Duration = Duration::from_secs(10);
+/// A virus scanner holds a new file for a moment, and the program of the last update may still be ending.
+fn patiently<T>(time: Duration, mut f: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    let since = Instant::now();
+    loop {
+        match f() {
+            // Access denied, or open or locked somewhere else.
+            Err(e) if matches!(e.raw_os_error(), Some(5 | 32 | 33)) && since.elapsed() < time => std::thread::sleep(Duration::from_millis(250)),
+            r => return r,
+        }
+    }
+}
+fn why(text: String, e: io::Error) -> String {
+    format!("{text} {e}")
+}
+/// Put the new file in the place of the program. If that fails, the program is where it was.
+fn swap(exe: &Path, time: Duration) -> Result<(), String> {
+    let (new, old) = (new(exe), old(exe));
+    let gone = patiently(time, || std::fs::remove_file(&old).or_else(|e| if e.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(e) }));
+    gone.map_err(|e| why(tr("The program of the last update is still in use. Restart the computer and try again.").into(), e))?;
+    // Windows lets a program that is running be renamed, but not overwritten.
+    let swapped = patiently(time, || {
+        std::fs::rename(exe, &old)?;
+        // Back at once, not after waiting: until then there is no program under its name.
+        std::fs::rename(&new, exe).inspect_err(|_| drop(patiently(time, || std::fs::rename(&old, exe))))
+    });
+    swapped.map_err(|e| why(tr("Another program, often the antivirus, is holding the file of Marsa. Try again in a minute.").into(), e))
 }
 /// What a program answers to `--version`, if it does so within a moment.
 fn says(exe: &Path) -> Option<String> {
@@ -189,6 +219,41 @@ mod tests {
         let exe = Path::new(r"C:\Some.folder\marsa.exe");
         assert_eq!(new(exe), Path::new(r"C:\Some.folder\marsa.new.exe"));
         assert_eq!(old(exe).with_extension("").with_extension("exe"), exe);
+    }
+    /// The three files, with one of them held by somebody else for that long.
+    fn swap_while_held(name: &str, held: &str, hold: Duration, time: Duration) -> (Result<(), String>, String) {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = std::env::temp_dir().join(format!("smooth-swap-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("marsa.exe");
+        for (f, t) in [(exe.clone(), "running"), (new(&exe), "new"), (old(&exe), "older")] {
+            std::fs::write(f, t).unwrap();
+        }
+        let file = std::fs::OpenOptions::new().read(true).share_mode(0).open(dir.join(held)).unwrap();
+        let holder = std::thread::spawn(move || {
+            std::thread::sleep(hold);
+            drop(file);
+        });
+        let done = swap(&exe, time);
+        let now = std::fs::read_to_string(&exe);
+        holder.join().unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+        (done, now.unwrap())
+    }
+    #[test]
+    fn waits_for_a_file_that_is_held_for_a_moment() {
+        for (name, held) in [("a", "marsa.new.exe"), ("b", "marsa.old.exe")] {
+            let (done, now) = swap_while_held(name, held, Duration::from_millis(600), Duration::from_secs(10));
+            assert_eq!((done, now.as_str()), (Ok(()), "new"), "{held}");
+        }
+    }
+    #[test]
+    fn says_which_file_was_held_and_stays_as_it_was() {
+        for (name, held, word) in [("c", "marsa.new.exe", "antivirus"), ("d", "marsa.old.exe", "last update")] {
+            let (done, now) = swap_while_held(name, held, Duration::from_millis(1500), Duration::from_millis(300));
+            assert!(done.unwrap_err().contains(word), "{held}");
+            assert_eq!(now, "running", "{held}");
+        }
     }
     /// Something that is not the program must leave the running one alone.
     #[test]

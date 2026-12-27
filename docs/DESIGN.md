@@ -335,6 +335,8 @@ A running program cannot be overwritten, but it can be renamed. So:
 1. The download goes next to the program as `marsa.new.exe`, and has to answer `--version` with `Marsa x.y.z`, the version it was announced as.
    A file for another processor, or one that a virus scanner took away, fails here, while nothing has changed yet.
 2. The program is renamed to `marsa.old.exe`, the new one to `marsa.exe`.
+   A file that somebody else holds, such as a virus scanner, is tried again for 10 seconds. After that the program is where it was, and the window
+   says which file it was and offers `Marsa-Setup.exe`.
 3. `marsa.old.exe --handover` waits for the running copy to end, starts the new one and watches it for 20 seconds. If it ends badly or has no
    windows by then, the names are changed back, the old version starts, and says what happened.
 4. The new copy deletes `marsa.old.exe` once that is over.

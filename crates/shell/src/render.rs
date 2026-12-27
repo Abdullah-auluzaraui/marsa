@@ -218,7 +218,9 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.update = new_version(name != "updated");
             match name {
                 "updating" => st.update.stage = Stage::Fetching(0.46),
-                "stuck" => st.update.stage = Stage::Failed(tr("What arrived is not what was published").into()),
+                "stuck" => {
+                    st.update.stage = Stage::Failed(format!("{} Access is denied. (os error 5)", tr("Another program, often the antivirus, is holding the file of Marsa. Try again in a minute.")))
+                }
                 _ => {}
             }
             What::Update

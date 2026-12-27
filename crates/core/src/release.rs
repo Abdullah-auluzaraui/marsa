@@ -5,6 +5,10 @@ use std::fmt;
 
 /// Where releases come from.
 pub const REPO: &str = "Abdullah-auluzaraui/marsa";
+/// The newest one as a file that installs itself, for when updating does not work.
+pub fn setup() -> String {
+    format!("https://github.com/{REPO}/releases/latest/download/Marsa-Setup.exe")
+}
 /// The file of a release that is the program.
 const FILE: &str = "marsa.exe";
 /// Nothing this program has a reason to be bigger than.
