@@ -46,7 +46,7 @@ choice!(
 );
 choice!(
     /// Whether what was open comes back after a restart.
-    Again { Ask, Always, Never }
+    Again { Never, Ask, Always }
 );
 choice!(Glass { Live, Wallpaper, Solid });
 choice!(Theme { Dark, Light, Auto });
@@ -297,7 +297,7 @@ impl Default for General {
             week_starts_monday: true,
             welcomed: false,
             updates: true,
-            again: Again::Ask,
+            again: Again::Never,
         }
     }
 }
