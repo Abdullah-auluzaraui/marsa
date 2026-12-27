@@ -479,7 +479,7 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
                 views::body(&mut ui, w);
                 let o = ui.finish();
                 slides(p, &o);
-                if let Some((r, q)) = o.ring {
+                for (r, q) in o.ring.into_iter().chain(o.ring_too) {
                     p.stroke(r, q, 2.0, st.pal.accent);
                 }
                 if let Some(c) = o.caret {
@@ -635,6 +635,8 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         muted: false,
         device: "a".into(),
         devices: vec![dev("a", "Headphones", true), dev("b", "Desk speakers", false)],
+        mic: "d".into(),
+        mics: vec![dev("c", "Headset microphone", true), dev("d", "Desk microphone", false)],
         sessions: vec![ses(r"C:\Windows\explorer.exe", 0.8, false), ses(r"C:\Windows\notepad.exe", 0.4, true), ses("", 0.5, false)],
     };
     let wifi = |s: &str, signal, secure, known, connected| os::net::Wifi { ssid: s.into(), signal, secure, known, connected, profile: String::new() };

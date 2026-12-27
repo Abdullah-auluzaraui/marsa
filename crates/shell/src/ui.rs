@@ -257,6 +257,8 @@ pub struct Out {
     pub caret: Option<Rect>,
     /// The selection frame; it glides between places.
     pub ring: Option<(Rect, f32)>,
+    /// The same for a second choice in one scrolled part.
+    pub ring_too: Option<(Rect, f32)>,
     pub sprites: Vec<Sprite>,
     pub slides: Vec<Glider>,
     pub wave: Option<(Rect, Color)>,
@@ -325,7 +327,9 @@ impl<'a, 'p> Ui<'a, 'p> {
         o.edits.iter_mut().for_each(|e| e.1 = p.flip(e.1));
         o.body = o.body.map(|(r, h)| (p.flip(r), h));
         o.under = o.under.map(|(r, k)| (p.flip(r), k));
-        o.ring = o.ring.map(|(r, q)| (p.flip(r), q));
+        for ring in [&mut o.ring, &mut o.ring_too].into_iter().flatten() {
+            ring.0 = p.flip(ring.0);
+        }
         o.wave = o.wave.map(|(r, c)| (p.flip(r), c));
         o.marquee = o.marquee.map(|(r, t, s)| (p.flip(r), t, s));
         o.caret = o.caret.map(|r| p.flip(r));

@@ -26,10 +26,16 @@ pub fn size(st: &State, ctx: Ctx, q: Quick) -> (f32, f32) {
             PAD * 2.0 + 2.0 * 62.0 + 8.0 + 12.0 + sliders * 48.0 + 2.0 * 66.0 + 8.0 + 12.0 + if n > 0.0 { 28.0 + n * 42.0 + 8.0 } else { 0.0 } + 36.0
         }
         Quick::Wifi | Quick::Bluetooth => 440.0,
-        Quick::Sound => (PAD * 2.0 + 48.0 + 28.0 + st.sound.devices.len() as f32 * 44.0 + 44.0 + st.sound.sessions.len().max(1) as f32 * 56.0).min(620.0),
+        Quick::Sound => (PAD * 2.0 + 48.0 + sound_height(st)).min(620.0),
         Quick::Power => PAD * 2.0 + 48.0 + if st.battery.is_some() { 76.0 } else { 0.0 } + if st.mode.is_some() { 28.0 + 40.0 + 12.0 } else { 0.0 } + 28.0 + st.plans.len() as f32 * 42.0 + 44.0,
     };
     (W, h.min(ctx.h - 24.0))
+}
+
+fn sound_height(st: &State) -> f32 {
+    let s = &st.sound;
+    let group = |n: usize| if n > 0 { 40.0 + n as f32 * 44.0 } else { 0.0 };
+    28.0 + s.devices.len() as f32 * 44.0 + 12.0 + group(s.mics.len()) + 32.0 + s.sessions.len().max(1) as f32 * 56.0
 }
 
 pub fn draw(ui: &mut Ui, q: Quick) {
@@ -42,7 +48,7 @@ pub fn draw(ui: &mut Ui, q: Quick) {
             let mut a = a;
             head(ui, &mut a, tr("Sound"), None);
             let st = ui.st;
-            ui.out.body = Some((a, 28.0 + st.sound.devices.len() as f32 * 44.0 + 44.0 + st.sound.sessions.len().max(1) as f32 * 56.0));
+            ui.out.body = Some((a, sound_height(st)));
         }
         Quick::Power => power(ui, a),
     }
@@ -365,6 +371,16 @@ pub fn body(ui: &mut Ui, q: Quick) {
                 choice(ui, r, &d.name, d.id == st.sound.device, Act::Output(d.id.clone()));
             }
             a.cut_top(12.0);
+            if !st.sound.mics.is_empty() {
+                let output = ui.out.ring.take();
+                ui.text(tr("Microphone"), a.cut_top(28.0).inset(4.0, 0.0), 12.5, 600, c.dim);
+                for d in &st.sound.mics {
+                    let r = a.cut_top(44.0).inset(0.0, 2.0);
+                    choice(ui, r, &d.name, d.id == st.sound.mic, Act::Microphone(d.id.clone()));
+                }
+                a.cut_top(12.0);
+                ui.out.ring_too = std::mem::replace(&mut ui.out.ring, output);
+            }
             ui.text(tr("Apps"), a.cut_top(28.0).inset(4.0, 0.0), 12.5, 600, c.dim);
             a.cut_top(4.0);
             if st.sound.sessions.is_empty() {

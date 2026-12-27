@@ -160,6 +160,7 @@ struct Body {
     slides: Slides,
     hover: Frame,
     ring: Option<Frame>,
+    ring_too: Option<Frame>,
     focus: Option<Frame>,
     caret: Option<Caret>,
     thumb: SpriteVisual,
@@ -189,7 +190,7 @@ impl Body {
         thumb.SetOpacity(0.0)?;
         clip.Children()?.InsertAtTop(&thumb)?;
         host.Children()?.InsertAtTop(&clip)?;
-        Ok(Body { of: of.clone(), clip, scroller, strips: BTreeMap::new(), slides, hover, ring: None, focus: None, caret: None, thumb, area, total, scroll: 0.0, out: Out::default() })
+        Ok(Body { of: of.clone(), clip, scroller, strips: BTreeMap::new(), slides, hover, ring: None, ring_too: None, focus: None, caret: None, thumb, area, total, scroll: 0.0, out: Out::default() })
     }
     fn paint(&mut self, cx: &Cx, w: &What, again: bool) -> Result<()> {
         let k = cx.scale;
@@ -234,18 +235,20 @@ impl Body {
         }
         let (view, total, fades) = (self.area.h * k, self.total * k, self.limit() > 0.0);
         self.slides.show(cx, &self.out.slides, |v, r| if fades { soft_place(v, &self.scroller.cast()?, r.cy(), view, total, 26.0 * k) } else { Ok(()) })?;
-        match self.out.ring {
-            Some((r, q)) => {
-                if self.ring.is_none() {
-                    let f = Frame::new(cx.gfx, (self.area.w * k, self.total * k), (2.0 * k).round(), cx.st.pal.accent)?;
-                    kids.InsertAtTop(&f.visual)?;
-                    self.ring = Some(f);
+        for (at, ring) in [(self.out.ring, &mut self.ring), (self.out.ring_too, &mut self.ring_too)] {
+            match at {
+                Some((r, q)) => {
+                    if ring.is_none() {
+                        let f = Frame::new(cx.gfx, (self.area.w * k, self.total * k), (2.0 * k).round(), cx.st.pal.accent)?;
+                        kids.InsertAtTop(&f.visual)?;
+                        *ring = Some(f);
+                    }
+                    ring.as_ref().unwrap().go(px(r, k), q * k, cx.motion.follow(), Duration::ZERO)?;
                 }
-                self.ring.as_ref().unwrap().go(px(r, k), q * k, cx.motion.follow(), Duration::ZERO)?;
-            }
-            None => {
-                if let Some(f) = self.ring.take() {
-                    kids.Remove(&f.visual)?;
+                None => {
+                    if let Some(f) = ring.take() {
+                        kids.Remove(&f.visual)?;
+                    }
                 }
             }
         }

@@ -235,6 +235,7 @@ pub enum Act {
     Connect(String, bool),
     Disconnect,
     Output(String),
+    Microphone(String),
     Mute,
     MuteApp(String, bool),
     Mode(os::power::Mode),
