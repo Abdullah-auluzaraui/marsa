@@ -194,6 +194,8 @@ reaches it), whether the pointer called it back, whether something of it is open
   it was. The level Discord reports comes before both. Windows remembers these volumes too and shows them nowhere, so the programs that were lowered
   are in `lowered.txt` until they are put back: after the call, at the end, or when Marsa or the program itself starts again.
   `core/mix.rs` decides how loud, and tells people who talk from a fan next to them.
+- Whoever talks while muted is noticed by the level of the microphone itself, which Windows gives without recording. `mix::Unheard` wants words that
+  fill most of a second or more, so that keys do not count, and nothing counts while the others are heard: they may come out of loudspeakers.
 - An open panel takes places from the apps before anybody has to leave: as many as fit stay, and the rest is behind *More*, which then closes the panel.
 - The islands are one row in the middle of the screen. A pill that comes out alone takes the middle itself, and slides to its place in the row
   if the rest of the bar follows.

@@ -229,6 +229,8 @@ pub struct Home {
     pub call: bool,
     /// The music makes way while others talk.
     pub quiet_music: bool,
+    /// Tell when one talks in a call while muted.
+    pub unheard: bool,
     /// Between the call and everything else, 0–1.
     pub balance: f32,
     pub stash: bool,
@@ -421,6 +423,7 @@ impl Default for Home {
             timer: true,
             call: true,
             quiet_music: true,
+            unheard: true,
             balance: 0.5,
             stash: true,
             todo: true,

@@ -32,6 +32,7 @@ const TOLD: &[(&str, &str, &str)] = &[
     ("home.timer", "المؤقت", "timers"),
     ("home.call", "مكالمة ديسكورد", "Discord call"),
     ("home.quiet_music", "الموسيقى تهدأ", "music gets quieter"),
+    ("home.unheard", "تكلمت وأنت مكتوم", "talk while muted"),
     ("home.stash", "سجل للحافظة", "Clipboard history"),
     ("home.todo", "المهام", "your tasks"),
     ("home.notifications", "الإشعارات", "notifications"),
