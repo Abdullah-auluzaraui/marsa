@@ -307,7 +307,7 @@ fn rows(l: &mut List, p: Page) {
                 l.toggle(tr("Find clear covers"), tr(CLEAR), cfg.home.clear_covers, |c| c.home.clear_covers ^= true);
             }
             l.toggle(tr("Timer and focus"), "", cfg.home.timer, |c| c.home.timer ^= true);
-            l.toggle(tr("Voice call"), tr("Shows your call in Discord, with a key for the microphone"), cfg.home.call, |c| c.home.call ^= true);
+            l.toggle(tr("Voice call"), tr("Shows your call in Discord, with keys for the microphone and the sound"), cfg.home.call, |c| c.home.call ^= true);
             if cfg.home.call {
                 l.toggle(tr("Quiet the music while others talk"), tr("It comes back by itself when they are silent"), cfg.home.quiet_music, |c| c.home.quiet_music ^= true);
             }

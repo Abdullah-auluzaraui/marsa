@@ -1,5 +1,5 @@
 //! The bar: the islands and the pill at rest.
-use super::call::{face, mic_key, MIC_KEY};
+use super::call::{ear_key, face, mic_key, EAR_KEY, MIC_KEY};
 use super::settings::bar_menu;
 use crate::state::*;
 use crate::ui::*;
@@ -663,6 +663,8 @@ fn twin(f: &mut Flow, st: &State) {
         f.add(28.0, |ui, r| face(ui, r.center(28.0, 28.0)));
         f.gap(9.0);
         f.add(32.0, |ui, r| mic_key(ui, r.center(32.0, 32.0)));
+        f.gap(8.0);
+        f.add(32.0, |ui, r| ear_key(ui, r.center(32.0, 32.0)));
         f.gap(7.0);
         return;
     }
@@ -689,9 +691,11 @@ fn circle(ui: &mut Ui, i: Island) {
             return timer_ring(ui, r, 30.0);
         }
         face(ui, r.center(30.0, 30.0));
-        if st.call.as_ref().is_some_and(|c| c.muted) {
+        // Whoever is deaf is muted too, so the worse of the two is told.
+        if let Some(c) = st.call.as_ref().filter(|c| c.muted) {
+            let (key, glyph) = if c.deaf { (EAR_KEY, g::HEADPHONES) } else { (MIC_KEY, g::MIC_OFF) };
             let b = rect(r.cx() + 4.0, r.cy() + 4.0, 15.0, 15.0);
-            ui.out.sprites.push(Sprite { key: MIC_KEY.into(), r: b, draw: Drawn::Mute(g::MIC_OFF, true), magnify: false });
+            ui.out.sprites.push(Sprite { key: key.into(), r: b, draw: Drawn::Mute(glyph, true), magnify: false });
         }
         return;
     }

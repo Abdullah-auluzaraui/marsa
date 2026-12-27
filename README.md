@@ -11,7 +11,7 @@
 ## وش فيه
 
 - كبسولة وسط الشريط للموسيقى والمؤقت والإشعارات ورموز التحقق. اضغطها تفتح لك المهام، واضغط الساعة تفتح لك التقويم.
-- مكالمة ديسكورد جنب الأغنية: اكتم المايك من الشريط، وشوف مين معك، والموسيقى تهدأ لحالها إذا أحد تكلم.
+- مكالمة ديسكورد جنب الأغنية: اكتم المايك أو السماعة من الشريط، وشوف مين معك، والموسيقى تهدأ لحالها إذا أحد تكلم.
 - الأغنية تملأ اللوحة بغلافها إذا ضغطت عليه، وإذا قاطعها مقطع ترجع تكمل بعده.
 - بحث في التطبيقات والملفات والويب، وفيه آلة حاسبة.
 - سجل للحافظة على <kbd>Win</kbd>+<kbd>V</kbd>: نصوص وصور وملفات.
@@ -83,7 +83,7 @@ A replacement taskbar for Windows 11, built for Arabic and right-to-left, and it
 ## What's in it
 
 - A pill in the middle of the bar for music, timers, notifications and login codes. Click it for your tasks, and click the clock for your calendar.
-- Your Discord call next to the song: mute your microphone from the bar, see who is there, and the music gets quieter while somebody talks.
+- Your Discord call next to the song: mute your microphone or stop hearing the others from the bar, see who is there, and the music gets quieter while somebody talks.
 - Click the cover and the song fills the panel. When a clip interrupts it, it goes on afterwards.
 - Search for apps, files and the web, with a calculator.
 - Clipboard history on <kbd>Win</kbd>+<kbd>V</kbd>: text, images and files.
