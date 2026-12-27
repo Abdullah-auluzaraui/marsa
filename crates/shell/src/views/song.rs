@@ -325,16 +325,14 @@ fn keys(ui: &mut Ui, t: &Track, a: Rect) {
             ui.spot(r, label, 21.0, Act::Media(act)).tip = Some(label.into());
         }
     }
-    // Nobody shuffles a clip, but goes back to hear something again. Browsers let nobody shuffle, so that place is free.
-    let clip = !t.music && t.can_seek;
-    for (is, n, label) in [(clip || t.can_seek && t.shuffle.is_none(), -2.0, tr("Back 10 seconds")), (clip, 2.0, tr("Forward 10 seconds"))] {
-        if is {
+    // Nobody shuffles a clip, but goes back to hear something again. A song has only what its player can do: the rest stays
+    // away, and nothing moves into its place.
+    if !t.music && t.can_seek {
+        for (n, label) in [(-2.0, tr("Back 10 seconds")), (2.0, tr("Forward 10 seconds"))] {
             let r = k(ui, n, 32.0);
             leap(ui, r, n > 0.0);
             ui.spot(r, label, 16.0, Act::Leap(LEAP * f64::from(n) / 2.0)).tip = Some(label.into());
         }
-    }
-    if clip {
         return;
     }
     let mut mode = |n: f32, glyph, label: &str, on: bool, act| {

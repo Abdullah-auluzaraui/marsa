@@ -30,7 +30,7 @@ those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the prog
   name, click it and the two trade places.
 - Its cross is on the cover now, when you point at it. *Clear cover* and the settings are in the menu of a right click.
 - Next to the title you choose where the sound comes out. In a clip, two keys go back and forward 10 seconds.
-- A song in a browser can be repeated too: Marsa sends it back to its beginning. Next to that is a key that goes back 10 seconds.
+- A song in a browser can be repeated too: Marsa sends it back to its beginning.
 - In the small song as well, the one to go back to looks out from behind the cover now, in place of the row below.
 - The words are found for many more songs, also for videos with long names, in Arabic and in Latin letters.
 - A Discord call shows on the bar about a second after you join, instead of up to five.
