@@ -422,6 +422,7 @@ impl App {
         wins::watch(a.link.post(Msg::Windows));
         os::privacy::watch(a.link.post(Msg::InUse));
         os::wallpaper::watch(a.link.post(Msg::NewWallpaper));
+        os::apps::watch_links(a.link.post(Msg::Relinked));
         // With the list from last time there is no hurry, and everything else that starts now has less to wait for.
         a.after(Tick::Apps, if a.st.apps.is_empty() { 0 } else { 8000 });
         a.after(Tick::Icons, 60_000);
@@ -688,15 +689,7 @@ impl App {
             }
             Tick::Cover => taskbar::cover(),
             Tick::Apps => self.refresh_apps(),
-            Tick::Icons => {
-                let st = &self.st;
-                let mut keys: Vec<String> = st.apps.iter().map(|a| a.id.clone()).chain(st.recent.iter().map(|r| r.1.clone())).collect();
-                // Programs that are in no list, but on the bar.
-                keys.extend(st.tasks.iter().map(|t| t.id.clone()).chain(crate::views::start::pinned(st)));
-                keys.sort();
-                keys.dedup();
-                jobs::icons(&self.link, keys);
-            }
+            Tick::Icons => jobs::icons(&self.link, self.icon_keys()),
             Tick::Call => {
                 let was = std::mem::replace(&mut self.st.call, self.st.discord.call.clone());
                 match (&was, &self.st.call) {
@@ -717,7 +710,8 @@ impl App {
                 self.after(Tick::Gear, 5 * 60_000);
             }
             Tick::Unhover => {
-                if self.soft {
+                // Its menu reaches beyond it, so on the way there the pointer leaves the panel.
+                if self.soft && self.shown.menu.is_none() {
                     self.close(false);
                 }
             }
@@ -1295,6 +1289,8 @@ impl App {
             }
             // One change is written down in several steps.
             Msg::NewWallpaper(()) => self.after(Tick::Wallpaper, 300),
+            // An installer may still be at it.
+            Msg::Relinked(()) => self.after(Tick::Icons, 5000),
             Msg::ChosenIcon(id, path) => self.set(move |c| {
                 c.bar.icons.insert(id.clone(), path.clone());
             }),
@@ -1412,19 +1408,9 @@ impl App {
 
     /// Hide the taskbar, take the keys: whatever the settings say.
     pub fn take_over(&mut self) {
+        self.take_keys();
         let g = &self.st.cfg.general;
         let on = !self.run.trial;
-        keys::WIN.store(on && g.win_key, Relaxed);
-        keys::ALT_TAB.store(on && g.alt_tab, Relaxed);
-        keys::VOLUME.store(on && g.media_keys, Relaxed);
-        // The list of Windows does the job when ours has nothing to show.
-        let clips = g.clips_key && self.st.cfg.feeds.clipboard;
-        keys::CLIPS.store(on && clips, Relaxed);
-        if on && !self.game && (g.win_key || g.alt_tab || g.media_keys || clips) {
-            keys::start(self.link.post(Msg::Key));
-        } else {
-            keys::stop();
-        }
         if on && g.replace_taskbar {
             taskbar::hide();
             self.after(Tick::Cover, 500);
@@ -1437,6 +1423,38 @@ impl App {
             self.st.tray.clear();
         }
         self.reserve();
+    }
+    fn take_keys(&self) {
+        let g = &self.st.cfg.general;
+        let on = !self.run.trial;
+        keys::WIN.store(on && g.win_key, Relaxed);
+        keys::ALT_TAB.store(on && g.alt_tab, Relaxed);
+        keys::VOLUME.store(on && g.media_keys, Relaxed);
+        // The list of Windows does the job when ours has nothing to show.
+        let clips = g.clips_key && self.st.cfg.feeds.clipboard;
+        keys::CLIPS.store(on && clips, Relaxed);
+        keys::GAME.store(self.game, Relaxed);
+        // Without the Windows key, its Start menu would open over the game, and ours with the next press.
+        if on && (g.win_key || !self.game && (g.alt_tab || g.media_keys || clips)) {
+            keys::start(self.link.post(Msg::Key));
+        } else {
+            keys::stop();
+        }
+    }
+    /// Hide everything for a game and leave it the keys, or come back.
+    pub fn for_game(&mut self, game: bool) {
+        self.game = game;
+        if game {
+            self.close(false);
+        } else if !keys::busy() {
+            // Windows removes a hook that was too slow once, as may happen under the load of a game, and tells nobody.
+            keys::stop();
+        }
+        self.take_keys();
+        for s in &self.screens {
+            s.vanish(game);
+        }
+        self.dirty |= topic::CLOCK;
     }
     /// Keep maximised windows off the bar, or keep an eye on whether they reach it.
     fn reserve(&mut self) {
@@ -1453,6 +1471,17 @@ impl App {
             self.apps_at = Some(Instant::now());
             jobs::apps(&self.link);
         }
+    }
+
+    /// Everything whose icon is kept.
+    fn icon_keys(&self) -> Vec<String> {
+        let st = &self.st;
+        let mut keys: Vec<String> = st.apps.iter().map(|a| a.id.clone()).chain(st.recent.iter().map(|r| r.1.clone())).collect();
+        // Programs that are in no list, but on the bar.
+        keys.extend(st.tasks.iter().map(|t| t.id.clone()).chain(crate::views::start::pinned(st)));
+        keys.sort();
+        keys.dedup();
+        keys
     }
 
     /// Exchange pins that cannot be started for the apps they stand for.
@@ -1529,6 +1558,12 @@ impl App {
         if tasks != st.tasks || list != st.wins {
             self.dirty |= topic::APPS;
         }
+        // What was just started may have been updated while it was closed.
+        let runs = |v: &[smooth_core::tasks::Task], id: &str| v.iter().any(|t| t.id == id && !t.windows.is_empty());
+        let started: Vec<String> = tasks.iter().filter(|t| !t.windows.is_empty() && !runs(&st.tasks, &t.id)).map(|t| t.id.clone()).collect();
+        if !started.is_empty() {
+            jobs::check_icons(&self.link, started);
+        }
         st.attention.retain(|h| owner.contains_key(h));
         (st.wins, st.owner, st.tasks) = (list, owner, tasks);
         self.activated();
@@ -1555,23 +1590,18 @@ impl App {
                 covered.push(s.m.id);
             }
         }
-        let game = self.st.cfg.games.step_aside && !covered.is_empty() && {
+        // Start may be open over the game. Windows still says that one is running.
+        let ours = self.screens.iter().any(|s| s.input == front);
+        let game = self.st.cfg.games.step_aside && !ours && !covered.is_empty() && {
             let exe = self.st.wins.iter().find(|w| w.hwnd == front).map(|w| w.exe.to_lowercase()).unwrap_or_default();
             let known = exe.contains("\\steamapps\\common\\") || self.st.cfg.games.exes.iter().any(|e| exe.ends_with(&e.to_lowercase()));
             wins::fullscreen(front).is_some() && known || wins::game_running()
         };
         if game != self.game {
-            self.game = game;
-            if game {
-                self.close(false);
-                keys::stop();
-            } else {
+            self.for_game(game);
+            if !game {
                 self.take_over();
             }
-            for s in &self.screens {
-                s.vanish(game);
-            }
-            self.dirty |= topic::CLOCK;
         }
         if let Some(m) = self.revealed {
             // Shown by the pointer at the edge; hidden again once the pointer is elsewhere.
@@ -1775,6 +1805,7 @@ impl App {
                 (self.st.results, self.st.selected) = (vec![], 0);
                 self.set_field(Some(Field::Search));
                 self.refresh_apps();
+                jobs::check_icons(&self.link, self.icon_keys());
                 if self.st.cfg.search.recent {
                     jobs::recent(&self.link);
                 }
@@ -1831,6 +1862,7 @@ impl App {
         self.shown.tip = None;
         self.lent = None;
         let Some(p) = self.shown.panel.take() else { return };
+        self.cancel(Tick::Unhover);
         self.look_away();
         self.commit_field();
         self.set_field(None);
@@ -1857,6 +1889,11 @@ impl App {
         if self.shown.menu.take().is_some() {
             self.focus = None;
             self.dirty |= topic::VIEW;
+            // The panel stayed for its menu. Now it leaves, unless the next repaint finds the pointer on it.
+            if self.soft {
+                self.hover = None;
+                self.later(Tick::Unhover, crate::input::LEAVE);
+            }
         }
     }
     pub fn open_menu(&mut self, what: What, monitor: isize, x: f32, y: f32) {

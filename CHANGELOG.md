@@ -41,6 +41,12 @@ those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the prog
 - The descriptions in the settings are easier to read, and Privacy tells what clear covers send.
 - To go to where a song plays, click its title or its artist. The cover itself now makes the song larger.
 - A screenshot flies into the pill once, not twice.
+- Menus of apps in the background open next to their icon. Those of Xbox, TranslucentTB and others that ask Windows where their icon is
+  opened at the top of the screen.
+- In a full-screen game the Windows key opens the Start of Marsa, never the one of Windows as well. Every other key is still the game's.
+- The card of a screenshot, and the windows of an app, stay open while you go to the menu of a right click.
+- Your apps stay on the bar next to Start and every other open panel, as many as fit. They used to vanish from it all at once.
+- A program that was updated shows its new icon by itself.
 
 ## 0.7.2
 

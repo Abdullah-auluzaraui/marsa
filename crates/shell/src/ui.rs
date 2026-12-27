@@ -282,6 +282,8 @@ pub struct Ui<'a, 'p> {
 pub struct Ctx {
     /// How many app buttons fit in the bar.
     pub apps: usize,
+    /// There are fewer of them than usual, because of the panel that is open.
+    pub squeezed: bool,
     /// Which of the two pills is only a circle, to make room for the other.
     pub folded: Option<smooth_core::config::Island>,
     pub monitor: isize,

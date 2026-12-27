@@ -14,6 +14,10 @@ target\fast\marsa.exe --try                   beside your taskbar, no keys taken
 
 Please use `--try` while working. If you do hide the taskbar and something goes wrong, `marsa --restore` brings it back.
 
+To replace the copy you use every day, run `target\release\marsa.exe --install` and nothing else: it ends the old one and lets Explorer start
+the new one. A copy started straight from a terminal or a coding agent ends together with it. If you have to start it by hand, use
+`explorer.exe "%LOCALAPPDATA%\Programs\Marsa\marsa.exe"`.
+
 ## Before you send a change
 
 ```

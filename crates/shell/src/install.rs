@@ -120,7 +120,13 @@ pub fn install() -> Done {
         if autostart() {
             start_at_sign_in(&to)?;
         }
-        Command::new(&to).spawn().map_err(wrong)?;
+        if is_setup() {
+            Command::new(&to).spawn().map_err(wrong)?;
+        } else if !util::run("explorer.exe", &format!("\"{path}\""), false) {
+            // Explorer starts it, not this process: whoever ran the command (a terminal, a coding agent) may take all it
+            // has started along when it ends, the guard too.
+            return Err(wrong(tr("Marsa {} did not start").replace("{}", env!("CARGO_PKG_VERSION"))));
+        }
     }
     Ok(())
 }

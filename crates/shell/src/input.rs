@@ -51,6 +51,8 @@ const ISLAND_DRAG: f32 = 9.0;
 const TAKE_DRAG: f32 = 6.0;
 /// A click on a preview may be a hurried one.
 const WINDOW_DRAG: f32 = 14.0;
+/// How long a panel that opened by itself stays once the pointer has left it, in milliseconds.
+pub const LEAVE: u64 = 260;
 /// How far one notch of the wheel scrolls.
 const NOTCH: f32 = 92.0;
 
@@ -293,7 +295,7 @@ impl App {
                     self.after(Tick::Tip, 60);
                 }
                 _ if over_it => self.cancel(Tick::Unhover),
-                _ => self.after(Tick::Unhover, 260),
+                _ => self.after(Tick::Unhover, LEAVE),
             }
             if windows.is_none() && spot.as_ref().is_some_and(|s| s.1.is_some()) {
                 self.after(Tick::Tip, rest);
@@ -983,6 +985,10 @@ impl App {
         };
         match k {
             Key::Win => {
+                // Pressed in a game: we have to be there again before anything can open.
+                if self.game {
+                    self.for_game(false);
+                }
                 if self.shown.panel.is_some() && !self.soft && self.panel() != Some(&What::Start) {
                     self.close(true)
                 } else {

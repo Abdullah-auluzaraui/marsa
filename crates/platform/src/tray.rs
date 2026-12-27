@@ -5,8 +5,10 @@ use crate::util::{hwnd, id, text};
 use crate::Post;
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicIsize, Ordering::Relaxed};
+use std::sync::Mutex;
 use windows::core::*;
 use windows::Win32::Foundation::*;
+use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromRect, MONITORINFO, MONITOR_DEFAULTTONEAREST};
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime;
@@ -83,6 +85,54 @@ fn parse(b: &[u8]) -> Option<Request> {
         title: s(N + 804, 64),
         guid: b.get(N + 936..N + 952).map_or(0, |x| u128::from_le_bytes(x.try_into().unwrap())),
     })
+}
+
+/// The icon that was clicked last (window and number), and where on the screen it is.
+static CLICKED: Mutex<Option<(isize, u32, RECT)>> = Mutex::new(None);
+
+/// `Shell_NotifyIconGetRect`: a program asks where its icon is, to put its menu there. It asks for the corner and for the size, one at a time.
+/// Explorer would answer with a place in its hidden taskbar, at the top of the screen. `home` is for icons nobody clicked.
+fn corner(b: &[u8], icons: &[Icon], clicked: Option<(isize, u32, RECT)>, home: impl Fn() -> RECT) -> Option<isize> {
+    let u = |at: usize| b.get(at..at + 4).map(|x| u32::from_le_bytes(x.try_into().unwrap()));
+    if u(0)? != 0x3475_3423 {
+        return None;
+    }
+    let (window, uid) = (u(16)? as i32 as isize, u(20)?);
+    let guid = b.get(24..40).map_or(0, |x| u128::from_le_bytes(x.try_into().unwrap()));
+    let i = icons.iter().find(|i| if guid != 0 { i.guid == guid } else { i.hwnd == window && i.uid == uid })?;
+    let r = clicked.filter(|c| (c.0, c.1) == (i.hwnd, i.uid)).map_or_else(home, |c| c.2);
+    let (x, y) = match u(4)? {
+        1 => (r.left, r.top),
+        2 => (r.right - r.left, r.bottom - r.top),
+        _ => return None,
+    };
+    Some(((y as u16 as u32) << 16 | x as u16 as u32) as isize)
+}
+/// The end of the bar, where icons are on Windows' own taskbar.
+fn home() -> RECT {
+    let mut w = RECT::default();
+    unsafe {
+        let _ = SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&mut w as *mut _ as _), Default::default());
+    }
+    // A bar at the top leaves room there.
+    let y = if w.top > 0 { w.top } else { w.bottom };
+    RECT { left: w.right - 1, top: y - 1, right: w.right, bottom: y }
+}
+/// Programs that look for the taskbar's window find ours. It is never seen, but it has to be where the icon is.
+fn stand_at(r: RECT) {
+    let Some(h) = Some(WINDOW.load(Relaxed)).filter(|h| *h != 0).map(hwnd) else { return };
+    unsafe {
+        let mut m = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if !GetMonitorInfoW(MonitorFromRect(&r, MONITOR_DEFAULTTONEAREST), &mut m).as_bool() {
+            return;
+        }
+        // As wide as the screen, like a taskbar. Not waiting: Explorer may be holding that thread up.
+        let (s, how) = (m.rcMonitor, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+        let _ = SetWindowPos(h, None, s.left, r.top, s.right - s.left, r.bottom - r.top, how);
+        if let Ok(n) = FindWindowExW(Some(h), None, w!("TrayNotifyWnd"), None) {
+            let _ = SetWindowPos(n, None, r.left - s.left, 0, r.right - r.left, r.bottom - r.top, how);
+        }
+    }
 }
 
 const ADD: u32 = 0;
@@ -166,6 +216,13 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
         match m {
             WM_COPYDATA => {
                 let c = &*(l.0 as *const COPYDATASTRUCT);
+                if c.dwData == 3 && !c.lpData.is_null() {
+                    let bytes = std::slice::from_raw_parts(c.lpData as *const u8, c.cbData as usize);
+                    let clicked = CLICKED.lock().ok().and_then(|k| *k);
+                    if let Some(at) = HOST.with_borrow(|host| corner(bytes, &host.as_ref()?.icons, clicked, home)) {
+                        return LRESULT(at);
+                    }
+                }
                 let through = forward(m, w, l);
                 if c.dwData != 1 || c.lpData.is_null() {
                     return through;
@@ -225,6 +282,10 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
     }
 }
 
+unsafe extern "system" fn plain(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    unsafe { DefWindowProcW(h, m, w, l) }
+}
+
 /// Start collecting icons. Programs are asked to send theirs again.
 pub fn start(post: Post<Event>) {
     if WINDOW.load(Relaxed) != 0 {
@@ -237,7 +298,8 @@ pub fn start(post: Post<Event>) {
         HOST.set(Some(Host { icons: vec![], post }));
         let Ok(h) = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, w!("Shell_TrayWnd"), None, WS_POPUP, 0, 0, 0, 0, None, None, Some(hi.into()), None) else { return };
         // Programs look for the notification area inside.
-        let _ = CreateWindowExW(Default::default(), w!("Static"), None, WS_CHILD, 0, 0, 0, 0, Some(h), None, Some(hi.into()), None);
+        RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(plain), lpszClassName: w!("TrayNotifyWnd"), ..wc });
+        let _ = CreateWindowExW(Default::default(), w!("TrayNotifyWnd"), None, WS_CHILD, 0, 0, 0, 0, Some(h), None, Some(hi.into()), None);
         // Programs running as administrator are allowed to talk to us, and so are the ones below.
         let _ = ChangeWindowMessageFilterEx(h, WM_COPYDATA, MSGFLT_ALLOW, None);
         let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
@@ -250,6 +312,7 @@ pub fn start(post: Post<Event>) {
         }
         WINDOW.store(0, Relaxed);
         let _ = UnregisterClassW(w!("Shell_TrayWnd"), Some(hi.into()));
+        let _ = UnregisterClassW(w!("TrayNotifyWnd"), Some(hi.into()));
     });
 }
 pub fn stop() {
@@ -276,12 +339,16 @@ pub enum Click {
     Middle,
 }
 
-/// Tell the icon's owner it was clicked at a point on screen.
-pub fn click(i: &Icon, c: Click, x: i32, y: i32) {
+/// Tell the icon's owner it was clicked at a point on screen. `place` is where the icon is.
+pub fn click(i: &Icon, c: Click, x: i32, y: i32, place: RECT) {
     unsafe {
         if i.callback == 0 || !IsWindow(Some(hwnd(i.hwnd))).as_bool() {
             return;
         }
+        if let Ok(mut k) = CLICKED.lock() {
+            *k = Some((i.hwnd, i.uid, place));
+        }
+        stand_at(place);
         let mut pid = 0;
         GetWindowThreadProcessId(hwnd(i.hwnd), Some(&mut pid));
         let _ = AllowSetForegroundWindow(pid);
@@ -386,6 +453,28 @@ mod tests {
         assert_eq!(go(&mut l, named(ADD, 67296, NIS_HIDDEN.0)), Some(true));
         assert_eq!(go(&mut l, named(MODIFY, 0, 0)), Some(true), "it comes out of hiding");
         assert_eq!((l.len(), l[0].hwnd, l[0].hidden), (1, 67296, false));
+    }
+    /// As the Xbox app does it before it shows its menu.
+    #[test]
+    fn a_program_finds_its_icon() {
+        let ask = |corner: u32, window: u32, uid: u32, guid: u128| {
+            let mut b = [0x3475_3423, corner, 40, 0, window, uid].iter().flat_map(|v: &u32| v.to_le_bytes()).collect::<Vec<_>>();
+            b.extend(guid.to_le_bytes());
+            b
+        };
+        let mut l = vec![];
+        for uid in [7, 8] {
+            apply(&mut l, &parse(&wire(ADD, uid, 5, "x")).unwrap(), |_| None);
+        }
+        l[0].guid = 99;
+        let clicked = Some((-256, 7, RECT { left: -300, top: 860, right: -262, bottom: 898 }));
+        let home = || RECT { left: 10, top: 20, right: 30, bottom: 40 };
+        let at = |x: i16, y: i16| Some(((y as u16 as u32) << 16 | x as u16 as u32) as isize);
+        assert_eq!(corner(&ask(1, 0xFFFF_FF00, 7, 0), &l, clicked, home), at(-300, 860));
+        assert_eq!(corner(&ask(2, 0, 0, 99), &l, clicked, home), at(38, 38), "its size, by its GUID alone");
+        assert_eq!(corner(&ask(1, 0xFFFF_FF00, 8, 0), &l, clicked, home), at(10, 20), "not the one that was clicked");
+        assert_eq!(corner(&ask(1, 0xFFFF_FF00, 9, 0), &l, clicked, home), None, "no such icon");
+        assert_eq!(corner(&[3; 9], &l, clicked, home), None);
     }
     #[test]
     fn rubbish_is_refused() {

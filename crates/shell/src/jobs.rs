@@ -76,6 +76,8 @@ pub enum Msg {
     Wallpapers(Vec<String>),
     /// Another picture on the desktop.
     NewWallpaper(()),
+    /// Something about the shortcuts in the Start menu is different.
+    Relinked(()),
     ChosenIcon(String, String),
     /// Colour under the pointer while picking; `true` when it was clicked.
     Picked(Option<(Color, i32, i32, bool)>),
@@ -260,6 +262,11 @@ pub fn icons(link: &Link, keys: Vec<String>) {
         os::util::step_back();
         crate::icons::renew(keys, |k, p| link.send(Msg::Icon(k, Some(p))));
     });
+}
+/// See whether programs were updated in place, and show the icons they have now.
+pub fn check_icons(link: &Link, keys: Vec<String>) {
+    let link = link.clone();
+    thread("new icons", move || crate::icons::check(keys, |k, p| link.send(Msg::Icon(k, Some(p)))));
 }
 /// Windows gives the pins of its Start menu to nothing but this command, and only into a file.
 const START_PINS: &str = "$ErrorActionPreference = 'Stop'

@@ -93,6 +93,10 @@ the compositor on the graphics card either way. The device can be lost at any ti
 Icons are taken straight from the files they are in. The usual way, `IShellItemImageFactory`, leaves every icon it has touched in a list of the shell's, at
 256×256 and for as long as the process lives, which made 48 MB for some 230 apps.
 
+An update often puts a new program in the place of the old one, and nothing in the list of apps tells. So Marsa remembers which file each icon came
+from, when that was written and how long it is. It looks at those files when Start opens and at the one of a program that starts, and reads only the
+icons whose file is different. A change to the shortcuts of the Start menu, which Windows announces, has all of them read again.
+
 ## The loop
 
 ```
@@ -119,6 +123,10 @@ The low-level keyboard hook has a thread to itself and only runs a small state m
 not return within the time Windows allows, it would be removed without notice, so nothing else may happen there. The machine also compares
 its idea of the held keys with the real one, since key releases disappear behind the lock screen and administrator prompts. And a release always
 goes where its press went: if Windows saw Ctrl go down and not come up, it would stay down for every program.
+
+A game in full screen gets every key but the Windows key on its own. Left to Windows, that one would open its Start menu, which takes the game out
+of the front, so we would come back and the next press would open ours as well. Where we do not see the keys, over a program that runs as administrator,
+it opens all the same; then the next press goes to Windows, which closes it.
 
 ## Handing on the keyboard
 
@@ -186,6 +194,7 @@ reaches it), whether the pointer called it back, whether something of it is open
   it was. The level Discord reports comes before both. Windows remembers these volumes too and shows them nowhere, so the programs that were lowered
   are in `lowered.txt` until they are put back: after the call, at the end, or when Marsa or the program itself starts again.
   `core/mix.rs` decides how loud, and tells people who talk from a fan next to them.
+- An open panel takes places from the apps before anybody has to leave: as many as fit stay, and the rest is behind *More*, which then closes the panel.
 - The islands are one row in the middle of the screen. A pill that comes out alone takes the middle itself, and slides to its place in the row
   if the rest of the bar follows.
 - With nothing to show, the window is hidden too, so the system can hand the screen to a video or a game directly.
@@ -270,6 +279,11 @@ passes it on unchanged, so Explorer stays up to date and takes over without a ga
 not documented by Microsoft; the notes of the [ManagedShell](https://github.com/cairoshell/ManagedShell) project (Apache-2.0) were the source.
 The parser accepts any bytes without panicking.
 
+Programs decide themselves where their menu opens, and Windows only answers when they ask where the icon is. Explorer's answers are about its
+hidden taskbar, so Marsa answers: `Shell_NotifyIconGetRect` gets the place of the icon that was clicked, or the end of the bar for one that was
+not, and our invisible `Shell_TrayWnd`, with a `TrayNotifyWnd` inside, stands where the icon is for programs that measure those windows. The
+second answer of `Shell_NotifyIconGetRect` is the size of the icon, not its other corner.
+
 ## Limits and faces
 
 Plan limits are read, never asked for. `core/usage.rs` turns each source into the same accounts: the files T3 Code refreshes in
@@ -329,7 +343,7 @@ In `%LOCALAPPDATA%\Marsa` (or the folder in `SMOOTH_HOME`):
 | `todos.json`, `events.json`, `stash.json`, `screen.json` | your data |
 | `stash` | the pictures that were copied |
 | `taskbar.txt` | there only while the taskbar is hidden |
-| `apps.json`, `icons.bin` | all apps, pins and icons as they were last time, to begin with; read anew 8 and 60 seconds after the start |
+| `apps.json`, `icons.bin` | all apps, pins and icons as they were last time, to begin with; read anew 8 and 60 seconds after the start, icons also when their program changes |
 | `timer.json` | there only during an update: the timer that was running |
 | `update.json` | which version ran last, and which one you have been told about |
 | `claude.json` | the last plan limits Claude Code reported |

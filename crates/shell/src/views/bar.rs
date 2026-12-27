@@ -565,10 +565,12 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
         });
     }
     if n < st.tasks.len() {
+        // Without the open panel there is room for them again.
+        let more = if ctx.squeezed { Act::Close } else { Act::Toggle(What::Widget(Island::Apps)) };
         f.add(SLOT, |ui, r| {
             let alert = st.tasks[n..].iter().any(|t| st.alert(t));
             ui.p.icon(g::MORE, r, 16.0, if alert { c.warn } else { c.dim });
-            ui.spot(r.center(36.0, 32.0), tr("More apps"), 11.0, Act::Toggle(What::Widget(Island::Apps)));
+            ui.spot(r.center(36.0, 32.0), tr("More apps"), 11.0, more);
         });
     }
     f.gap(5.0);

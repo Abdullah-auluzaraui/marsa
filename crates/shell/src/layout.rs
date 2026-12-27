@@ -32,7 +32,7 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
         let open = ctx.folded.is_some();
         let mut less = Ctx { folded: Some(Island::Twin), ..*ctx };
         let v = arrange(st, sh, &mut less, grown, !open);
-        if (v.len() + open as usize, less.apps) > (placed.len(), ctx.apps) {
+        if v.len() + open as usize > placed.len() || !open && v.len() == placed.len() && less.apps > ctx.apps {
             (placed, *ctx) = (v, less);
         }
     }
@@ -58,6 +58,7 @@ fn arrange(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f32, 
         order.insert(at, Island::Twin);
     }
     let mid = order.iter().position(|i| *i == Island::Pill).unwrap_or(0);
+    ctx.squeezed = false;
     let mut items: Vec<_> = order.iter().map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { bar::size(st, sh, *ctx, *i).0 } }).collect();
     // The apps take what the others leave.
     let n = st.tasks.len();
@@ -96,7 +97,21 @@ fn arrange(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f32, 
                 p.x = (a.x + b.x + b.w - p.w) / 2.0;
             }
         }
-        placed = grow(&placed, i, s.0, hold, ctx.w, GAP, [MARGIN, SIDE]);
+        let mut all = placed;
+        let open = |row: &[Placed<Island>]| grow(row, i, s.0, hold, ctx.w, GAP, [MARGIN, SIDE]);
+        placed = open(&all);
+        // The apps give up places so that everybody can stay, but the last few only to stay themselves.
+        let mut less = Ctx { squeezed: true, ..*ctx };
+        while placed.len() < all.len() && less.apps > if placed.iter().any(|p| p.kind == Island::Apps) { 4 } else { 0 } {
+            less.apps -= 1;
+            let w = bar::size(st, sh, less, Island::Apps).0;
+            all.iter_mut().filter(|p| p.kind == Island::Apps).for_each(|p| p.w = w);
+            let v = open(&all);
+            if v.len() > placed.len() {
+                placed = v;
+                (ctx.apps, ctx.squeezed) = (less.apps, true);
+            }
+        }
     }
     placed
 }
@@ -132,7 +147,7 @@ mod tests {
     use smooth_compose::Gfx;
     fn screen(w: f32, h: f32) -> (Ctx, State) {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, tongue: Default::default() };
-        (Ctx { apps: 0, folded: None, monitor: 0, w, h }, State::new(Default::default(), look))
+        (Ctx { apps: 0, squeezed: false, folded: None, monitor: 0, w, h }, State::new(Default::default(), look))
     }
     fn shared() -> Shared {
         Gfx::fonts().unwrap()
@@ -247,6 +262,28 @@ mod tests {
         assert!(st.pill() == Pill::Timer && pill(&islands(&st, &sh, &mut ctx, None), Island::Twin).is_some());
         (st.timer, st.call) = (None, None);
         assert_eq!(st.twin(), None);
+    }
+    #[test]
+    fn the_apps_stay_next_to_an_open_panel() {
+        let sh = shared();
+        for w in [1920.0, 1536.0, 1366.0] {
+            for order in [[Island::Status, Island::Pill, Island::Apps, Island::Ai], [Island::Ai, Island::Apps, Island::Pill, Island::Status]] {
+                let (mut ctx, mut st) = screen(w, 864.0);
+                st.cfg.bar.order = order.to_vec();
+                st.tasks = (0..40).map(|i| smooth_core::tasks::Task { id: i.to_string(), ..Default::default() }).collect();
+                two_pills(&mut st);
+                islands(&st, &sh, &mut ctx, None);
+                let apps = ctx.apps;
+                assert!(!ctx.squeezed);
+                // The size of Start.
+                let v = islands(&st, &sh, &mut ctx, Some((Island::Pill, (640.0, 800.0))));
+                let r = v.iter().find(|p| p.0 == Island::Apps).unwrap().1;
+                assert!(r.x >= MARGIN && r.right() <= w - MARGIN && r.w == bar::size(&st, &sh, ctx, Island::Apps).0, "{v:?}");
+                assert!(ctx.squeezed && (1..apps).contains(&ctx.apps), "{} of {apps} on {w}", ctx.apps);
+                islands(&st, &sh, &mut ctx, None);
+                assert_eq!((ctx.apps, ctx.squeezed), (apps, false));
+            }
+        }
     }
     #[test]
     fn a_full_bar_gives_up_widgets_before_apps() {
