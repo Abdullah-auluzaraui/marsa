@@ -471,10 +471,18 @@ pub fn lyrics(link: &Link, song: smooth_core::lyrics::Song, artist: String) {
         for wait in [0, 4, 20] {
             std::thread::sleep(Duration::from_secs(wait));
             let mut failed = false;
-            let found = smooth_core::lyrics::questions(&song.title, &artist).iter().find_map(|q| {
-                let json = os::web::get(q).inspect_err(|_| failed = true).ok()?;
-                smooth_core::lyrics::find(&json, &song.title, &artist, song.length)
-            });
+            let (mut answers, mut found) = (vec![], None);
+            for (n, q) in smooth_core::lyrics::questions(&song.title, &artist).iter().enumerate() {
+                // Two answers at least, to compare the times in them.
+                if n > 1 && found.is_some() {
+                    break;
+                }
+                match os::web::get(q) {
+                    Ok(json) => answers.push(json),
+                    Err(_) => failed = true,
+                }
+                found = smooth_core::lyrics::find(&answers, &song.title, &artist, song.length);
+            }
             if found.is_some() || !failed {
                 return link.send(Msg::Lyrics(song, found.unwrap_or_default()));
             }
