@@ -150,7 +150,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 (if name == "music-note" { 70.0 } else { 90.0 }, ""),
                 (95.0, "And the harbour kept its lights on, all the way until the morning came around"),
             ];
-            st.lyrics = [("MSEdge".into(), "Northern Lights".into(), lines.map(|l| (l.0, l.1.into())).into())].into();
+            st.lyrics = [(smooth_core::lyrics::Song { app: "MSEdge".into(), title: "Northern Lights".into(), length: 214.0 }, lines.map(|l| (l.0, l.1.into())).into())].into();
             What::Home
         }
         "calendar" => What::Calendar,

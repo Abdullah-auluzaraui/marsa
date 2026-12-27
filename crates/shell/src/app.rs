@@ -1098,9 +1098,9 @@ impl App {
                     self.dirty |= topic::MEDIA;
                 }
             }
-            Msg::Lyrics(app, title, lines) => {
-                if let Some(l) = st.lyrics.iter_mut().find(|l| (&l.0, &l.1) == (&app, &title)) {
-                    l.2 = lines;
+            Msg::Lyrics(song, lines) => {
+                if let Some(l) = st.lyrics.iter_mut().find(|l| l.0 == song) {
+                    l.1 = lines;
                     self.dirty |= topic::MEDIA;
                 }
             }
@@ -1542,9 +1542,10 @@ impl App {
         let st = &mut self.st;
         // Without its length nobody can say whether it is the same recording.
         let Some(t) = st.track.as_ref().filter(|t| st.cfg.home.lyrics && t.duration > 0.0 && !t.artist.is_empty()) else { return };
-        if !st.lyrics.iter().any(|l| (&l.0, &l.1) == (&t.app, &t.title)) {
-            jobs::lyrics(&self.link, t.app.clone(), t.title.clone(), t.artist.clone(), t.duration);
-            st.lyrics.push_back((t.app.clone(), t.title.clone(), vec![]));
+        if smooth_core::lyrics::wanted(st.lyrics.iter().map(|l| &l.0), &t.app, &t.title, t.duration) {
+            let song = smooth_core::lyrics::Song { app: t.app.clone(), title: t.title.clone(), length: t.duration };
+            jobs::lyrics(&self.link, song.clone(), t.artist.clone());
+            st.lyrics.push_back((song, vec![]));
             if st.lyrics.len() > 8 {
                 st.lyrics.pop_front();
             }

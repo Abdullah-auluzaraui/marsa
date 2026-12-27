@@ -451,8 +451,8 @@ pub struct State {
     pub covers: HashMap<String, Cover>,
     /// The app, the title, and the better cover, if there was one. The last few.
     pub clear: VecDeque<(String, String, Option<Arc<Pixels>>)>,
-    /// The app, the title, and the words of the song, if there are any. The last few.
-    pub lyrics: VecDeque<(String, String, Vec<smooth_core::lyrics::Line>)>,
+    /// The songs whose words were looked for, and what was found. The last few.
+    pub lyrics: VecDeque<(smooth_core::lyrics::Song, Vec<smooth_core::lyrics::Line>)>,
     /// The song takes the whole panel.
     pub large: bool,
     /// Something was paused just now: until then the pill keeps it at hand.
@@ -670,7 +670,7 @@ impl State {
     /// The words of what is playing.
     pub fn words(&self) -> Option<&[smooth_core::lyrics::Line]> {
         let t = self.track.as_ref().filter(|_| self.cfg.home.lyrics)?;
-        self.lyrics.iter().find(|l| (&l.0, &l.1) == (&t.app, &t.title)).map(|l| l.2.as_slice()).filter(|l| !l.is_empty())
+        self.lyrics.iter().find(|l| l.0.is(&t.app, &t.title, t.duration)).map(|l| l.1.as_slice()).filter(|l| !l.is_empty())
     }
     /// The covers of all players; clear ones where they have been found.
     pub fn renew_covers(&mut self) {

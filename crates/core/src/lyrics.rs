@@ -8,6 +8,24 @@ pub type Line = (f64, String);
 /// How far the length of a recording may be off. A video with another beginning would be out of step.
 const APART: f64 = 3.0;
 
+/// What is playing. A player may tell the new title while the length is still that of the song before.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Song {
+    pub app: String,
+    pub title: String,
+    pub length: f64,
+}
+impl Song {
+    pub fn is(&self, app: &str, title: &str, length: f64) -> bool {
+        self.app == app && self.title == title && (self.length - length).abs() <= APART
+    }
+}
+/// Whether to ask for this one: not again, and not for ever where the length grows, as with something live.
+pub fn wanted<'a>(asked: impl Iterator<Item = &'a Song>, app: &str, title: &str, length: f64) -> bool {
+    let same: Vec<_> = asked.filter(|s| s.app == app && s.title == title).collect();
+    same.len() < 3 && !same.iter().any(|s| s.is(app, title, length))
+}
+
 /// Where to look, the better question first.
 pub fn questions(title: &str, artist: &str) -> [String; 2] {
     let title = plain(title);
@@ -83,6 +101,14 @@ mod tests {
         assert_eq!(of("Harbour", "The Quiet Hours", 200.0), None);
         assert_eq!(find("<html>", "a", "b", 1.0), None);
         assert!(find(&answer(&[("تملي معاك", "عمرو دياب", 200.0, Some("[00:01.00] x"))]), "تملي معاك", "Amr Diab", 200.0).is_some(), "the singer in other letters");
+    }
+    #[test]
+    fn a_late_length_is_asked_about_again() {
+        let song = |length| Song { app: "p".into(), title: "New".into(), length };
+        let asks = |v: &[Song], d| wanted(v.iter(), "p", "New", d);
+        assert!(asks(&[], 200.0) && !asks(&[song(200.0)], 201.0));
+        assert!(asks(&[song(180.0)], 200.0), "that was the length of the song before");
+        assert!(!asks(&[song(10.0), song(20.0), song(30.0)], 40.0), "a live one grows");
     }
     #[test]
     fn what_is_asked() {
