@@ -230,7 +230,11 @@ could still be more than one, Marsa asks; if none fits, only the window comes fo
 
 The cross on the song closes that tab and no other. The browser gets `APPCOMMAND_CLOSE`, which it also takes while it is minimized; it is for the tab on
 show, so that is chosen first and the old one afterwards. Marsa answers when the page asks whether to leave it, as YouTube Music does, but no other
-question, such as one about a download. Chromium ignores an answer that comes sooner than a double click, so this takes most of a second.
+question, such as one about a download. Chromium ignores an answer that comes sooner than a double click, so this
+takes most of a second.
+
+What was written on a closed page may be lost. So only one that surely has the song is closed right away: the title is in its name, and it can be
+heard or is a page for music. Otherwise Marsa asks, even if there is only one.
 
 Each player is listened to for its title and cover, because those behind show theirs too; where the piece is matters only for the one in front.
 When one starts, it comes to the front and the others are paused. What was playing before Marsa started is left alone.

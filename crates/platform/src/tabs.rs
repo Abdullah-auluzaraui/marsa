@@ -47,10 +47,11 @@ fn id(e: &IUIAutomationElement) -> Result<Vec<i32>> {
     }
 }
 #[allow(non_upper_case_globals)]
-fn walk(window: isize) -> Result<Vec<(Tab, IUIAutomationElement)>> {
-    let mut out = vec![];
+/// The tabs of a window, and whether that is surely all of them: a slow browser may not have told of every one.
+fn walk(window: isize) -> Result<(Vec<(Tab, IUIAutomationElement)>, bool)> {
+    let (mut out, mut whole) = (vec![], true);
     if !has_tabs(window) {
-        return Ok(out);
+        return Ok((out, whole));
     }
     let end = Instant::now() + PATIENCE;
     unsafe {
@@ -61,8 +62,15 @@ fn walk(window: isize) -> Result<Vec<(Tab, IUIAutomationElement)>> {
         want.AddProperty(UIA_ControlTypePropertyId)?;
         want.AddProperty(UIA_NamePropertyId)?;
         let mut next = VecDeque::from([ui.ElementFromHandle(hwnd(window))?]);
-        while let Some(e) = next.pop_front().filter(|_| Instant::now() < end) {
-            let Ok(kids) = e.FindAllBuildCache(TreeScope_Children, &all, &want) else { continue };
+        while let Some(e) = next.pop_front() {
+            if Instant::now() >= end {
+                whole = false;
+                break;
+            }
+            let Ok(kids) = e.FindAllBuildCache(TreeScope_Children, &all, &want) else {
+                whole = false;
+                continue;
+            };
             for i in 0..kids.Length()? {
                 let k = kids.GetElement(i)?;
                 match k.CachedControlType()? {
@@ -74,15 +82,19 @@ fn walk(window: isize) -> Result<Vec<(Tab, IUIAutomationElement)>> {
             }
         }
     }
-    Ok(out)
+    Ok((out, whole))
+}
+/// Those that could be read.
+fn found(window: isize) -> Vec<(Tab, IUIAutomationElement)> {
+    walk(window).map(|w| w.0).unwrap_or_default()
 }
 
 pub fn list(windows: &[isize]) -> Vec<Tab> {
-    windows.iter().flat_map(|w| walk(*w).unwrap_or_default()).map(|t| t.0).collect()
+    windows.iter().flat_map(|w| found(*w)).map(|t| t.0).collect()
 }
 /// Turn to a tab. Its window stays where it is.
 pub fn turn_to(t: &Tab) -> bool {
-    let all = walk(t.window).unwrap_or_default();
+    let all = found(t.window);
     let Some((_, e)) = all.iter().find(|x| x.0.id == t.id) else { return false };
     select(e)
 }
@@ -127,9 +139,14 @@ fn leave(dialog: isize) -> Result<()> {
         Ok(())
     }
 }
+/// Whether a tab is closed. `seen` has the tabs of its window and whether those are all; a browser that is too busy to tell has
+/// closed nothing yet.
+fn closed(window_exists: bool, seen: Option<(Vec<&[i32]>, bool)>, id: &[i32]) -> bool {
+    !window_exists || seen.is_some_and(|(v, whole)| whole && !v.is_empty() && !v.contains(&id))
+}
 /// Close a tab, and no other. Its window stays where it is, on the tab it was on. `false` when the tab is still there.
 pub fn close(t: &Tab) -> bool {
-    let all = walk(t.window).unwrap_or_default();
+    let all = found(t.window);
     let Some((_, e)) = all.iter().find(|x| x.0.id == t.id) else { return false };
     let before = all.iter().find(|x| x.0.id != t.id && selected(&x.1)).map(|x| x.0.clone());
     // The command is for whichever tab is on show, so that has to be the right one.
@@ -145,7 +162,8 @@ pub fn close(t: &Tab) -> bool {
     let end = Instant::now() + 3 * PATIENCE;
     let gone = loop {
         std::thread::sleep(Duration::from_millis(60));
-        if walk(t.window).unwrap_or_default().iter().all(|x| x.0.id != t.id) {
+        let now = walk(t.window).ok();
+        if closed(crate::wins::exists(t.window), now.as_ref().map(|(v, whole)| (v.iter().map(|x| &x.0.id[..]).collect(), *whole)), &t.id) {
             break true;
         }
         if let Some(d) = dialogs(t.window).into_iter().find(|d| !open.contains(d)) {
@@ -165,4 +183,19 @@ pub fn close(t: &Tab) -> bool {
         crate::wins::minimize(t.window);
     }
     gone
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_browser_that_does_not_answer_has_closed_nothing() {
+        let (a, b) = (&[1][..], &[2][..]);
+        assert!(closed(true, Some((vec![b], true)), a));
+        assert!(closed(false, None, a), "it was the last tab, and the window went with it");
+        assert!(!closed(true, Some((vec![a, b], true)), a));
+        assert!(!closed(true, None, a));
+        assert!(!closed(true, Some((vec![], true)), a));
+        assert!(!closed(true, Some((vec![b], false)), a), "it may be among those that were not read");
+    }
 }

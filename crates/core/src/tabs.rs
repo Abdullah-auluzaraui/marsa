@@ -44,17 +44,21 @@ pub fn likely(names: &[&str], title: &str, playing: bool) -> Vec<usize> {
     }
 }
 
-/// The one to close: `Err` has those to ask about, and asking is only for when nothing tells them apart. `heard` is the tab the
-/// music was last heard from, and whether that was this very song.
-pub fn to_close(names: &[&str], title: &str, playing: bool, heard: Option<(usize, bool)>) -> Result<usize, Vec<usize>> {
-    if let Some((i, true)) = heard {
+/// Whether a tab of this name is surely the one with the song. The title alone is not enough: a document may be called the same.
+pub fn sure(name: &str, title: &str) -> bool {
+    !title.is_empty() && name.contains(title) && (name.contains(HEARD) || site(name) || name.contains(" - YouTube"))
+}
+/// The one to close: `Err` has those to ask about. What a closed page held is lost, so a guess is never enough, not even when there
+/// is only one. `heard` is the tab this very song was surely heard from.
+pub fn to_close(names: &[&str], title: &str, playing: bool, heard: Option<usize>) -> Result<usize, Vec<usize>> {
+    if let Some(i) = heard {
         return Ok(i);
     }
     let v = likely(names, title, playing);
-    match (&v[..], heard) {
-        ([i], _) => Ok(*i),
-        (_, Some((i, _))) if v.contains(&i) => Ok(i),
-        _ => Err(v),
+    match v[..] {
+        [i] if sure(names[i], title) => Ok(i),
+        // A namesake may hide the right one, so everything that could play is offered too.
+        _ => Err((0..names.len()).filter(|i| v.contains(i) || site(names[*i]) || playing && names[*i].contains(HEARD)).collect()),
     }
 }
 
@@ -74,15 +78,19 @@ mod tests {
         assert!(known(&["Mail"], "", true).is_empty());
     }
     #[test]
-    fn closing_asks_only_when_nothing_tells_them_apart() {
+    fn closing_asks_unless_it_is_sure() {
         let two = ["Spotify - Web Player", "Mail", "YouTube Music"];
-        assert_eq!(to_close(&two[..2], "In Circles", false, None), Ok(0));
+        assert_eq!(to_close(&two, "In Circles", false, Some(2)), Ok(2));
         assert_eq!(to_close(&two, "In Circles", false, None), Err(vec![0, 2]));
-        // It was heard from there, if with another song.
-        assert_eq!(to_close(&two, "In Circles", false, Some((2, false))), Ok(2));
-        assert_eq!(to_close(&two, "In Circles", false, Some((1, false))), Err(vec![0, 2]));
-        assert_eq!(to_close(&two, "In Circles", false, Some((1, true))), Ok(1));
+        assert_eq!(to_close(&["Mail", "In Circles | YouTube Music"], "In Circles", false, None), Ok(1));
+        assert_eq!(to_close(&["Mail", "In Circles - YouTube"], "In Circles", true, None), Ok(1));
+        assert_eq!(to_close(&["Mail", "In Circles • Polyphia - Audio playing"], "In Circles", true, None), Ok(1));
+        // The only page for music need not be the one that plays.
+        assert_eq!(to_close(&two[..2], "In Circles", false, None), Err(vec![0]));
+        // A document with the name of the song, and the page that really plays it.
+        assert_eq!(to_close(&["Hello - Google Docs", "Radio - Audio playing"], "Hello", true, None), Err(vec![0, 1]));
         assert_eq!(to_close(&["Mail"], "In Circles", false, None), Err(vec![]));
+        assert!(!sure("Mail - Audio playing", ""));
     }
     #[test]
     fn only_browsers_have_pages() {
