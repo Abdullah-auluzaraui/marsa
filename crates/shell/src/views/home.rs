@@ -93,6 +93,10 @@ fn cities(ui: &mut Ui, r: Rect) {
             ui.right(&format!("\u{200e}{day:+}"), top.cut_right(18.0), 11.0, 600, c.dim);
         }
         ui.text(name, top, 11.5, 400, c.dim);
+        // What the mark means, and all of a long name.
+        let tip = format!("{name} · {}", long_date(st.today().add(day)));
+        let s = ui.spot(r, &tip, 0.0, Act::None);
+        (s.glow, s.tip) = (None, Some(tip.clone()));
     }
 }
 
