@@ -57,7 +57,7 @@ pub fn draw(ui: &mut Ui) {
             return ui.empty(a, g::SEARCH, tr("Nothing found"), st.draft(Field::Clips));
         }
         if !st.cfg.feeds.clipboard {
-            ui.empty(rect(a.x, a.y, a.w, a.h - 40.0), g::STASH, tr("What you copy is not remembered"), tr("You decide that in the settings, under Privacy"));
+            ui.empty(rect(a.x, a.y, a.w, a.h - 40.0), g::STASH, tr("What you copy is not remembered"), tr("You decide that in the settings, under Pill"));
             ui.button(rect(a.cx() - 80.0, a.cy() + 26.0, 160.0, 32.0), None, tr("Open settings"), Kind::Normal, super::settings::goal(st, &What::Clips).map_or(Act::None, Act::Settings));
             return;
         }

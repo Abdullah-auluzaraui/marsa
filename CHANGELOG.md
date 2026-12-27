@@ -12,7 +12,7 @@ those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the prog
 - Win+T lays the windows out side by side, and again puts them back where they were.
 - Downloads of your browser show in the pill while they come in, and it says when a file is there. Click for the list and the folder.
 - The words of a song, in time with the singing. A key next to the title of the large song shows them in place of the cover. That sends the title and the artist to LRCLIB, so it is off until you
-  turn on *Words of the song* in the settings, under Home panel.
+  turn on *Words of the song* in the settings, under Music.
 - After a restart Marsa can open again what was open, and put the windows where they were. It is off until you choose it in the settings,
   under *Last session*: always, or after a question.
 - The pill says when something in your calendar is due, at the start or 10 minutes before.
@@ -34,6 +34,8 @@ those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the prog
 - In the small song as well, the one to go back to looks out from behind the cover now, in place of the row below.
 - The words are found for many more songs, also for videos with long names, in Arabic and in Latin letters.
 - A Discord call shows on the bar about a second after you join, instead of up to five.
+- The settings are sorted anew. Music has a page of its own, *Home panel* is now *Pill*, and the agents of T3 Code are with the limits under *AI*.
+  What belongs to another setting sits in the same card, right below it. *Remember what I copy* is under Pill; Privacy leads there.
 - Signing out, restarting and shutting down ask first.
 - The number of notifications that wait is beside the clock. A click shows them.
 - Alt+Tab can be a list with a large picture of the chosen window. Choose between it and the grid in the settings.

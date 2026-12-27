@@ -98,18 +98,20 @@ pub enum Page {
     General,
     Look,
     Bar,
-    Home,
+    Pill,
+    Music,
     Search,
     Spaces,
-    Alerts,
-    Keys,
-    Ai,
     Feeds,
+    Alerts,
+    Ai,
+    Keys,
     Privacy,
     About,
 }
 impl Page {
-    pub const ALL: [Page; 12] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Spaces, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
+    pub const ALL: [Page; 13] =
+        [Page::General, Page::Look, Page::Bar, Page::Pill, Page::Music, Page::Search, Page::Spaces, Page::Feeds, Page::Alerts, Page::Ai, Page::Keys, Page::Privacy, Page::About];
 }
 
 /// Where in the settings something is decided.

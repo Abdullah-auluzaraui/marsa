@@ -77,6 +77,7 @@ pub mod g {
     pub const SHUFFLE: char = '\u{E8B1}';
     pub const REPEAT: char = '\u{E8EE}';
     pub const REPEAT_ONE: char = '\u{E8ED}';
+    pub const MUSIC: char = '\u{E8D6}';
     pub const WORDS: char = '\u{E90A}';
     pub const MORE: char = '\u{E712}';
     pub const LEAF: char = '\u{EC0A}';
