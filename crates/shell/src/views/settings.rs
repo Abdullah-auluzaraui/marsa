@@ -342,7 +342,7 @@ fn rows(l: &mut List, p: Page) {
             );
             l.section(tr("Apps"));
             l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);
-            l.toggle(tr("Volume of an app with the wheel"), tr("Scroll over its icon; the pill shows how loud it is"), cfg.bar.app_volume, |c| c.bar.app_volume ^= true);
+            l.toggle(tr("Volume of an app with the wheel"), tr("Scroll over its icon; there is a slider above its windows too"), cfg.bar.app_volume, |c| c.bar.app_volume ^= true);
             l.toggle(tr("Show names while pointing"), "", cfg.bar.labels, |c| c.bar.labels ^= true);
             for id in &cfg.bar.hidden_apps {
                 let k = id.clone();
@@ -425,7 +425,7 @@ fn rows(l: &mut List, p: Page) {
         }
         Page::Keys => {
             l.section(tr("Taken over from Windows"));
-            l.toggle(tr("Windows key"), tr("Start, Win+1–9, Win+A, Win+B, Win+S, Win+T"), cfg.general.win_key, |c| c.general.win_key ^= true);
+            l.toggle(tr("Windows key"), tr("Start, Win+1–9, Win+A, Win+B, Win+S"), cfg.general.win_key, |c| c.general.win_key ^= true);
             l.family(|l| {
                 l.toggle("Alt+Tab", tr("Live window switcher; type to filter, Del closes"), cfg.general.alt_tab, |c| c.general.alt_tab ^= true);
                 if cfg.general.alt_tab {
@@ -445,7 +445,6 @@ fn rows(l: &mut List, p: Page) {
                 ("Win + A", tr("Quick settings")),
                 ("Win + B", tr("Apps in the background")),
                 ("Win + V", tr("What you copied")),
-                ("Win + T", tr("Windows side by side, and back")),
                 ("Alt + Tab", tr("Switch windows")),
                 ("Ctrl + ↵", tr("Open a result as administrator")),
                 ("Esc", tr("Close")),

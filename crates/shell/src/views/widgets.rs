@@ -15,6 +15,8 @@ const TOP: usize = 6;
 const CARDS: f32 = 70.0;
 /// One window among those of an app.
 pub const PREVIEW: (f32, f32) = (230.0, 170.0);
+/// How loud an app is, above its windows.
+const LOUD: f32 = 38.0;
 
 pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
     let max = ctx.h - 90.0;
@@ -23,7 +25,8 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
         What::Windows(id) => {
             let n = windows(st, id).len().max(1);
             let cols = n.min(4) as f32;
-            (cols * 236.0 + 20.0, (n.div_ceil(4) as f32 * 176.0 + 20.0).min(max))
+            let loud = st.line_of(id).map_or(0.0, |_| LOUD);
+            (cols * 236.0 + 20.0, (n.div_ceil(4) as f32 * 176.0 + 20.0 + loud).min(max))
         }
         What::Widget(i) if st.cfg.bar.together().contains(i) => (340.0, alone(st, ctx, *i).1 + CARDS),
         What::Widget(i) => alone(st, ctx, *i),
@@ -509,8 +512,23 @@ fn screen(ui: &mut Ui, mut a: Rect) {
 fn app_windows(ui: &mut Ui, id: &str) {
     let (st, c) = (ui.st, ui.c);
     let list = windows(st, id);
+    // Above the windows, so that they stay where they are when an app is heard for the first time.
+    let mut top = 13.0;
+    if let Some(s) = st.line_of(id) {
+        let mut r = rect(13.0, top, PREVIEW.0, LOUD).inset(8.0, 4.0);
+        top += LOUD;
+        let (off, name) = (s.muted || s.volume < 0.005, st.app_name(id));
+        let label = format!("{} {name}", if s.muted { tr("Unmute") } else { tr("Mute") });
+        let b = ui.icon_button(r.cut_left(28.0).center(28.0, 28.0), if off { g::MUTE } else { g::VOLUME[3] }, &label, Act::MuteApp(s.exe.clone(), !s.muted));
+        b.role = Role::Toggle(s.muted);
+        r.cut_left(8.0);
+        let v = if s.muted { 0.0 } else { s.volume };
+        ui.right(&percent(v), r.cut_right(40.0), 12.0, 400, c.dim);
+        r.cut_right(6.0);
+        ui.thin_slider(r.center(r.w, 18.0), 0.0, v, &format!("{} {name}", tr("Volume")), Slide::App(s.exe.clone()));
+    }
     for (n, w) in list.iter().enumerate() {
-        let r = rect(13.0 + (n % 4) as f32 * 236.0, 13.0 + (n / 4) as f32 * 176.0, PREVIEW.0, PREVIEW.1);
+        let r = rect(13.0 + (n % 4) as f32 * 236.0, top + (n / 4) as f32 * 176.0, PREVIEW.0, PREVIEW.1);
         let on = w.hwnd == st.active;
         if on {
             ui.p.fill(r, 15.0, c.accent.alpha(0.18));

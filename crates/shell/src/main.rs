@@ -17,7 +17,6 @@ mod session;
 mod state;
 mod surface;
 mod take;
-mod tile;
 mod ui;
 mod uia;
 mod update;

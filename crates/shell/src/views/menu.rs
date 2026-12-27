@@ -115,7 +115,6 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
                 i(g::SETTINGS, tr("All settings"), Act::Open(What::Settings(Page::General))),
                 i(g::APPS, tr("What is on the bar"), Act::Open(What::Settings(Page::Bar))),
                 None,
-                i(g::TILE, tr("Arrange windows"), Act::Arrange),
                 i(g::SPEED, tr("Task Manager"), Act::Url("taskmgr.exe".into())),
                 i(g::RESTART, tr("Restart Explorer"), Act::RestartExplorer),
                 None,

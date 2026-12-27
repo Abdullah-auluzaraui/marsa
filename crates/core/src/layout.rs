@@ -27,31 +27,6 @@ pub fn row<K: Copy>(items: &[Item<K>], width: f32, gap: f32) -> Vec<Placed<K>> {
     out
 }
 
-/// `n` places side by side that fill `a`: columns on a wide screen, rows on an upright one, the first with the fewest in it.
-pub fn tiles(n: usize, a: Rect, gap: f32) -> Vec<Rect> {
-    if n == 0 {
-        return vec![];
-    }
-    let wide = a.w >= a.h;
-    let (long, short) = if wide { (a.w, a.h) } else { (a.h, a.w) };
-    let lines = (n as f32).sqrt().ceil() as usize;
-    // Whole pixels, and the last one ends where the screen does.
-    let part = |i: usize, of: usize, len: f32| {
-        let at = |i: usize| ((len + gap) * i as f32 / of as f32).round();
-        (at(i), at(i + 1) - at(i) - gap)
-    };
-    let mut out = Vec::with_capacity(n);
-    for l in 0..lines {
-        let of = (n + l) / lines;
-        let (x, w) = part(l, lines, long);
-        for i in 0..of {
-            let (y, h) = part(i, of, short);
-            out.push(if wide { rect(a.x + x, a.y + y, w, h) } else { rect(a.x + y, a.y + x, h, w) });
-        }
-    }
-    out
-}
-
 /// One island of a row takes a different width and the others make room for it. `hold` says which
 /// point of it stays where it was: 0 is the left edge, 1 the right one. Who no longer fits is left out.
 pub fn grow<K: Copy + PartialEq>(row: &[Placed<K>], who: K, w: f32, hold: f32, width: f32, gap: f32, [margin, side]: [f32; 2]) -> Vec<Placed<K>> {
@@ -127,18 +102,6 @@ pub fn land(size: (f32, f32), at: (f32, f32), work: Rect) -> Rect {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn windows_fill_the_screen_side_by_side() {
-        let a = rect(10.0, 0.0, 1000.0, 600.0);
-        assert_eq!(tiles(1, a, 10.0), [a]);
-        assert_eq!(tiles(3, a, 10.0), [rect(10.0, 0.0, 495.0, 600.0), rect(515.0, 0.0, 495.0, 295.0), rect(515.0, 305.0, 495.0, 295.0)]);
-        assert_eq!(tiles(2, rect(0.0, 0.0, 600.0, 1000.0), 10.0), [rect(0.0, 0.0, 600.0, 495.0), rect(0.0, 505.0, 600.0, 495.0)], "upright");
-        for n in 0..20 {
-            let v = tiles(n, a, 7.0);
-            assert_eq!(v.len(), n);
-            assert!(v.iter().all(|r| r.w > 100.0 && r.h > 50.0 && r.x >= a.x && r.right() <= a.right() && r.bottom() <= a.bottom()));
-        }
-    }
     #[test]
     fn a_dropped_window_stays_on_its_screen() {
         let work = rect(-1920.0, 360.0, 1920.0, 1040.0);

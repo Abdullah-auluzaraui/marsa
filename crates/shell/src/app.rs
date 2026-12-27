@@ -52,7 +52,6 @@ pub enum Tick {
     Session,
     /// Is anything covering a screen?
     Look,
-    Tile,
     Cover,
     /// Whatever is known from last time may have changed.
     Apps,
@@ -259,6 +258,8 @@ pub struct App {
     pub turned: i32,
     /// Where the pointer was when the wheel turned last.
     pub wheeled: (i32, i32),
+    /// The volume mixer is watched for an app that is pointed at.
+    pub heeds: bool,
     pub grab: crate::input::Grab,
     pub focus_tray: bool,
     pub focus: Option<(isize, Slot, Place)>,
@@ -320,7 +321,6 @@ pub struct App {
     apps_at: Option<Instant>,
     /// About updates, from one run to the next.
     memory: Memory,
-    pub tiles: crate::tile::Tiles,
     /// The pins the order of the apps was made for.
     pins_were: Vec<String>,
     /// What was open before this session, until that is dealt with.
@@ -390,6 +390,7 @@ impl App {
             last: (0, 0),
             turned: 0,
             wheeled: (0, 0),
+            heeds: false,
             grab: crate::input::Grab::None,
             focus_tray: false,
             focus: None,
@@ -428,7 +429,6 @@ impl App {
             reveal: false,
             apps_at: None,
             memory: store::load(&crate::update::memory_file()),
-            tiles: Default::default(),
             pins_were: vec![],
             last_session: None,
             places: vec![],
@@ -725,7 +725,6 @@ impl App {
                 self.windows();
                 self.look_around();
             }
-            Tick::Tile => self.lay_again(),
             Tick::Passing => {
                 if let Some(p) = self.passing.take() {
                     let ours = self.screens.iter().any(|s| s.input == p.holder);
@@ -1895,7 +1894,7 @@ impl App {
     }
     /// Have ready what a panel is going to show.
     fn prepare(&mut self, w: &What) {
-        let watch = matches!(w, What::Quick(Quick::Sound));
+        let watch = matches!(w, What::Quick(Quick::Sound) | What::Windows(_));
         let _ = self.to.audio.send(audio::Cmd::Watch(watch));
         match w {
             What::Start => {

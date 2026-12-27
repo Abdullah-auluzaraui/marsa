@@ -7,7 +7,6 @@ those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the prog
 
 ### New
 
-- Win+T lays the windows out side by side, and again puts them back where they were.
 - Downloads of your browser show in the pill while they come in, and it says when a file is there. Click for the list and the folder.
 - The words of a song, in time with the singing. A key next to the title of the large song shows them in place of the cover. That sends the title and the artist to LRCLIB, so it is off until you
   turn on *Words of the song* in the settings, under Music.
@@ -17,7 +16,7 @@ those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the prog
 - The time in other cities, in the calendar. Choose them in the settings.
 - A stopwatch: type “stopwatch” in the search.
 - The search converts units: “10 km in miles”, “72f to c”.
-- Turn the wheel over an app on the bar to change how loud it is.
+- Point at an app on the bar and its volume is right above its windows, if it makes a sound. The wheel over its icon changes it too.
 - Choose the microphone in the quick settings, next to the output. The night light has a tile there too.
 
 ### Better

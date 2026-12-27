@@ -200,8 +200,6 @@ pub enum Act {
     HideApp(String),
     ChooseIcon(String),
     ResetIcon(String),
-    /// Windows side by side, and back.
-    Arrange,
     CloseApp(String),
     EndTask(String),
     EndProcess(u32),
@@ -829,6 +827,11 @@ impl State {
         v.sort();
         v.dedup();
         v
+    }
+    /// The line of an app in the volume mixer. Only known while someone is looking.
+    pub fn line_of(&self, id: &str) -> Option<&os::audio::Session> {
+        let exes = self.programs(id);
+        self.sound.sessions.iter().find(|s| exes.iter().any(|e| e.eq_ignore_ascii_case(&s.exe)))
     }
     pub fn app_name(&self, id: &str) -> String {
         if let Some(a) = self.app(id) {

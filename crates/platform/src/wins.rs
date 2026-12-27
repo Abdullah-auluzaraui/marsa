@@ -246,13 +246,6 @@ pub fn raise(h: isize) {
         }
     }
 }
-/// Each right under the one before it. However slow a window is to follow, they end up in this order.
-pub fn pile(list: &[isize]) {
-    for p in list.windows(2) {
-        let how = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
-        let _ = unsafe { SetWindowPos(hwnd(p[1]), Some(hwnd(p[0])), 0, 0, 0, 0, how) };
-    }
-}
 /// Give it the keyboard, whatever state it is in.
 pub fn front(h: isize) {
     crate::util::earn_foreground();
@@ -307,7 +300,7 @@ pub fn landing(h: isize, x: i32, y: i32) -> Option<Landing> {
             return None;
         }
         let mut place = from(p.rcNormalPosition);
-        let mut edge = [0.0; 4];
+        let mut edges = [0.0; 4];
         if !hidden && !maximized {
             let mut r = RECT::default();
             GetWindowRect(w, &mut r).ok()?;
@@ -316,10 +309,13 @@ pub fn landing(h: isize, x: i32, y: i32) -> Option<Landing> {
                 let all = from(new.rcMonitor);
                 return (was != to).then_some(Landing { monitor: id_of(to), seen: all, place: all, maximized });
             }
-            edge = edges(w, &r);
+            let mut q = RECT::default();
+            if DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &mut q as *mut _ as _, size_of::<RECT>() as u32).is_ok() {
+                edges = [q.left - r.left, q.top - r.top, r.right - q.right, r.bottom - q.bottom].map(|e| e.max(0) as f32);
+            }
         }
         let k = dpi(to) / dpi(was);
-        let [l, t, r, b] = edge;
+        let [l, t, r, b] = edges;
         let seen = land(((place.w - l - r) * k, (place.h - t - b) * k), (x as f32, y as f32), from(new.rcWork));
         let place = rect(seen.x - l * k, seen.y - t * k, seen.w + (l + r) * k, seen.h + (t + b) * k);
         Some(Landing { monitor: id_of(to), seen: if maximized { from(new.rcWork) } else { seen }, place, maximized })
@@ -353,53 +349,6 @@ pub fn move_to(h: isize, l: &Landing) -> bool {
         }
         true
     }
-}
-/// The width of the invisible edges that are there to be grabbed: left, top, right, bottom.
-fn edges(w: HWND, r: &RECT) -> [f32; 4] {
-    let mut q = RECT::default();
-    if unsafe { DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &mut q as *mut _ as _, size_of::<RECT>() as u32) }.is_err() {
-        return [0.0; 4];
-    }
-    [q.left - r.left, q.top - r.top, r.right - q.right, r.bottom - q.bottom].map(|e| e.max(0) as f32)
-}
-/// The part of a screen that is left to windows, and its scale.
-pub fn work(monitor: isize) -> Option<(Rect, f32)> {
-    unsafe {
-        let m = HMONITOR(monitor as _);
-        let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
-        let (mut x, mut y) = (96, 96);
-        let _ = GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &mut x, &mut y);
-        GetMonitorInfoW(m, &mut i).as_bool().then(|| (from(i.rcWork), x as f32 / 96.0))
-    }
-}
-/// A window with a place among others: one whose size can be changed, and that does not stay above all of them.
-pub fn arrangeable(h: isize) -> bool {
-    let w = hwnd(h);
-    let (style, ex) = unsafe { (GetWindowLongW(w, GWL_STYLE) as u32, GetWindowLongW(w, GWL_EXSTYLE) as u32) };
-    WINDOW_STYLE(style).contains(WS_THICKFRAME) && ex & WS_EX_TOPMOST.0 == 0 && fullscreen(h).is_none()
-}
-/// Where a window is now, to bring it back there.
-pub fn stand(h: isize) -> Option<Landing> {
-    unsafe {
-        let w = hwnd(h);
-        let mut p = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
-        GetWindowPlacement(w, &mut p).ok()?;
-        let maximized = IsZoomed(w).as_bool();
-        let mut r = p.rcNormalPosition;
-        if !maximized {
-            GetWindowRect(w, &mut r).ok()?;
-        }
-        Some(Landing { monitor: id_of(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST)), seen: from(r), place: from(r), maximized })
-    }
-}
-/// What is seen of the window fills `r`. `Some(false)`: nearly, as it was maximised, and then its edges are not known.
-pub fn fit(h: isize, monitor: isize, r: Rect) -> Option<bool> {
-    let w = hwnd(h);
-    let (mut now, whole) = (RECT::default(), unsafe { IsZoomed(w) }.as_bool());
-    unsafe { GetWindowRect(w, &mut now) }.ok()?;
-    let [a, b, c, d] = if whole { [0.0; 4] } else { edges(w, &now) };
-    let place = rect(r.x - a, r.y - b, r.w + a + c, r.h + b + d);
-    (from(now) == place || move_to(h, &Landing { monitor, seen: r, place, maximized: false })).then_some(!whole)
 }
 /// Where a window is on the desktop, or would be if it were not maximised or minimised, and whether it is maximised.
 pub fn place(h: isize) -> Option<([i32; 4], bool)> {

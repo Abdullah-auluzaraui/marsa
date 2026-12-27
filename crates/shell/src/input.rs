@@ -295,6 +295,13 @@ impl App {
             Some((Act::App(id), _)) if matches!(hit, Some((_, Slot::Bar(_), _))) => self.st.tasks.iter().find(|t| t.id == *id).filter(|t| !t.windows.is_empty()).map(|t| t.id.clone()),
             _ => None,
         };
+        if windows.is_some() && (self.soft || self.shown.panel.is_none()) {
+            // How loud it is should be known by the time the pictures come up.
+            let _ = self.to.audio.send(audio::Cmd::Watch(true));
+            self.heeds = true;
+        } else if self.shown.panel.is_none() && std::mem::take(&mut self.heeds) {
+            let _ = self.to.audio.send(audio::Cmd::Watch(false));
+        }
         if self.soft {
             let over_it =
                 matches!(hit, Some((_, s, _)) if s == Slot::Pop || matches!(s, Slot::Bar(i) if self.shown.panel.as_ref().is_some_and(|p| crate::overlay::grows_from(&self.st, &p.what) == Some(i))));
@@ -556,7 +563,7 @@ impl App {
             }
             Slide::App(exe) => {
                 for x in self.st.sound.sessions.iter_mut().filter(|x| x.exe == *exe) {
-                    x.volume = v;
+                    (x.volume, x.muted) = (v, false);
                 }
                 let _ = self.to.audio.send(audio::Cmd::Session(exe.clone(), v));
                 self.dirty |= topic::SOUND;
@@ -640,6 +647,11 @@ impl App {
         let Some((slot, place)) = self.screens[n].hit(&self.st, x, y) else { return };
         if matches!(slot, Slot::Bar(Island::Pill | Island::Status)) {
             return self.wheel_volume(None, delta);
+        }
+        if let (Slot::Pop, Some(What::Windows(id)), Some(p)) = (slot, self.panel().cloned(), place) {
+            if matches!(self.screens[n].spot(slot, p), Some((s, _)) if matches!(s.act, Act::Slide(_))) {
+                return self.wheel_volume(Some(id), delta);
+            }
         }
         if let Some(p) = place.filter(|_| slot == Slot::Bar(Island::Apps) && self.st.cfg.bar.app_volume) {
             if let Some(Act::App(id)) = self.screens[n].spot(slot, p).map(|s| s.0.act.clone()) {
@@ -1041,7 +1053,6 @@ impl App {
                     self.act(if new { Act::NewWindow(id) } else { Act::App(id) }, self.keyboard());
                 }
             }
-            Key::Tile => self.act(Act::Arrange, self.keyboard()),
             Key::Language => self.later(Tick::Language, 150),
             Key::VolumeUp => self.volume(2),
             Key::VolumeDown => self.volume(-2),
