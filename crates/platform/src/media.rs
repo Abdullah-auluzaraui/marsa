@@ -378,12 +378,20 @@ impl Held {
     }
 }
 
+/// When the player last said where it is.
+fn word(s: &Session) -> i64 {
+    s.GetTimelineProperties().and_then(|t| t.LastUpdatedTime()).map_or(0, |t| t.UniversalTime)
+}
+/// Whether the player can repeat by itself.
+fn repeats(s: &Session) -> bool {
+    s.GetPlaybackInfo().and_then(|i| i.Controls()?.IsRepeatEnabled()).unwrap_or(false)
+}
 /// A song that begins anew each time, for players that cannot do that themselves, such as browsers.
 struct Again {
     app: String,
     title: String,
-    /// When it was sent to its beginning last.
-    turned: Option<Instant>,
+    /// When it was sent to its beginning last, and how old the player's word on its place was then.
+    turned: Option<(Instant, i64)>,
 }
 impl Again {
     /// Once the end is there a browser moves on, so it turns a little before.
@@ -395,18 +403,23 @@ impl Again {
     fn is(&self, app: &str, song: &Song) -> bool {
         self.app == app && self.title == song.title
     }
+    /// Where it is. Some players tell only seconds later that they went back; `word` is how old what they say is.
+    fn place(&self, at: f64, word: i64, now: Instant) -> f64 {
+        self.turned.filter(|t| t.1 == word).map_or(at, |t| now.saturating_duration_since(t.0).as_secs_f64())
+    }
     /// How long until it has to turn; nothing if that is now.
     fn wait(&self, at: f64, end: f64, now: Instant) -> Duration {
-        let slow = self.turned.map_or(Duration::ZERO, |t| (t + Self::SLOW).saturating_duration_since(now));
+        let slow = self.turned.map_or(Duration::ZERO, |t| (t.0 + Self::SLOW).saturating_duration_since(now));
         Duration::from_secs_f64((end - at - Self::BEFORE).max(0.0)).max(slow)
     }
 }
 
-fn read(s: &Session, song: &Song, again: bool, sources: Vec<Source>, waits: bool, due: Option<Instant>) -> Result<Track> {
+fn read(s: &Session, song: &Song, again: Option<&Again>, sources: Vec<Source>, waits: bool, due: Option<Instant>) -> Result<Track> {
     let i = s.GetPlaybackInfo()?;
     let c = i.Controls()?;
     let playing = i.PlaybackStatus()? == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
     let (position, duration) = clock(s, playing)?;
+    let position = again.filter(|_| playing).map_or(position, |a| a.place(position, word(s), Instant::now()));
     let can_seek = c.IsPlaybackPositionEnabled()? && duration > 0.0;
     Ok(Track {
         app: s.SourceAppUserModelId()?.to_string(),
@@ -429,7 +442,7 @@ fn read(s: &Session, song: &Song, again: bool, sources: Vec<Source>, waits: bool
             .ok()
             .filter(|_| c.IsRepeatEnabled().unwrap_or(false))
             .map(Repeat::from)
-            .or_else(|| can_seek.then_some(if again { Repeat::One } else { Repeat::Off })),
+            .or_else(|| can_seek.then_some(if again.is_some() { Repeat::One } else { Repeat::Off })),
         sources,
         waits,
         due,
@@ -569,15 +582,20 @@ pub fn start(post: Post<Option<Track>>) -> Sender<Cmd> {
             for w in &mut all {
                 let _ = w.front(front.as_ref() == Some(&w.app), &own);
             }
+            // Before the look at the clock: whoever asks for it in the last seconds means this very end.
+            if let (Cmd::Repeat(_), Some(w)) = (&cmd, all.iter().find(|w| front.as_ref() == Some(&w.app) && !repeats(&w.session))) {
+                let on = again.as_ref().is_some_and(|a| w.song.as_ref().is_some_and(|s| a.is(&w.app, s)));
+                again = w.song.as_ref().filter(|_| !on).map(|s| Again { app: w.app.clone(), title: s.title.clone(), turned: None });
+            }
             // The song that is to be heard again. Another one ends that, and so does whoever closes it.
             let mut round = None;
             again = again.filter(|a| all.iter().any(|w| w.app == a.app && w.song.as_ref().is_some_and(|s| w.stale || s.title == a.title)));
             if let Some((a, w)) = again.as_mut().and_then(|a| all.iter().find(|w| w.app == a.app && w.playing && !w.stale).map(|w| (a, w))) {
                 if let Ok((at, end)) = clock(&w.session, true) {
-                    let wait = a.wait(at, end, now);
+                    let wait = a.wait(a.place(at, word(&w.session), now), end, now);
                     if wait.is_zero() {
+                        a.turned = Some((now, word(&w.session)));
                         let _ = w.session.TryChangePlaybackPositionAsync(0);
-                        a.turned = Some(now);
                     }
                     round = (end > 0.0).then(|| now + if wait.is_zero() { Again::SLOW } else { wait });
                 }
@@ -592,11 +610,8 @@ pub fn start(post: Post<Option<Track>>) -> Sender<Cmd> {
                     Cmd::Prev => s.TrySkipPreviousAsync().map(|_| ()),
                     Cmd::Seek(t) => s.TryChangePlaybackPositionAsync((t * TICKS) as i64).map(|_| ()),
                     Cmd::Shuffle(on) => s.TryChangeShuffleActiveAsync(*on).map(|_| ()),
-                    Cmd::Repeat(_) if !s.GetPlaybackInfo().and_then(|i| i.Controls()?.IsRepeatEnabled()).unwrap_or(false) => {
-                        let (app, song) = (&all[i].app, all[i].song.as_ref());
-                        again = song.filter(|s| !again.as_ref().is_some_and(|a| a.is(app, s))).map(|s| Again { app: app.clone(), title: s.title.clone(), turned: None });
-                        Ok(())
-                    }
+                    // Marsa sees to it itself, above.
+                    Cmd::Repeat(_) if !repeats(s) => Ok(()),
                     Cmd::Repeat(r) => s.TryChangeAutoRepeatModeAsync((*r).into()).map(|_| ()),
                     _ => Ok(()),
                 };
@@ -616,7 +631,7 @@ pub fn start(post: Post<Option<Track>>) -> Sender<Cmd> {
                     .song
                     .as_ref()
                     .filter(|s| !s.title.is_empty())
-                    .and_then(|song| read(&w.session, song, again.as_ref().is_some_and(|a| a.is(&w.app, song)), sources, waits, held.due.filter(|_| waits)).ok());
+                    .and_then(|song| read(&w.session, song, again.as_ref().filter(|a| a.is(&w.app, song)), sources, waits, held.due.filter(|_| waits)).ok());
             }
             if show != last {
                 last = show.clone();
@@ -732,8 +747,9 @@ mod tests {
         assert_eq!(a.wait(190.0, 200.8, t), s(10));
         assert!(a.wait(200.5, 200.8, t).is_zero() && a.wait(300.0, 200.8, t).is_zero());
         // The player still tells of the old place.
-        a.turned = Some(t);
+        a.turned = Some((t, 7));
         assert!(!a.wait(200.5, 200.8, t + s(1)).is_zero() && a.wait(200.5, 200.8, t + s(3)).is_zero());
+        assert_eq!((a.place(202.0, 7, t + s(5)), a.place(4.0, 8, t + s(5))), (5.0, 4.0), "its own word counts again once there is a new one");
     }
     #[test]
     fn a_clip_is_no_music() {
