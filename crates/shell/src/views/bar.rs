@@ -139,7 +139,6 @@ fn whole(st: &State, i: Island, folded: bool) -> Option<(String, Act)> {
                         To::Thread(id) => Act::Agent(id.clone()),
                         To::Update => Act::Open(What::Update),
                         To::Calendar => Act::Open(What::Calendar),
-                        To::Before => Act::SpaceBack,
                         To::File(p) => Act::Reveal(p.clone()),
                     },
                 )
@@ -850,7 +849,7 @@ fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
             f.gap(8.0);
         }
         Pill::Toast => {
-            let Some(t @ Toast { note: n, to, .. }) = &st.toast else { return };
+            let Some(t @ Toast { note: n, .. }) = &st.toast else { return };
             f.gap(16.0);
             f.add(32.0, |ui, r| match smooth_core::color::Color::parse(&n.body) {
                 _ if !n.aumid.is_empty() || n.face.is_some() => ui.sender(n, r.center(34.0, 34.0)),
@@ -866,14 +865,6 @@ fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
                 ui.text(if n.title.is_empty() { &n.app } else { &n.title }, rect(r.x, 11.0, r.w, 20.0), 13.5, 600, c.text);
                 ui.text(if body.is_empty() { &n.app } else { &body }, rect(r.x, 31.0, r.w, 18.0), 12.5, 400, c.dim);
             });
-            if *to == To::Before {
-                let label = tr("Back to how it was");
-                let w = f.sh.measure(label, 13.0, 600, None).0.ceil() + 28.0;
-                f.gap(12.0);
-                f.add(w, |ui, r| {
-                    ui.button(r.center(w, 28.0), None, label, Kind::Normal, Act::SpaceBack);
-                });
-            }
             f.gap(8.0);
             f.add(30.0, |ui, r| {
                 ui.icon_button(r.center(28.0, 28.0), g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));

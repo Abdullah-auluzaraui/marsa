@@ -7,7 +7,6 @@ pub type Line = (f64, String);
 
 /// How far the length of a recording may be off. A video with another beginning would be out of step.
 const APART: f64 = 3.0;
-
 /// What is playing. A player may tell the new title while the length is still that of the song before.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Song {
@@ -67,6 +66,38 @@ fn singer(artist: &str) -> &str {
     artist.strip_suffix(" - Topic").unwrap_or(artist)
 }
 
+/// What makes another recording of a song, with its words at other times.
+const VERSIONS: [&str; 22] = [
+    "remix",
+    "live",
+    "acoustic",
+    "instrumental",
+    "karaoke",
+    "cover",
+    "slowed",
+    "sped",
+    "nightcore",
+    "reverb",
+    "unplugged",
+    "demo",
+    "orchestral",
+    "mashup",
+    "extended",
+    "ريمكس",
+    "لايف",
+    "كوفر",
+    "جلسه",
+    "حفله",
+    "مسرعه",
+    "بطيء",
+];
+fn versions(title: &str) -> Vec<String> {
+    let mut v: Vec<String> = words(title).split(' ').filter(|w| VERSIONS.contains(w)).map(String::from).collect();
+    v.sort();
+    v.dedup();
+    v
+}
+
 /// Where to look, the better question first.
 pub fn questions(title: &str, artist: &str) -> Vec<String> {
     let (all, name) = (parts(title), singer(artist));
@@ -74,6 +105,10 @@ pub fn questions(title: &str, artist: &str) -> Vec<String> {
     // The name comes first more often than last.
     let alone = all.iter().take(2).flat_map(|g| g.iter().rev().take(2)).cloned();
     let mut out: Vec<String> = vec![];
+    if !versions(title).is_empty() {
+        // Which one it is stands in what is left out otherwise.
+        out.push(words(title));
+    }
     for q in whole.chain(alone) {
         if !out.contains(&q) {
             out.push(q);
@@ -83,27 +118,58 @@ pub fn questions(title: &str, artist: &str) -> Vec<String> {
     out.iter().map(|q| format!("https://lrclib.net/api/search?q={}", crate::search::encode(q))).collect()
 }
 
-/// The lines of the very recording that is playing, out of an answer. The wrong words are worse than none.
-pub fn find(json: &str, title: &str, artist: &str, length: f64) -> Option<Vec<Line>> {
-    let all: Vec<Value> = serde_json::from_str(json).ok()?;
+/// Whether two have their lines at the same times.
+fn alike(a: &[Line], b: &[Line]) -> bool {
+    let first = |l: &[Line], w: &str| l.iter().find(|x| words(&x.1) == w).map(|x| x.0);
+    let mut seen = vec![];
+    let mut apart: Vec<f64> = vec![];
+    for (t, line) in a {
+        let w = words(line);
+        if !w.is_empty() && !seen.contains(&w) {
+            apart.extend(first(b, &w).map(|o| (o - t).abs()));
+            seen.push(w);
+        }
+    }
+    apart.sort_by(f64::total_cmp);
+    apart.len() >= 3 && apart[apart.len() / 2] < 0.5
+}
+
+/// The lines of the very recording that is playing, out of all answers. The wrong words are worse than none.
+pub fn find(answers: &[String], title: &str, artist: &str, length: f64) -> Option<Vec<Line>> {
     let flat = |t: &str| parts(t).concat().iter().map(|p| words(p)).collect::<Vec<_>>();
-    let (ours, full) = (flat(title), words(title));
+    let (ours, full, version) = (flat(title), words(title), versions(title));
+    let singers = words(artist);
+    let among = format!("{full} {singers}");
     let same = |a: &str, b: &str| a == b || a.is_ascii() != b.is_ascii() && Some(bones(a)).is_some_and(|a| a.chars().count() > 2 && a == bones(b));
-    all.iter()
-        .filter_map(|r| {
-            let (t, a) = (r["trackName"].as_str()?, r["artistName"].as_str()?);
-            let off = (r["duration"].as_f64()? - length).abs();
-            let theirs = flat(t);
-            // That both name the singer says nothing about the song.
-            let song = |p: &str| ours.len() == 1 || theirs.len() == 1 || p != words(a) && p != words(singer(artist));
-            let named = theirs.iter().any(|p| song(p) && ours.iter().any(|o| same(o, p))) && (words(a) == words(artist) || same_singer(a, &format!("{artist} {title}")));
-            // The same piece from somebody else's channel: so long a name is no coincidence, down to the second.
-            let again = off <= 1.0 && full.split(' ').count() >= 5 && words(t) == full;
-            let lines = if off <= APART && (named || again) { read(r["syncedLyrics"].as_str()?) } else { vec![] };
-            (!lines.is_empty()).then_some((off, lines))
-        })
-        .min_by(|a, b| a.0.total_cmp(&b.0))
-        .map(|x| x.1)
+    // How far off, and the lines.
+    let mut all: Vec<(f64, Vec<Line>)> = vec![];
+    let mut ids = std::collections::HashSet::new();
+    for r in answers.iter().filter_map(|a| serde_json::from_str::<Vec<Value>>(a).ok()).flatten() {
+        let (Some(t), Some(a), Some(d), Some(l)) = (r["trackName"].as_str(), r["artistName"].as_str(), r["duration"].as_f64(), r["syncedLyrics"].as_str()) else { continue };
+        if r["id"].as_i64().is_some_and(|id| !ids.insert(id)) {
+            continue;
+        }
+        let (off, theirs, v) = ((d - length).abs(), flat(t), versions(t));
+        // Another version, the remix of somebody else, or another evening.
+        let within = |a: &str, b: &str| a.split(' ').all(|w| b.split(' ').any(|o| o == w));
+        let other = || !within(&words(t), &among) || v.iter().any(|w| w == "live") && !within(&full, &format!("{} {singers} {}", words(t), words(a)));
+        if v != version || !v.is_empty() && other() {
+            continue;
+        }
+        // That both name the singer says nothing about the song.
+        let song = |p: &str| ours.len() == 1 || theirs.len() == 1 || p != words(a) && p != words(singer(artist));
+        let named = theirs.iter().any(|p| song(p) && ours.iter().any(|o| same(o, p))) && (words(a) == words(artist) || same_singer(a, &format!("{artist} {title}")));
+        // The same piece from somebody else's channel: so long a name is no coincidence, down to the second.
+        let again = off <= 1.0 && full.split(' ').count() >= 5 && words(t) == full;
+        let lines = if off <= APART && (named || again) { read(l) } else { vec![] };
+        // One that goes on singing after the end is from a longer recording.
+        if lines.iter().rfind(|l| !l.1.is_empty()).is_some_and(|l| l.0 < length) {
+            all.push((off, lines));
+        }
+    }
+    // Many write down the times of another recording under this length. What most agree on is right more often than what is nearest.
+    let votes = |l: &[Line]| all.iter().filter(|x| alike(l, &x.1)).count();
+    all.iter().map(|x| (votes(&x.1), x)).max_by(|a, b| a.0.cmp(&b.0).then(b.1 .0.total_cmp(&a.1 .0))).map(|x| x.1 .1.clone())
 }
 /// `[01:02.50] words`; a line that is sung again has several times.
 fn read(text: &str) -> Vec<Line> {
@@ -149,19 +215,19 @@ mod tests {
             ("The Quiet Hours - Harbour Lights", "The Quiet Hours", 202.0, Some("[00:01.00] near")),
             ("Harbour Lights (Remastered)", "The Quiet Hours", 201.0, Some("[00:01.00] nearest")),
         ]);
-        let of = |t: &str, a: &str, d| find(&json, t, a, d).map(|l| l[0].1.clone());
+        let of = |t: &str, a: &str, d| find(std::slice::from_ref(&json), t, a, d).map(|l| l[0].1.clone());
         assert_eq!(of("Harbour Lights", "The Quiet Hours", 200.0).as_deref(), Some("nearest"));
         assert_eq!(of("The Quiet Hours - Harbour Lights (Official Video)", "QuietHoursVEVO", 201.0).as_deref(), Some("nearest"));
         assert_eq!(of("Harbour Lights", "The Quiet Hours", 220.0), None, "another length");
         assert_eq!(of("Harbour", "The Quiet Hours", 200.0), None);
-        assert_eq!(find("<html>", "a", "b", 1.0), None);
-        assert!(find(&answer(&[("تملي معاك", "عمرو دياب", 200.0, Some("[00:01.00] x"))]), "تملي معاك", "Amr Diab", 200.0).is_some(), "the singer in other letters");
-        assert!(find(&answer(&[("Harbour", "U2", 200.0, Some("[00:01.00] x"))]), "Harbour", "U2", 200.0).is_some(), "a short name");
+        assert_eq!(find(&["<html>".into()], "a", "b", 1.0), None);
+        assert!(find(&[answer(&[("تملي معاك", "عمرو دياب", 200.0, Some("[00:01.00] x"))])], "تملي معاك", "Amr Diab", 200.0).is_some(), "the singer in other letters");
+        assert!(find(&[answer(&[("Harbour", "U2", 200.0, Some("[00:01.00] x"))])], "Harbour", "U2", 200.0).is_some(), "a short name");
     }
     #[test]
     fn titles_of_videos_are_understood() {
         let line = Some("[00:01.00] x");
-        let is = |theirs: (&str, &str, f64), t, a, d| find(&answer(&[(theirs.0, theirs.1, theirs.2, line)]), t, a, d).is_some();
+        let is = |theirs: (&str, &str, f64), t, a, d| find(&[answer(&[(theirs.0, theirs.1, theirs.2, line)])], t, a, d).is_some();
         let trio = "Harbour Lights - Trio (One/Two/Three)";
         assert!(is((trio, "somebody", 307.0), trio, "Another Channel", 307.1));
         assert!(!is((trio, "somebody", 305.0), trio, "Another Channel", 307.1), "another cut of it");
@@ -171,6 +237,23 @@ mod tests {
         assert!(!is(("The Quiet Hours - Other", "The Quiet Hours", 200.0), "The Quiet Hours - Harbour", "The Quiet Hours", 200.0), "only the singer is the same");
         assert_eq!(parts("A Song - B | Official Music Video - HD Version | C MV"), [vec!["A Song", "B"], vec!["C"]]);
         assert_eq!(parts("Madonna - Music"), [["Madonna", "Music"]]);
+    }
+    #[test]
+    fn the_version_that_plays_is_found() {
+        let at = |t: f64| Some(format!("[00:{t:05.2}] One line\n[00:{:05.2}] Two lines\n[00:{:05.2}] Three lines", t + 5.0, t + 9.0));
+        let (remix, live, first) = (at(1.0), at(20.0), at(9.0));
+        let of = |all: &[(&str, f64, &Option<String>)], t: &str| {
+            find(&[answer(&all.iter().map(|a| (a.0, "The Quiet Hours", a.1, a.2.as_deref())).collect::<Vec<_>>())], t, "Some Channel", 207.8).map(|l| l[0].0)
+        };
+        let all = [("Lights (Live Off The Floor)", 208.0, &live), ("Lights", 207.0, &first), ("Lights (Harbour Remix)", 207.0, &remix), ("Lights (Other Remix)", 207.8, &first)];
+        let title = |v: &str| format!("The Quiet Hours - Lights{v}");
+        assert_eq!(of(&all, &title(" (Harbour Remix)")), Some(1.0));
+        assert_eq!(of(&all, &title("")), Some(9.0));
+        assert_eq!(of(&all, &title(" (Live in Oslo)")), None, "another evening");
+        assert!(questions(&title(" (Harbour Remix)"), "Some Channel")[0].ends_with("harbour%20remix"));
+        // One is nearer, but the others agree.
+        assert_eq!(of(&[("Lights", 207.8, &live), ("Lights", 207.0, &first), ("Lights", 209.0, &first)], &title("")), Some(9.0));
+        assert_eq!(find(&[answer(&[("Lights", "The Quiet Hours", 12.0, first.as_deref())])], "Lights", "The Quiet Hours", 12.0), None, "it goes on after the end");
     }
     #[test]
     fn a_late_length_is_asked_about_again() {

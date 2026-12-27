@@ -41,8 +41,6 @@ pub const PAUSED: Duration = Duration::from_secs(120);
 /// Things that happen at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tick {
-    /// Windows have had time to come to the front.
-    Raised,
     Minute,
     Second,
     Stats,
@@ -323,10 +321,6 @@ pub struct App {
     /// About updates, from one run to the next.
     memory: Memory,
     pub tiles: crate::tile::Tiles,
-    /// How it was before the last space.
-    pub before_space: Option<crate::spaces::Before>,
-    /// Windows that were just raised, front to back.
-    pub raised: Vec<isize>,
     /// The pins the order of the apps was made for.
     pins_were: Vec<String>,
     /// What was open before this session, until that is dealt with.
@@ -435,8 +429,6 @@ impl App {
             apps_at: None,
             memory: store::load(&crate::update::memory_file()),
             tiles: Default::default(),
-            before_space: None,
-            raised: vec![],
             pins_were: vec![],
             last_session: None,
             places: vec![],
@@ -743,7 +735,6 @@ impl App {
                     }
                 }
             }
-            Tick::Raised => self.raise_again(),
             Tick::Haul => self.haul(),
             Tick::Look => {
                 self.look_around();
@@ -1526,11 +1517,9 @@ impl App {
         // The list of Windows does the job when ours has nothing to show.
         let clips = g.clips_key && self.st.cfg.feeds.clipboard;
         keys::CLIPS.store(on && clips, Relaxed);
-        let spaces = self.st.cfg.spaces.len() as u32;
-        keys::SPACES.store(if on { spaces } else { 0 }, Relaxed);
         keys::GAME.store(self.game, Relaxed);
         // Without the Windows key, its Start menu would open over the game, and ours with the next press.
-        if on && (g.win_key || !self.game && (g.alt_tab || g.media_keys || clips || spaces > 0)) {
+        if on && (g.win_key || !self.game && (g.alt_tab || g.media_keys || clips)) {
             keys::start(self.link.post(Msg::Key));
         } else {
             keys::stop();
@@ -2305,10 +2294,6 @@ impl App {
         let was = self.st.cfg.clone();
         f(&mut self.st.cfg);
         self.st.cfg.repair();
-        let quiet = |c: &Config| (smooth_core::spaces::quiet(&c.spaces), c.alerts.do_not_disturb);
-        let now = quiet(&self.st.cfg);
-        let a = &mut self.st.cfg.alerts;
-        a.do_not_disturb = smooth_core::spaces::disturb(quiet(&was), now, &mut a.undisturbed);
         let now = self.st.cfg.clone();
         if was == now {
             return;
@@ -2347,9 +2332,6 @@ impl App {
         }
         if was.feeds.cities != now.feeds.cities {
             self.cities();
-        }
-        if was.spaces.len() != now.spaces.len() {
-            self.take_keys();
         }
         if was.weather.town != now.weather.town {
             self.st.weather = None;

@@ -213,17 +213,6 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.results = crate::search::results(st, typed);
             What::Start
         }
-        "spaces" | "spaces-start" => {
-            let ids: Vec<String> = st.tasks.iter().map(|t| t.id.clone()).collect();
-            let space =
-                |name: &str, n: usize, quiet| smooth_core::spaces::Space { name: name.into(), apps: ids.iter().skip(n).take(3 + n).cloned().collect(), quiet, here: n == 0, ..Default::default() };
-            st.cfg.spaces = vec![space("Work", 0, false), space("الدراسة", 2, true), space("Video editing and everything else for it", 1, false)];
-            if name == "spaces" {
-                What::Settings(Page::Spaces)
-            } else {
-                What::Start
-            }
-        }
         "code" => What::Code,
         "update" | "updating" | "updated" | "stuck" => {
             st.update = new_version(name != "updated");

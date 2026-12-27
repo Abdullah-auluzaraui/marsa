@@ -25,7 +25,6 @@ fn page(p: Page) -> (char, &'static str) {
         Page::Pill => (g::HOME, tr("Pill")),
         Page::Music => (g::MUSIC, tr("Music")),
         Page::Search => (g::SEARCH, tr("Start and search")),
-        Page::Spaces => (g::SPACE, tr("Spaces")),
         Page::Alerts => (g::BELL, tr("Notifications")),
         Page::Keys => (g::KEYBOARD, tr("Shortcuts")),
         Page::Ai => (g::BOLT, tr("AI")),
@@ -425,22 +424,6 @@ fn rows(l: &mut List, p: Page) {
             }
             l.button(tr("Windows shows its own banners too"), tr("You can switch them off there"), tr("Open settings"), Act::Url("ms-settings:notifications".into()));
         }
-        Page::Spaces => {
-            l.section(tr("Apps that belong together"));
-            l.field(tr("New space"), tr("Named and saved with Enter; it takes the apps that are open now"), Field::Space, tr("Work"));
-            for (n, s) in cfg.spaces.iter().enumerate() {
-                l.section(&s.name);
-                // A second click may come after the space has gone.
-                let change = |f: fn(&mut smooth_core::spaces::Space)| Act::Set(Rc::new(move |c| c.spaces.get_mut(n).into_iter().for_each(f)));
-                l.button(tr("Apps"), &crate::search::apps_of(st, s), tr("Use the open apps"), Act::SpaceTake(n));
-                l.switch(tr("Leave other windows open"), "", s.keep, change(|s| s.keep ^= true));
-                l.switch(tr("Do not disturb"), tr("Until you go to another space"), s.quiet, change(|s| s.quiet ^= true));
-                let keys = if n < 9 { format!("Win + Alt + {}", n + 1) } else { String::new() };
-                l.button(tr("Go there"), &keys, tr("Open"), Act::Space(n));
-                l.button(tr("Remove this space"), tr("Its apps stay as they are"), tr("Remove"), Act::Set(Rc::new(move |c| drop((n < c.spaces.len()).then(|| c.spaces.remove(n))))));
-            }
-            l.note(tr("Going to a space opens its apps and puts away the windows of others. Start and the search know them too."));
-        }
         Page::Keys => {
             l.section(tr("Taken over from Windows"));
             l.toggle(tr("Windows key"), tr("Start, Win+1–9, Win+A, Win+B, Win+S, Win+T"), cfg.general.win_key, |c| c.general.win_key ^= true);
@@ -460,7 +443,6 @@ fn rows(l: &mut List, p: Page) {
                 ("Win", tr("Start and search")),
                 ("Win + 1…9", tr("Open or switch to an app on the bar")),
                 ("Win + Shift + 1…9", tr("New window of that app")),
-                ("Win + Alt + 1…9", tr("Go to a space")),
                 ("Win + A", tr("Quick settings")),
                 ("Win + B", tr("Apps in the background")),
                 ("Win + V", tr("What you copied")),

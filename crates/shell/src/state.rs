@@ -88,7 +88,6 @@ pub enum Menu {
     Tray(u32),
     /// Which tab the music comes from.
     Tabs,
-    Space(usize),
     /// Which of them to close.
     CloseTabs,
 }
@@ -101,7 +100,6 @@ pub enum Page {
     Pill,
     Music,
     Search,
-    Spaces,
     Feeds,
     Alerts,
     Ai,
@@ -110,8 +108,7 @@ pub enum Page {
     About,
 }
 impl Page {
-    pub const ALL: [Page; 13] =
-        [Page::General, Page::Look, Page::Bar, Page::Pill, Page::Music, Page::Search, Page::Spaces, Page::Feeds, Page::Alerts, Page::Ai, Page::Keys, Page::Privacy, Page::About];
+    pub const ALL: [Page; 12] = [Page::General, Page::Look, Page::Bar, Page::Pill, Page::Music, Page::Search, Page::Feeds, Page::Alerts, Page::Ai, Page::Keys, Page::Privacy, Page::About];
 }
 
 /// Where in the settings something is decided.
@@ -151,8 +148,6 @@ pub enum Field {
     /// A file or address with limits.
     Limits,
     Name,
-    /// The name of a new space.
-    Space,
     Font,
     Filter,
     /// The search in what was copied.
@@ -207,12 +202,6 @@ pub enum Act {
     ResetIcon(String),
     /// Windows side by side, and back.
     Arrange,
-    /// Go to a space.
-    Space(usize),
-    /// As it was before that.
-    SpaceBack,
-    /// It holds what is open now.
-    SpaceTake(usize),
     CloseApp(String),
     EndTask(String),
     EndProcess(u32),
@@ -391,8 +380,6 @@ pub enum To {
     Thread(String),
     Update,
     Calendar,
-    /// Back out of a space.
-    Before,
     /// A file, in its folder.
     File(String),
 }
