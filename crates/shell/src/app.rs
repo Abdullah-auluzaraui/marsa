@@ -1280,7 +1280,7 @@ impl App {
                     self.close(true);
                 }
                 if let Some(name) = done.last().filter(|_| !self.quiet()) {
-                    self.say(tr("Downloaded"), name);
+                    self.say(tr("Downloaded"), &done.join(" · "));
                     if let (Some(t), Some(dir)) = (&mut self.st.toast, os::downs::folder()) {
                         t.to = To::File(dir.join(name).to_string_lossy().into());
                     }
