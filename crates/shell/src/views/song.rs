@@ -332,8 +332,7 @@ fn keys(ui: &mut Ui, t: &Track, a: Rect) {
             ui.spot(r, label, 21.0, Act::Media(act)).tip = Some(label.into());
         }
     }
-    // Nobody shuffles a clip, but goes back to hear something again.
-    if !t.music && t.can_seek {
+    if leaps(t.music, t.can_seek, t.shuffle.is_some() || t.repeat.is_some()) {
         for (n, label) in [(-2.0, tr("Back 10 seconds")), (2.0, tr("Forward 10 seconds"))] {
             let r = k(ui, n, 32.0);
             leap(ui, r, n > 0.0);
@@ -363,6 +362,10 @@ fn keys(ui: &mut Ui, t: &Track, a: Rect) {
         mode(2.0, if one { g::REPEAT_ONE } else { g::REPEAT }, tr(if one { "Repeat this one" } else { "Repeat" }), r != Repeat::Off, Cmd::Repeat(next));
     }
 }
+/// Nobody shuffles a clip, but goes back to hear something again. Browsers let nobody shuffle or repeat, not even a song.
+fn leaps(music: bool, can_seek: bool, modes: bool) -> bool {
+    can_seek && !(music && modes)
+}
 /// A turn with a number in it; the font has none for both ways.
 fn leap(ui: &mut Ui, r: Rect, on: bool) {
     let c = ui.c.dim;
@@ -388,6 +391,11 @@ mod tests {
                 }
             }
         }
+    }
+    #[test]
+    fn the_ends_of_the_row_are_not_left_empty() {
+        assert!(leaps(true, true, false) && leaps(false, true, true));
+        assert!(!leaps(true, true, true) && !leaps(true, false, false));
     }
     #[test]
     fn covers_are_square_or_as_wide_as_a_video() {
