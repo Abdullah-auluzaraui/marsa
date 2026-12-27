@@ -365,6 +365,7 @@ fn rows(l: &mut List, p: Page) {
                 l.toggle(tr("Show the call"), tr("Shows your call in Discord, with keys for the microphone and the sound"), cfg.home.call, |c| c.home.call ^= true);
                 if cfg.home.call {
                     l.toggle(tr("Quiet the music while others talk"), tr("It comes back by itself when they are silent"), cfg.home.quiet_music, |c| c.home.quiet_music ^= true);
+                    l.toggle(tr("Tell me when I talk while muted"), tr("Goes by how loud your microphone is; nothing is recorded"), cfg.home.unheard, |c| c.home.unheard ^= true);
                 }
             });
             l.section(tr("Downloads"));

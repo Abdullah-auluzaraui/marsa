@@ -11,7 +11,7 @@
 ## وش فيه
 
 - كبسولة وسط الشريط للموسيقى والمؤقت والإشعارات ورموز التحقق. اضغطها تفتح لك المهام، واضغط الساعة تفتح لك التقويم.
-- مكالمة ديسكورد جنب الأغنية: اكتم المايك أو السماعة من الشريط، وشوف مين معك، والموسيقى تهدأ لحالها إذا أحد تكلم.
+- مكالمة ديسكورد جنب الأغنية: اكتم المايك أو السماعة من الشريط، وشوف مين معك، والموسيقى تهدأ لحالها إذا أحد تكلم. وإذا تكلمت وأنت مكتوم ينبهك.
 - الأغنية تملأ اللوحة إذا ضغطت على غلافها، وإذا قاطعها مقطع ترجع تكمل بعده.
 - كلمات الأغنية تمشي مع الغناء إذا شغّلتها.
 - تنزيلات المتصفح في الكبسولة وهي توصل، وتذكير إذا حان موعد في التقويم.
@@ -51,7 +51,7 @@
 
 ## الخصوصية
 
-بدون حساب وبدون تتبع، وبياناتك تبقى على جهازك. يتصل مرسى بـ GitHub ليشوف التحديثات، ويقرأ حدود Claude من Claude Code اللي عندك، وتقدر توقف الاثنين. مكالمة ديسكورد يقرأها من نافذته على جهازك بدون تسجيل دخول، وتقدر توقفها من الإعدادات. الطقس والتقاويم ومساهمات GitHub والأغلفة الواضحة للأغاني وكلماتها مطفية إلى أن تشغّلها، والأغلفة ترسل اسم الأغنية والفنان إلى Apple وYouTube، والكلمات ترسلهما إلى LRCLIB.
+بدون حساب وبدون تتبع، وبياناتك تبقى على جهازك. يتصل مرسى بـ GitHub ليشوف التحديثات، ويقرأ حدود Claude من Claude Code اللي عندك، وتقدر توقف الاثنين. مكالمة ديسكورد يقرأها من نافذته على جهازك بدون تسجيل دخول، وتقدر توقفها من الإعدادات. ولتنبيه «أنت مكتوم» يقرأ مستوى صوت المايك فقط وما يسجّل شيء. الطقس والتقاويم ومساهمات GitHub والأغلفة الواضحة للأغاني وكلماتها مطفية إلى أن تشغّلها، والأغلفة ترسل اسم الأغنية والفنان إلى Apple وYouTube، والكلمات ترسلهما إلى LRCLIB.
 
 ## للمطورين
 
@@ -88,7 +88,7 @@ A replacement taskbar for Windows 11, built for Arabic and right-to-left, and it
 ## What's in it
 
 - A pill in the middle of the bar for music, timers, notifications and login codes. Click it for your tasks, and click the clock for your calendar.
-- Your Discord call next to the song: mute your microphone or stop hearing the others from the bar, see who is there, and the music gets quieter while somebody talks.
+- Your Discord call next to the song: mute your microphone or stop hearing the others from the bar, see who is there, and the music gets quieter while somebody talks. It also tells you when you talk while muted.
 - Click the cover and the song fills the panel. When a clip interrupts it, it goes on afterwards.
 - The words of the song in time with the singing, if you turn them on.
 - Downloads of your browser in the pill as they come in, and a reminder when something in your calendar is due.
@@ -120,7 +120,7 @@ To remove Marsa, use *Installed apps* in Windows settings.
 
 ## Privacy
 
-No account, no tracking, and your data stays on your computer. Marsa checks GitHub for updates and reads your Claude limits through your own Claude Code; you can turn both off. A Discord call is read from its window on your computer, with nothing to sign in to; you can turn that off in the settings. Weather, calendars, GitHub contributions, clear covers and the words of songs are off until you turn them on; the covers send the title and the artist to Apple and YouTube, the words send them to LRCLIB.
+No account, no tracking, and your data stays on your computer. Marsa checks GitHub for updates and reads your Claude limits through your own Claude Code; you can turn both off. A Discord call is read from its window on your computer, with nothing to sign in to; you can turn that off in the settings. To tell you that you are muted it only looks at how loud your microphone is, and records nothing. Weather, calendars, GitHub contributions, clear covers and the words of songs are off until you turn them on; the covers send the title and the artist to Apple and YouTube, the words send them to LRCLIB.
 
 ## Building
 

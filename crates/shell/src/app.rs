@@ -444,6 +444,7 @@ impl App {
         a.windows();
         a.build()?;
         a.take_over();
+        let _ = a.to.discord.send(discord::Cmd::Warn(a.st.cfg.home.unheard));
         let _ = a.to.discord.send(discord::Cmd::On(a.st.cfg.home.call));
         // Everything else arrives while the bar is already there.
         wins::watch(a.link.post(Msg::Windows));
@@ -1117,8 +1118,9 @@ impl App {
                 self.hear();
             }
             Msg::Discord(r) => {
-                st.discord = r;
+                let was = std::mem::replace(&mut st.discord, r).unheard;
                 self.dirty |= topic::CALL;
+                let unheard = st.discord.unheard;
                 match (&st.call, &st.discord.call) {
                     (Some(_), Some(c)) => {
                         st.call = Some(c.clone());
@@ -1132,6 +1134,9 @@ impl App {
                             self.after(Tick::Call, ms);
                         }
                     }
+                }
+                if was != unheard {
+                    self.mic_tip(unheard);
                 }
             }
             Msg::Cover(app, title, p) => {
@@ -2359,6 +2364,9 @@ impl App {
         }
         if was.home.call != now.home.call {
             let _ = self.to.discord.send(discord::Cmd::On(now.home.call));
+        }
+        if was.home.unheard != now.home.unheard {
+            let _ = self.to.discord.send(discord::Cmd::Warn(now.home.unheard));
         }
         if was.feeds.github != now.feeds.github {
             self.st.github.clear();

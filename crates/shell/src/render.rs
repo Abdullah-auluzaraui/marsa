@@ -99,7 +99,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             }
         }
         // The call beside the song, whose artist gives way to the time.
-        "call" | "call-quiet" | "call-muted" | "call-deaf" | "call-more" | "call-alone" | "call-timer" | "call-panel" | "call-panel-alone" | "call-panel-long" | "bar-call" => {
+        "call" | "call-quiet" | "call-muted" | "call-unheard" | "call-deaf" | "call-more" | "call-alone" | "call-timer" | "call-panel" | "call-panel-alone" | "call-panel-long" | "bar-call" => {
             let person = |name: &str, muted| Person { name: name.into(), muted };
             let mut people = vec![person("Grace", false), person("Linus", true), person("سارة", false)];
             match name {
@@ -109,10 +109,11 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 _ => people.truncate(1),
             }
             let deaf = name == "call-deaf";
-            let muted = deaf || name == "call-muted" || name == "call-panel-alone";
+            let muted = deaf || matches!(name, "call-muted" | "call-unheard") || name == "call-panel-alone";
             (st.call, st.code) = (Some(Call { room: "Harbour".into(), server: "The Quiet Hours".into(), people, muted, deaf }), None);
             st.call_since = Instant::now().checked_sub(Duration::from_secs(754)).unwrap_or_else(Instant::now);
-            st.discord.voice = !matches!(name, "call-quiet" | "call-alone" | "call-panel-alone");
+            st.discord.voice = !matches!(name, "call-quiet" | "call-unheard" | "call-alone" | "call-panel-alone");
+            st.discord.unheard = name == "call-unheard";
             if name == "call-panel-long" {
                 st.cfg.home.balance = 0.25;
             }

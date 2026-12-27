@@ -40,7 +40,14 @@ fn key(ui: &mut Ui, r: Rect, name: &str, glyph: char, off: bool, label: &'static
     let s = ui.spot(r, label, r.h / 2.0, Act::Call(c));
     (s.tip, s.pic) = (Some(label.into()), Some(name.into()));
 }
+/// Around the key that is the way out of it.
+pub fn unheard(ui: &mut Ui, r: Rect) {
+    if ui.st.discord.unheard {
+        ui.out.sprites.push(Sprite { key: "unheard".into(), r: r.center(r.w + 6.0, r.h + 6.0), draw: Drawn::Halo(ui.c.bad), magnify: false });
+    }
+}
 pub fn mic_key(ui: &mut Ui, r: Rect) {
+    unheard(ui, r);
     let off = ui.st.call.as_ref().is_some_and(|c| c.muted);
     key(ui, r, MIC_KEY, if off { g::MIC_OFF } else { g::MIC }, off, if off { tr("Unmute") } else { tr("Mute") }, Cmd::Mute);
 }

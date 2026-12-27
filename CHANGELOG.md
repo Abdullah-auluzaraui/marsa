@@ -18,6 +18,8 @@ those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the prog
 - The search converts units: “10 km in miles”, “72f to c”.
 - Point at an app on the bar and its volume is right above its windows, if it makes a sound. The wheel over its icon changes it too.
 - Choose the microphone in the quick settings, next to the output. The night light has a tile there too.
+- When you talk in a Discord call while muted, the key of the microphone gets a red ring and says so, for a few seconds and at most about once a minute.
+  It only goes by how loud your microphone is; nothing is recorded. Turn it off in the settings, below *Voice call*.
 
 ### Better
 

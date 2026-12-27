@@ -423,8 +423,10 @@ impl Line {
             let c = enumerator()?.EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE)?;
             let mut out = vec![];
             for i in 0..c.GetCount()? {
-                for (s, ..) in controls(&c.Item(i)?).unwrap_or_default().into_iter().filter(|s| ours(&s.2)) {
-                    let m = s.cast()?;
+                let d = c.Item(i)?;
+                for (s, ..) in controls(&d).unwrap_or_default().into_iter().filter(|s| ours(&s.2)) {
+                    // A microphone is measured before anybody mutes it. Only a level: nothing is recorded.
+                    let m = if flow == eCapture { d.Activate(CLSCTX_ALL, None)? } else { s.cast()? };
                     out.push((s, m, flow == eRender));
                 }
             }
@@ -437,7 +439,15 @@ impl Line {
     }
     /// How loud what comes in from there is right now, 0–1.
     pub fn loud(&self) -> f32 {
-        self.all.iter().filter(|s| s.2).map(|s| unsafe { s.1.GetPeakValue() }.unwrap_or(0.0)).fold(0.0, f32::max)
+        self.peak(true)
+    }
+    /// The same for the microphones it has open.
+    pub fn own(&self) -> f32 {
+        self.peak(false)
+    }
+    fn peak(&self, plays: bool) -> f32 {
+        let on = |s: &IAudioSessionControl2| unsafe { s.GetState() }.is_ok_and(|s| s == AudioSessionStateActive);
+        self.all.iter().filter(|s| s.2 == plays && on(&s.0)).map(|s| unsafe { s.1.GetPeakValue() }.unwrap_or(0.0)).fold(0.0, f32::max)
     }
 }
 

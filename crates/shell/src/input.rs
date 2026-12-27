@@ -15,7 +15,7 @@ use smooth_core::i18n::rtl;
 use smooth_core::i18n::tr;
 use smooth_core::layout::{drop_index, move_item};
 use smooth_core::{rect, Rect};
-use smooth_platform::{audio, clipboard, keys, util, wins};
+use smooth_platform::{audio, clipboard, discord, keys, util, wins};
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
@@ -1259,6 +1259,27 @@ impl App {
             }
             _ => self.act(s.act, At { monitor: self.screens[n].m.id, slot, from: r, x: r.x, y: r.bottom() }),
         }
+    }
+
+    /// Say above the key of the microphone that we are muted, or no longer. The key stays where it is: it is what will be pressed.
+    pub fn mic_tip(&mut self, on: bool) {
+        let said = What::Tip(tr("You are muted").into());
+        if !on {
+            if self.shown.tip.as_ref().is_some_and(|t| t.what == said) {
+                self.hide_tip();
+            }
+            return;
+        }
+        // Whoever is busy with the bar sees the ring around the key.
+        if self.hover.is_some() || self.shown.menu.is_some() || self.shown.panel.is_some() {
+            return;
+        }
+        let (id, slot) = (self.here(), Slot::Bar(Island::Twin));
+        let Some(s) = self.screens.iter().find(|s| s.m.id == id && s.side == Side::Here) else { return };
+        let key = s.surface(slot).and_then(|f| f.page.order().into_iter().find(|p| f.page.spot(*p).is_some_and(|s| matches!(s.act, Act::Call(discord::Cmd::Mute)))));
+        let Some((_, from)) = key.and_then(|p| s.spot(slot, p)) else { return };
+        self.shown.tip = Some(Panel { what: said, monitor: id, from, over: false });
+        self.dirty |= topic::VIEW;
     }
 
     /// Beside the pointer, far enough for its shadow not to change the colour being picked.

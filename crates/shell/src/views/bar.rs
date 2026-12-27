@@ -729,6 +729,7 @@ fn circle(ui: &mut Ui, i: Island) {
         if let Some(c) = st.call.as_ref().filter(|c| c.muted) {
             let (key, glyph) = if c.deaf { (EAR_KEY, g::HEADPHONES) } else { (MIC_KEY, g::MIC_OFF) };
             let b = rect(r.cx() + 4.0, r.cy() + 4.0, 15.0, 15.0);
+            super::call::unheard(ui, b);
             ui.out.sprites.push(Sprite { key: key.into(), r: b, draw: Drawn::Mute(glyph, true), magnify: false });
         }
         return;

@@ -4,7 +4,7 @@ use crate::audio::{Line, Mixer};
 use crate::util::{self, file_stem, process_path};
 use crate::Post;
 use smooth_core::discord::{open, read, Call, Key, Keys, Kind, Node, Presses, Then};
-use smooth_core::mix::{Ear, Mix};
+use smooth_core::mix::{Ear, Mix, Unheard};
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::time::{Duration, Instant};
@@ -24,6 +24,8 @@ pub enum Cmd {
     Watch(bool),
     /// Look for calls at all.
     On(bool),
+    /// Whether to tell when we talk while muted.
+    Warn(bool),
     /// How loud everything is while there is a call.
     Mix(Mix),
 }
@@ -32,6 +34,8 @@ pub struct Report {
     pub call: Option<Call>,
     /// Somebody can be heard.
     pub voice: bool,
+    /// We talk, but are muted.
+    pub unheard: bool,
 }
 
 /// Between two looks whether Discord has its sound open.
@@ -49,7 +53,7 @@ const PATIENCE: u32 = 1500;
 pub fn start(post: Post<Report>, lowered: PathBuf) -> Sender<Cmd> {
     let (tx, rx) = channel();
     util::thread("call", move || {
-        let mut w = Watcher { rx, post, told: Report::default(), seen: true, on: false, mix: Mix::default(), mixer: Mixer::new(lowered), opened: None };
+        let mut w = Watcher { rx, post, told: Report::default(), seen: true, on: false, warn: false, mix: Mix::default(), mixer: Mixer::new(lowered), opened: None };
         while w.wait_for_call().is_some() {}
         w.mixer.restore();
     });
@@ -66,14 +70,15 @@ struct Watcher {
     told: Report,
     seen: bool,
     on: bool,
+    warn: bool,
     mix: Mix,
     mixer: Mixer,
     /// Since when Discord has its sound open without a call.
     opened: Option<Instant>,
 }
 impl Watcher {
-    fn tell(&mut self, call: Option<Call>, voice: bool) {
-        let r = Report { call, voice };
+    fn tell(&mut self, call: Option<Call>, voice: bool, unheard: bool) {
+        let r = Report { call, voice, unheard };
         if r != self.told {
             self.told = r.clone();
             (self.post)(r);
@@ -85,6 +90,7 @@ impl Watcher {
         match c {
             Ok(Cmd::Watch(s)) => self.seen = s,
             Ok(Cmd::On(o)) => self.on = o,
+            Ok(Cmd::Warn(w)) => self.warn = w,
             Ok(Cmd::Mix(m)) => self.mix = m,
             Ok(c) => return Ok(Some(c)),
             Err(RecvTimeoutError::Timeout) => {}
@@ -94,7 +100,7 @@ impl Watcher {
     }
     /// `None` when the program ends.
     fn wait_for_call(&mut self) -> Option<()> {
-        self.tell(None, false);
+        self.tell(None, false, false);
         // Also a program that was closed while it was quieter, and what an end without warning left behind.
         self.mixer.restore();
         self.next(LOOK).ok()?;
@@ -123,7 +129,7 @@ impl Watcher {
         let mut missed = None::<(Key, bool)>;
         // Reading takes a fifth of a second. It happens elsewhere, as nothing may hold up a key.
         let mut reading = None::<Receiver<Found>>;
-        let (mut ear, mut stepped) = (Ear::default(), Instant::now());
+        let (mut ear, mut own, mut stepped) = (Ear::default(), Unheard::default(), Instant::now());
         while self.on {
             let mixes = !self.mix.idle() || self.mixer.owes();
             let dt = std::mem::replace(&mut stepped, Instant::now()).elapsed().as_secs_f32().min(0.2);
@@ -138,7 +144,14 @@ impl Watcher {
             // A key shows at once what it was pressed for; Discord takes half a second to say the same.
             let mut shown = page.call.clone();
             (shown.muted, shown.deaf) = presses.shown((shown.muted, shown.deaf));
-            self.tell(Some(shown.clone()), voice);
+            // Whoever is deaf as well has left for a while, and knows.
+            let unheard = if self.warn && self.seen && shown.muted && !shown.deaf {
+                own.hear(line.own(), dt, voice)
+            } else {
+                own = Unheard::default();
+                false
+            };
+            self.tell(Some(shown.clone()), voice, unheard);
             let pressed = self
                 .next(Duration::from_millis(match (presses.waits(), ramps, self.seen || mixes) {
                     (true, ..) => 15,
@@ -164,7 +177,7 @@ impl Watcher {
                 let now = presses.press(k, (page.call.muted, page.call.deaf), Instant::now());
                 // Seen before it is done.
                 (shown.muted, shown.deaf) = presses.shown((page.call.muted, page.call.deaf));
-                self.tell(Some(shown), voice);
+                self.tell(Some(shown), voice, false);
                 if now && !page.key(k) {
                     missed = Some((k, false));
                 }
