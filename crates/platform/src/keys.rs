@@ -108,6 +108,12 @@ impl Machine {
     /// running as administrator keeps its keys to itself. Without this the letters typed next
     /// would be taken for shortcuts.
     fn agree(&mut self, vk: u16, h: Held) {
+        if matches!(VIRTUAL_KEY(vk), VK_LWIN | VK_RWIN) && !h.win {
+            // A new shortcut begins. A digit whose release was missed is still down here, and would do nothing.
+            for (i, d) in self.down.iter_mut().enumerate() {
+                *d &= h.ctrl && [VK_LCONTROL.0 as usize, VK_RCONTROL.0 as usize].contains(&i);
+            }
+        }
         if matches!(VIRTUAL_KEY(vk), VK_LWIN | VK_RWIN | VK_LMENU | VK_RMENU | VK_MENU | VK_LSHIFT | VK_RSHIFT | VK_SHIFT | VK_LCONTROL | VK_RCONTROL) {
             // These change with this very event.
             return;
@@ -522,6 +528,12 @@ mod tests {
         run(&mut m, &ALL, &[(LWIN, true), (0x4C, true)]);
         m.agree(0x41, Held { win: false, alt: false, shift: false, ctrl: false });
         assert_eq!(m.step(0x41, true, &ALL), Verdict::default(), "just the letter a");
+        // An app opened, and took the releases of what had opened it. The next time has to work like the first.
+        for _ in 0..2 {
+            m.agree(LWIN, Held { win: false, alt: false, shift: false, ctrl: false });
+            let v = run(&mut m, &ALL, &[(LWIN, true), (ALT, true), (0x31, true), (0x31, true)]);
+            assert_eq!((v[2].key, v[3].key), (Some(Key::Space(0)), None));
+        }
     }
     #[test]
     fn everything_off_changes_nothing() {
