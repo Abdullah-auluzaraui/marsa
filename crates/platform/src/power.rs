@@ -8,6 +8,7 @@ use windows::Win32::Graphics::Gdi::HMONITOR;
 use windows::Win32::Storage::FileSystem::*;
 use windows::Win32::System::LibraryLoader::*;
 use windows::Win32::System::Power::*;
+use windows::Win32::System::Registry::HKEY_CURRENT_USER;
 use windows::Win32::System::IO::DeviceIoControl;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -190,4 +191,17 @@ pub fn brightness(post: Post<Vec<Screen>>) -> Sender<Cmd> {
         }
     });
     tx
+}
+
+const NIGHT: &str = r"Software\Microsoft\Windows\CurrentVersion\CloudStore\Store\DefaultAccount\Current\default$windows.data.bluelightreduction.bluelightreductionstate\windows.data.bluelightreduction.bluelightreductionstate";
+fn night_bytes() -> Option<Vec<u8>> {
+    crate::util::reg_bytes(HKEY_CURRENT_USER, NIGHT, "Data")
+}
+/// Whether the night light is on; `None` where Windows writes it down in a way we do not know.
+pub fn night() -> Option<bool> {
+    smooth_core::night::is_on(&night_bytes()?)
+}
+pub fn flip_night() -> Option<()> {
+    let b = smooth_core::night::flipped(&night_bytes()?, crate::util::now().max(0) as u64)?;
+    crate::util::reg_set_bytes(HKEY_CURRENT_USER, NIGHT, "Data", &b).ok()
 }

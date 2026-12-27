@@ -1821,6 +1821,7 @@ impl App {
             }
             What::Quick(q) => {
                 self.st.mode = power::mode();
+                self.st.night = power::night();
                 self.st.plans = power::plans();
                 let _ = self.to.light.send(power::Cmd::Refresh);
                 match q {

@@ -80,7 +80,7 @@ fn wide(ui: &mut Ui, r: Rect, glyph: char, title: &str, sub: &str, on: bool, act
     ui.text(sub, rect(a.x, a.cy() + 1.0, a.w, 16.0), 11.5, 400, c.dim);
 }
 
-fn small(ui: &mut Ui, r: Rect, glyph: char, label: &str, on: Option<bool>, act: Act) {
+fn small<'a>(ui: &'a mut Ui, r: Rect, glyph: char, label: &str, on: Option<bool>, act: Act) -> &'a mut Spot {
     let c = ui.c;
     let lit = on == Some(true);
     ui.p.fill(r, 15.0, if lit { c.accent } else { c.card });
@@ -90,6 +90,7 @@ fn small(ui: &mut Ui, r: Rect, glyph: char, label: &str, on: Option<bool>, act: 
     if let Some(v) = on {
         s.role = Role::Toggle(v);
     }
+    s
 }
 
 pub fn mode_name(m: Mode) -> &'static str {
@@ -162,7 +163,7 @@ fn main(ui: &mut Ui, mut a: Rect) {
         }),
         (g::PICTURE, tr("Screenshot"), None, Act::Url("ms-screenclip:".into())),
         (g::PICKER, tr("Colour picker"), None, Act::ColorPicker),
-        (g::NIGHT, tr("Night light"), None, Act::Url("ms-settings:nightlight".into())),
+        (g::NIGHT, tr("Night light"), st.night, if st.night.is_some() { Act::NightLight } else { Act::Url(NIGHT.into()) }),
         (g::CAST, tr("Cast"), None, Act::Url("ms-settings-connectabledevices:devicediscovery".into())),
         (g::ACCESS, tr("Accessibility"), None, Act::Url("ms-settings:easeofaccess".into())),
     ];
@@ -170,7 +171,11 @@ fn main(ui: &mut Ui, mut a: Rect) {
     for _ in 0..2 {
         for r in a.cut_top(66.0).columns(4, 8.0) {
             if let Some((gl, l, on, act)) = it.next() {
-                small(ui, r, gl, l, on, act);
+                let night = gl == g::NIGHT;
+                let s = small(ui, r, gl, l, on, act);
+                if night {
+                    s.alt = Act::Url(NIGHT.into());
+                }
             }
         }
         a.cut_top(8.0);
@@ -220,10 +225,15 @@ fn wifi(ui: &mut Ui, mut a: Rect) {
     let on = st.net.wifi.unwrap_or(false);
     head(ui, &mut a, "Wi-Fi", st.net.wifi.map(|on| (on, Act::Wifi(!on))));
     let foot = a.cut_bottom(36.0);
-    ui.button(foot, None, tr("Network settings"), Kind::Normal, Act::Url("ms-settings:network-wifi".into()));
+    let away = st.airplane();
+    if let [l, r] = foot.columns(2, 8.0)[..] {
+        ui.button(l, Some(g::PLANE), tr("Airplane mode"), if away { Kind::Primary } else { Kind::Normal }, Act::Airplane).role = Role::Toggle(away);
+        ui.button(r, None, tr("Network settings"), Kind::Normal, Act::Url("ms-settings:network-wifi".into()));
+    }
     a.cut_bottom(10.0);
     if !on {
-        ui.empty(a, g::WIFI[0], tr("Wi-Fi is off"), "");
+        let sub = if away && st.net.bluetooth.is_some() { tr("And so is Bluetooth") } else { "" };
+        ui.empty(a, g::WIFI[0], tr("Wi-Fi is off"), sub);
     } else if st.net.blocked {
         ui.empty(rect(a.x, a.y, a.w, a.h - 40.0), g::PLACE, tr("Windows hides the network list"), tr("Allow location access for desktop apps"));
         ui.button(rect(a.cx() - 90.0, a.bottom() - 110.0, 180.0, 34.0), None, tr("Open settings"), Kind::Normal, Act::Url("ms-settings:privacy-location".into()));
