@@ -225,6 +225,7 @@ pub fn goal(st: &State, w: &What) -> Option<Goal> {
             Pill::Toast => (Page::Alerts, "", tr("Notifications")),
             Pill::Agents => (Page::Ai, tr("Agents"), "T3 Code"),
             Pill::Back => (Page::General, tr("Open apps again after a restart"), tr("Last session")),
+            Pill::Comings => (Page::Pill, tr("Tell me who comes and goes"), tr("Voice call")),
             Pill::Shot => return goal(st, &What::Shot),
             Pill::Code => return goal(st, &What::Code),
             Pill::Next(..) => return goal(st, &What::Calendar),
@@ -366,6 +367,7 @@ fn rows(l: &mut List, p: Page) {
                     l.toggle(tr("Quiet the music while others talk"), tr("It comes back by itself when they are silent"), cfg.home.quiet_music, |c| c.home.quiet_music ^= true);
                     l.toggle(tr("Ring while others talk"), tr("Lights up around the picture of the call"), cfg.home.voice_ring, |c| c.home.voice_ring ^= true);
                     l.toggle(tr("Tell me when I talk while muted"), tr("Goes by how loud your microphone is; nothing is recorded"), cfg.home.unheard, |c| c.home.unheard ^= true);
+                    l.toggle(tr("Tell me who comes and goes"), tr("Also when only you are left. The server of the room has to be open in Discord"), cfg.home.comings, |c| c.home.comings ^= true);
                 }
             });
             l.section(tr("Downloads"));

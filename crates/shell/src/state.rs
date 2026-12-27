@@ -380,6 +380,13 @@ pub enum To {
     File(String),
 }
 
+/// Who came to the call or left it, for a few seconds.
+#[derive(Clone, Debug)]
+pub struct Comings {
+    pub what: smooth_core::discord::News,
+    pub until: Instant,
+}
+
 /// Bringing back what was open before a restart.
 #[derive(Clone, Debug)]
 pub struct Back {
@@ -465,6 +472,7 @@ pub enum Pill {
     Volume,
     Toast,
     Shot,
+    Comings,
     Code,
     Back,
     Timer,
@@ -609,6 +617,7 @@ pub struct State {
     pub call_since: Instant,
     /// What Discord says right now.
     pub discord: os::discord::Report,
+    pub comings: Option<Comings>,
 
     // The interface itself.
     pub tab: Tab,
@@ -712,6 +721,7 @@ impl State {
             call: None,
             call_since: Instant::now(),
             discord: Default::default(),
+            comings: None,
             tab: Tab::Stash,
             day: Date::of(now),
             month: true,
@@ -856,6 +866,8 @@ impl State {
             Pill::Shot
         } else if toast.is_some() {
             Pill::Toast
+        } else if self.call.is_some() && self.comings.as_ref().is_some_and(|n| n.until > now) {
+            Pill::Comings
         } else if self.code.as_ref().is_some_and(|c| c.until > now) {
             Pill::Code
         } else if self.back.as_ref().is_some_and(|b| b.until > now) {

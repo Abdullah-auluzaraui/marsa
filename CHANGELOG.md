@@ -3,6 +3,17 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the program was Smooth.
 
+## Next
+
+### New
+
+- The pill says who joins or leaves your Discord call. When only you are left, it says so and offers to leave.
+  It knows this only while the server of the room is the one open in Discord. Turn it off in the settings, below *Voice call*.
+
+### Better
+
+- The panel of a Discord call tells who has also stopped listening from who is only muted.
+
 ## 0.8.4
 
 ### New

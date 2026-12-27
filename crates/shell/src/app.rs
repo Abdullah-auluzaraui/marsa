@@ -179,6 +179,9 @@ fn next(s: Sight) -> Next {
 const GIVE_BACK: u32 = 3;
 /// How long a login code is offered.
 const CODE: Duration = Duration::from_secs(45);
+/// How long the pill tells who came or went, and that nobody is left: that one has a key to press.
+const COMINGS: Duration = Duration::from_secs(3);
+const ALONE: Duration = Duration::from_secs(8);
 /// How often to look for a new version, in milliseconds.
 const LOOK: u64 = 6 * 60 * 60_000;
 
@@ -651,6 +654,7 @@ impl App {
         let ends = [
             self.st.volume_until,
             self.st.toast.as_ref().map(|t| t.until),
+            self.st.comings.as_ref().map(|n| n.until),
             self.st.code.as_ref().map(|c| c.until),
             self.st.shot.map(|s| s.until),
             self.st.paused_until,
@@ -1116,7 +1120,8 @@ impl App {
                 self.hear();
             }
             Msg::Discord(r) => {
-                let was = std::mem::replace(&mut st.discord, r).unheard;
+                let discord::Report { unheard: was, news, .. } = std::mem::replace(&mut st.discord, r);
+                let news = st.discord.news.clone().filter(|n| Some(n) != news.as_ref());
                 self.dirty |= topic::CALL;
                 let unheard = st.discord.unheard;
                 match (&st.call, &st.discord.call) {
@@ -1135,6 +1140,9 @@ impl App {
                 }
                 if was != unheard {
                     self.mic_tip(unheard);
+                }
+                if let Some((_, n)) = news {
+                    self.comings(n);
                 }
             }
             Msg::Cover(app, title, p) => {
@@ -2103,6 +2111,17 @@ impl App {
             self.st.toast = Some(Toast { note: n, until: Instant::now() + secs, to: To::Sender });
             self.dirty |= topic::NOTES;
         }
+    }
+    /// Who came to the call or left it.
+    fn comings(&mut self, what: discord::News) {
+        if !self.st.cfg.home.comings || self.quiet() {
+            return;
+        }
+        let until = Instant::now() + if what == discord::News::Alone { ALONE } else { COMINGS };
+        let (who, does) = crate::views::call::comings(&what);
+        crate::uia::announce(self, &format!("{who} {does}"));
+        self.st.comings = Some(Comings { what, until });
+        self.dirty |= topic::PILL;
     }
     /// A message of our own.
     pub fn say(&mut self, title: &str, body: &str) {

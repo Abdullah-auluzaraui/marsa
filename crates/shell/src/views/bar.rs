@@ -9,6 +9,7 @@ use smooth_core::agents::Phase;
 use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Ai, Count, Detail, Island};
 use smooth_core::date::{countdown, minutes, span, Date};
+use smooth_core::discord::News;
 use smooth_core::feeds::Sky;
 use smooth_core::i18n::{plural, tr, weekday_short};
 use smooth_core::{rect, Rect};
@@ -148,6 +149,10 @@ fn whole(st: &State, i: Island, folded: bool) -> Option<(String, Act)> {
                 _ => ("T3 Code".into(), st.t3().map_or(Act::Toggle(What::Home), |a| Act::App(a.id.clone()))),
             },
             Pill::Shot => (tr("Screenshot").into(), Act::Open(What::Shot)),
+            Pill::Comings => {
+                let (who, does) = super::call::comings(&st.comings.as_ref()?.what);
+                (format!("{who} {does}"), Act::Toggle(What::Call))
+            }
             Pill::Code => (format!("{}: {}", tr("Copy"), st.code.as_ref()?.digits), Act::CopyCode),
             Pill::Media => (st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))?, Act::Toggle(What::Home)),
             Pill::Next(title, _) => (title, Act::Toggle(What::Calendar)),
@@ -869,6 +874,36 @@ fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
                 ui.icon_button(r.center(28.0, 28.0), g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
             });
             f.gap(12.0);
+        }
+        Pill::Comings => {
+            let Some(n) = &st.comings else { return };
+            let (who, does) = super::call::comings(&n.what);
+            f.gap(8.0);
+            f.add(28.0, |ui, r| {
+                let r = r.center(28.0, 28.0);
+                match &n.what {
+                    News::Came(w) | News::Left(w) if w.len() == 1 => draw_sprite(ui.p, &c, &Drawn::Face(initial(&w[0])), r),
+                    News::Came(w) | News::Left(w) => draw_sprite(ui.p, &c, &Drawn::Face(w.len().min(99).to_string()), r),
+                    News::Alone => ui.p.icon(g::PERSON, r, 16.0, c.dim),
+                }
+            });
+            f.gap(10.0);
+            if n.what == News::Alone {
+                f.text(&who, 13.0, 600, c.text);
+                f.gap(14.0);
+                let w = f.sh.measure(tr("Leave"), 13.0, 600, None).0.ceil() + 28.0;
+                f.add(w, |ui, r| {
+                    ui.button(r.center(w, 28.0), None, tr("Leave"), Kind::Normal, Act::Call(smooth_platform::discord::Cmd::Leave));
+                });
+                f.gap(10.0);
+                return;
+            }
+            let w = f.sh.measure(&who, 13.0, 600, None).0.max(f.sh.measure(does, 11.5, 400, None).0).ceil() + 2.0;
+            f.add(w.min(230.0 - given).max(60.0), |ui, r| {
+                ui.text(&who, rect(r.x, 6.0, r.w, 18.0), 13.0, 600, c.text);
+                ui.text(does, rect(r.x, 23.0, r.w, 16.0), 11.5, 400, c.dim);
+            });
+            f.gap(18.0);
         }
         Pill::Shot => {
             let Some((shot, item, place)) = st.shot.and_then(|s| Some((s, st.stash.get(s.id)?, shot_place(st)?))) else { return };

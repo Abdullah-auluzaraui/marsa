@@ -2,6 +2,7 @@
 use crate::state::*;
 use crate::ui::*;
 use smooth_core::date::countdown;
+use smooth_core::discord::News;
 use smooth_core::i18n::tr;
 use smooth_core::{rect, Rect};
 use smooth_platform::discord::Cmd;
@@ -55,6 +56,15 @@ pub fn ear_key(ui: &mut Ui, r: Rect) {
     let deaf = ui.st.call.as_ref().is_some_and(|c| c.deaf);
     key(ui, r, EAR_KEY, g::HEADPHONES, deaf, if deaf { tr("Hear the others again") } else { tr("Stop hearing the others") }, Cmd::Deafen);
 }
+/// Who, and what they did.
+pub fn comings(n: &News) -> (String, &'static str) {
+    let who = |all: &[String]| all.iter().map(|n| format!("\u{2068}{n}\u{2069}")).collect::<Vec<_>>().join(" · ");
+    match n {
+        News::Came(w) => (who(w), tr("Joined the call")),
+        News::Left(w) => (who(w), tr("Left the call")),
+        News::Alone => (tr("Only you are left").into(), ""),
+    }
+}
 /// How high the card of the people is.
 fn list(st: &State) -> f32 {
     match st.call.as_ref().map_or(0, |c| c.people.len()) {
@@ -105,6 +115,12 @@ pub fn draw(ui: &mut Ui) {
         draw_sprite(ui.p, &c, &Drawn::Face(initial(&p.name)), i);
         r.cut_left(12.0);
         if p.muted {
+            // As in Discord, the sound stands outside of the microphone. There is no glyph of it with a line through.
+            if p.deaf {
+                let i = r.cut_right(20.0);
+                ui.p.icon(g::HEADPHONES, i, 14.0, c.dim);
+                ui.p.chart(i.center(14.0, 14.0), &[1.0, 0.0], 1.3, c.dim, false);
+            }
             ui.p.icon(g::MIC_OFF, r.cut_right(20.0), 14.0, c.dim);
             r.cut_right(8.0);
         }

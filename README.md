@@ -19,7 +19,7 @@
 
 - الأغنية تملأ اللوحة إذا ضغطت على غلافها، وإذا قاطعها مقطع ترجع تكمل بعده.
 - كلمات الأغنية تمشي مع الغناء إذا شغّلتها.
-- مكالمة ديسكورد جنب الأغنية: اكتم المايك أو السماعة من الشريط، وشوف مين معك، والموسيقى تهدأ لحالها إذا أحد تكلم. وإذا تكلمت وأنت مكتوم ينبهك.
+- مكالمة ديسكورد جنب الأغنية: اكتم المايك أو السماعة من الشريط، وشوف مين معك، والموسيقى تهدأ لحالها إذا أحد تكلم. وإذا تكلمت وأنت مكتوم ينبهك. ويقول لك مين دخل ومين طلع، وإذا بقيت لحالك.
 - صوت كل تطبيق لحاله: وقّف الماوس على أيقونته ويطلع لك شريط صوته.
 
 <img src="docs/images/panels.jpg" width="100%" alt="كلمات الأغنية، ومكالمة ديسكورد، والأقراص، ونوافذ تطبيق وفوقها شريط صوته">
@@ -120,7 +120,7 @@ A replacement taskbar for Windows 11, built for Arabic and right-to-left, and it
 
 - Click the cover and the song fills the panel. When a clip interrupts it, it goes on afterwards.
 - The words of the song in time with the singing, if you turn them on.
-- Your Discord call next to the song: mute your microphone or stop hearing the others from the bar, see who is there, and the music gets quieter while somebody talks. It also tells you when you talk while muted.
+- Your Discord call next to the song: mute your microphone or stop hearing the others from the bar, see who is there, and the music gets quieter while somebody talks. It also tells you when you talk while muted, who joins or leaves, and when only you are left.
 - The volume of each app alone: point at its icon and use the slider.
 
 **Every day**

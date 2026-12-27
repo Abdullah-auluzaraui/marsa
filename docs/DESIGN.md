@@ -196,6 +196,8 @@ reaches it), whether the pointer called it back, whether something of it is open
   `core/mix.rs` decides how loud, and tells people who talk from a fan next to them.
 - Whoever talks while muted is noticed by the level of the microphone itself, which Windows gives without recording. `mix::Unheard` wants words that
   fill most of a second or more, so that keys do not count, and nothing counts while the others are heard: they may come out of loudspeakers.
+- Who comes and goes is seen by reading our room alone every two seconds, a fiftieth of a second each; the whole window follows every ten. `discord::Company`
+  tells of a change when two looks agree, and keeps quiet about what happened while nobody looked, except that nobody is left.
 - An open panel takes places from the apps before anybody has to leave: as many as fit stay, and the rest is behind *More*, which then closes the panel.
 - The islands are one row in the middle of the screen. A pill that comes out alone takes the middle itself, and slides to its place in the row
   if the rest of the bar follows.
@@ -369,7 +371,7 @@ Every file is written next to the old one and then swapped in, so a power cut le
 
 - `marsa --try` starts beside the taskbar and takes no keys.
 - `marsa --render <view> out.png [light] [ar] [scale=1.5] [wall=picture.jpg]` paints one view with made-up data and no window: `bar`, `home`,
-  `calendar`, `todo`, `notes`, `start`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `pill-timer`, `twin`, `timer`, `bar-twin`, `call`, `call-muted`, `call-deaf`, `call-timer`, `call-panel`, `bar-call`, `update`, `updating`…
+  `calendar`, `todo`, `notes`, `start`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `pill-timer`, `twin`, `timer`, `bar-twin`, `call`, `call-muted`, `call-deaf`, `call-timer`, `call-panel`, `bar-call`, `bar-came`, `bar-left`, `bar-few`, `bar-alone`, `update`, `updating`…
 - `marsa --render layers <folder> <view>…` takes views apart: the content without the glass, icons on their own, and `layers.json` with where it all goes.
   Views can have a value there, such as `pill-volume:0.4` or `search:timer 10`. Pictures are put together from these.
 - `SMOOTH_HOME` is the data folder. Two copies with different folders can run at once.

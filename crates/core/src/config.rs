@@ -230,6 +230,8 @@ pub struct Home {
     pub voice_ring: bool,
     /// Tell when one talks in a call while muted.
     pub unheard: bool,
+    /// Tell who joins or leaves the call, and when nobody else is left.
+    pub comings: bool,
     /// Between the call and everything else, 0–1.
     pub balance: f32,
     pub stash: bool,
@@ -423,6 +425,7 @@ impl Default for Home {
             quiet_music: true,
             voice_ring: true,
             unheard: true,
+            comings: true,
             balance: 0.5,
             stash: true,
             todo: true,
