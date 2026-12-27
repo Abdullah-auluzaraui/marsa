@@ -401,7 +401,7 @@ pub enum Twin {
     Call,
     /// The song keeps the first.
     Timer,
-    /// The same, or the timer does.
+    /// The same, or whatever else matters more does.
     Downs,
 }
 
@@ -735,12 +735,12 @@ impl State {
             Pill::Timer
         } else if self.listens() {
             Pill::Media
-        } else if !self.downs.is_empty() {
-            Pill::Downs
         } else if let Some(i) = self.next_event() {
             Pill::Next(i)
         } else if !self.busy_agents().is_empty() {
             Pill::Agents
+        } else if !self.downs.is_empty() {
+            Pill::Downs
         } else if self.track.is_some() {
             Pill::Media
         } else {
@@ -756,7 +756,7 @@ impl State {
         match () {
             _ if self.call.is_some() => Some(Twin::Call),
             _ if self.timer.is_some() && self.listens() => Some(Twin::Timer),
-            _ if !self.downs.is_empty() && (self.timer.is_some() || self.listens()) => Some(Twin::Downs),
+            _ if !self.downs.is_empty() && (self.timer.is_some() || self.listens() || self.next_event().is_some() || !self.busy_agents().is_empty()) => Some(Twin::Downs),
             _ => None,
         }
     }
@@ -809,6 +809,17 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_download_hides_neither_an_event_nor_an_agent_that_waits() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, tongue: Default::default() });
+        st.downs = vec![smooth_core::downs::Down { name: "a.zip".into(), got: 1, speed: 1.0 }];
+        assert!(st.pill() == Pill::Downs && st.twin().is_none());
+        st.agents = Some(vec![Agent { id: "1".into(), title: String::new(), project: String::new(), run: String::new(), phase: Phase::Question }]);
+        assert!(st.pill() == Pill::Agents && st.twin() == Some(Twin::Downs));
+        st.now = 1000;
+        st.events = vec![Event { title: "Exam".into(), place: String::new(), start: 1600, end: 2000, all_day: false }];
+        assert!(st.pill() == Pill::Next(0) && st.twin() == Some(Twin::Downs));
+    }
     #[test]
     fn a_holiday_lasts_all_day() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, tongue: Default::default() });

@@ -84,7 +84,7 @@ pub fn topics(w: &What) -> u32 {
     use topic::*;
     match w {
         What::Island(I::Pill) => PILL | MEDIA | TIMER | NOTES | ICONS | AGENDA | CLOCK | SOUND | LISTS | CALL,
-        What::Island(I::Twin) => TIMER | MEDIA | CALL | ICONS | PILL,
+        What::Island(I::Twin) => TIMER | MEDIA | CALL | ICONS | PILL | AGENDA | CLOCK,
         What::Timer => TIMER | VIEW,
         What::Call => CALL | SOUND | ICONS | VIEW,
         What::Island(I::Status) => CLOCK | NET | SOUND | POWER | WEATHER | PRIVACY | KEYS,
