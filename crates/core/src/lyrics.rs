@@ -43,7 +43,7 @@ pub fn find(json: &str, title: &str, artist: &str, length: f64) -> Option<Vec<Li
         .filter_map(|r| {
             let (t, a) = (r["trackName"].as_str()?, r["artistName"].as_str()?);
             let off = (r["duration"].as_f64()? - length).abs();
-            let fits = off <= APART && parts(t).iter().any(|p| ours.contains(p)) && same_singer(a, &format!("{artist} {title}"));
+            let fits = off <= APART && parts(t).iter().any(|p| ours.contains(p)) && (words(a) == words(artist) || same_singer(a, &format!("{artist} {title}")));
             let lines = if fits { read(r["syncedLyrics"].as_str()?) } else { vec![] };
             (!lines.is_empty()).then_some((off, lines))
         })
@@ -101,6 +101,7 @@ mod tests {
         assert_eq!(of("Harbour", "The Quiet Hours", 200.0), None);
         assert_eq!(find("<html>", "a", "b", 1.0), None);
         assert!(find(&answer(&[("تملي معاك", "عمرو دياب", 200.0, Some("[00:01.00] x"))]), "تملي معاك", "Amr Diab", 200.0).is_some(), "the singer in other letters");
+        assert!(find(&answer(&[("Harbour", "U2", 200.0, Some("[00:01.00] x"))]), "Harbour", "U2", 200.0).is_some(), "a short name");
     }
     #[test]
     fn a_late_length_is_asked_about_again() {
