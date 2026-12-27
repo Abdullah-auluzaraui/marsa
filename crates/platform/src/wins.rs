@@ -350,6 +350,31 @@ pub fn move_to(h: isize, l: &Landing) -> bool {
         true
     }
 }
+/// Where a window is on the desktop, or would be if it were not maximised or minimised, and whether it is maximised.
+pub fn place(h: isize) -> Option<([i32; 4], bool)> {
+    unsafe {
+        let w = hwnd(h);
+        let mut p = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+        GetWindowPlacement(w, &mut p).ok()?;
+        let hidden = IsIconic(w).as_bool();
+        let maximized = IsZoomed(w).as_bool() || hidden && p.flags.contains(WPF_RESTORETOMAXIMIZED);
+        let mut r = p.rcNormalPosition;
+        if !hidden && !maximized {
+            GetWindowRect(w, &mut r).ok()?;
+        }
+        Some(([r.left, r.top, r.right - r.left, r.bottom - r.top], maximized))
+    }
+}
+/// Put it back where `place` found it, unless that screen is gone.
+pub fn put(h: isize, [x, y, w, t]: [i32; 4], maximized: bool) -> bool {
+    let monitor = unsafe { MonitorFromRect(&RECT { left: x, top: y, right: x + w, bottom: y + t }, MONITOR_DEFAULTTONULL) };
+    let place = rect(x as f32, y as f32, w as f32, t as f32);
+    !monitor.is_invalid() && w > 0 && t > 0 && move_to(h, &Landing { monitor: id_of(monitor), seen: place, place, maximized })
+}
+/// Can the user change its size?
+pub fn resizable(h: isize) -> bool {
+    unsafe { WINDOW_STYLE(GetWindowLongW(hwnd(h), GWL_STYLE) as u32).contains(WS_THICKFRAME) }
+}
 fn id_of(m: HMONITOR) -> isize {
     m.0 as isize
 }
@@ -484,7 +509,8 @@ pub fn watch(post: Post<Change>) {
         }
         let what = match ev {
             EVENT_SYSTEM_FOREGROUND => return follow(h),
-            EVENT_SYSTEM_MOVESIZEEND if !FOLLOW.load(Relaxed) => return,
+            // Where it is now is remembered.
+            EVENT_SYSTEM_MOVESIZEEND if !FOLLOW.load(Relaxed) => Change::List,
             EVENT_SYSTEM_MOVESIZEEND => Change::Moved,
             EVENT_OBJECT_LOCATIONCHANGE => {
                 let now = Instant::now();

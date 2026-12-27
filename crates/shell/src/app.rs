@@ -17,6 +17,7 @@ use smooth_core::i18n::tr;
 use smooth_core::i18n::Tongue;
 use smooth_core::mix::Mix;
 use smooth_core::release::{Memory, News, Version};
+use smooth_core::session::Session;
 use smooth_core::stash::StashKind;
 use smooth_core::store::{self, KeptTimer};
 use smooth_core::usage::{self, Turn};
@@ -47,6 +48,8 @@ pub enum Tick {
     /// Something the pill shows has run out.
     Pill,
     Windows,
+    /// Remember what is open.
+    Session,
     /// Is anything covering a screen?
     Look,
     Cover,
@@ -310,6 +313,11 @@ pub struct App {
     memory: Memory,
     /// The pins the order of the apps was made for.
     pins_were: Vec<String>,
+    /// What was open before this session, until that is dealt with.
+    pub last_session: Option<Session>,
+    pub places: Vec<smooth_core::session::Place>,
+    pub kept_session: bool,
+    pub returning: Option<crate::session::Returning>,
     quit: bool,
 }
 
@@ -407,6 +415,10 @@ impl App {
             apps_at: None,
             memory: store::load(&crate::update::memory_file()),
             pins_were: vec![],
+            last_session: None,
+            places: vec![],
+            kept_session: false,
+            returning: None,
             quit: false,
         };
         (a.st.apps, a.st.shortcuts, a.st.start_pins) = jobs::kept_apps();
@@ -426,6 +438,10 @@ impl App {
         // With the list from last time there is no hurry, and everything else that starts now has less to wait for.
         a.after(Tick::Apps, if a.st.apps.is_empty() { 0 } else { 8000 });
         a.after(Tick::Icons, 60_000);
+        let (boot, logon) = util::logon();
+        let was: Session = store::load(&file("session.json"));
+        a.last_session = Some(was).filter(|s| !s.places.is_empty() && !s.same(&Session { boot, logon, places: vec![] }));
+        a.later(Tick::Session, crate::session::SETTLED);
         a.wallpaper();
         a.power();
         let now = Instant::now();
@@ -608,7 +624,14 @@ impl App {
         }
         // When does what the pill shows run out?
         let now = Instant::now();
-        let ends = [self.st.volume_until, self.st.toast.as_ref().map(|t| t.until), self.st.code.as_ref().map(|c| c.until), self.st.shot.map(|s| s.until), self.st.paused_until];
+        let ends = [
+            self.st.volume_until,
+            self.st.toast.as_ref().map(|t| t.until),
+            self.st.code.as_ref().map(|c| c.until),
+            self.st.shot.map(|s| s.until),
+            self.st.paused_until,
+            self.st.back.as_ref().map(|b| b.until),
+        ];
         if let Some(t) = ends.into_iter().flatten().filter(|t| *t > now).min() {
             self.cancel(Tick::Pill);
             self.at(Tick::Pill, t);
@@ -665,8 +688,10 @@ impl App {
                     }
                 }
                 self.shot_expires();
+                self.back_expires();
                 self.dirty |= topic::PILL | topic::NOTES;
             }
+            Tick::Session => self.session(),
             Tick::Paste => self.go_on_pasting(),
             Tick::Land => self.land(),
             Tick::Level => self.level(),
@@ -1567,6 +1592,10 @@ impl App {
         st.attention.retain(|h| owner.contains_key(h));
         (st.wins, st.owner, st.tasks) = (list, owner, tasks);
         self.activated();
+        self.returned();
+        if self.last_session.is_none() {
+            self.after(Tick::Session, 5000);
+        }
         if let Some(p) = &self.passing {
             if let Some(h) = self.st.wins.iter().find(|w| !w.minimized && !p.known.contains(&w.hwnd)).map(|w| w.hwnd) {
                 self.pass_to(h);
@@ -1661,7 +1690,7 @@ impl App {
         // A code is offered for longer than anyone wants the pill in the way.
         let code = st.code.as_ref().is_some_and(|c| c.until > now && (c.copied || c.until - now + secs > CODE));
         let shot = st.shot.is_some_and(|s| s.until > now);
-        st.volume_until.is_some_and(|t| t > now) || !full && (shot || st.toast.as_ref().is_some_and(|t| t.until > now) || code)
+        st.volume_until.is_some_and(|t| t > now) || !full && (shot || st.toast.as_ref().is_some_and(|t| t.until > now) || code || st.back.is_some())
     }
     /// Where the pointer is on the desktop. Automatic checks only pretend to have one.
     pub fn pointer(&self) -> (i32, i32) {
@@ -2199,6 +2228,11 @@ impl App {
         if was.home.clear_covers != now.home.clear_covers {
             self.st.renew_covers();
             self.clear_cover();
+        }
+        if was.general.again != now.general.again {
+            let _ = std::fs::remove_file(file("session.json"));
+            self.kept_session = false;
+            self.stay();
         }
         if was.alerts.agents != now.alerts.agents {
             self.after(Tick::Agents, 0);

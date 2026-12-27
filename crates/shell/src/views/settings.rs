@@ -192,6 +192,7 @@ pub fn goal(st: &State, w: &What) -> Option<Goal> {
         What::Island(Island::Pill) => match st.pill() {
             Pill::Toast => (Page::Alerts, "", tr("Notifications")),
             Pill::Agents => (Page::Alerts, tr("Agents"), "T3 Code"),
+            Pill::Back => (Page::General, tr("Open apps again after a restart"), tr("Last session")),
             Pill::Shot => return goal(st, &What::Shot),
             Pill::Code => return goal(st, &What::Code),
             Pill::Next(_) => return goal(st, &What::Calendar),
@@ -237,6 +238,11 @@ fn rows(l: &mut List, p: Page) {
             l.pick(tr("Size"), "", picks!(cfg.general.size, general.size; tr("Small") => Size::Small, tr("Normal") => Size::Normal, tr("Large") => Size::Large, tr("Larger") => Size::Larger));
             l.section("Windows");
             l.switch(tr("Start with Windows"), "", st.autostart, Act::Autostart(!st.autostart));
+            l.pick(
+                tr("Open apps again after a restart"),
+                tr("And put their windows where they were"),
+                picks!(cfg.general.again, general.again; tr("Ask") => Again::Ask, tr("Always") => Again::Always, tr("Never") => Again::Never),
+            );
             l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
             l.toggle(tr("Step aside for games"), tr("Hides everything while a game is full screen and leaves it every key but the Windows key"), cfg.games.step_aside, |c| c.games.step_aside ^= true);
         }

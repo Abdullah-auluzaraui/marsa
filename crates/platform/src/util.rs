@@ -48,6 +48,25 @@ pub fn data_dir() -> PathBuf {
 pub fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
+/// When the computer was started and which sign-in this is. Together they tell one session from the next.
+pub fn logon() -> (i64, u64) {
+    use windows::Win32::Security::{GetTokenInformation, TokenStatistics, TOKEN_QUERY, TOKEN_STATISTICS};
+    use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    let boot = now() - unsafe { windows::Win32::System::SystemInformation::GetTickCount64() } as i64 / 1000;
+    let (mut t, mut s, mut n) = (HANDLE::default(), TOKEN_STATISTICS::default(), 0);
+    unsafe {
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut t).is_ok() {
+            let _ = GetTokenInformation(t, TokenStatistics, Some(&mut s as *mut _ as _), size_of::<TOKEN_STATISTICS>() as u32, &mut n);
+            let _ = CloseHandle(t);
+        }
+    }
+    (boot, (s.AuthenticationId.HighPart as u32 as u64) << 32 | s.AuthenticationId.LowPart as u64)
+}
+/// The user signs out or the computer goes off: programs are being closed.
+pub fn shutting_down() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_SHUTTINGDOWN};
+    unsafe { GetSystemMetrics(SM_SHUTTINGDOWN) != 0 }
+}
 const EPOCH: i64 = 11_644_473_600;
 /// Seconds of local time for a moment in UTC, daylight saving included.
 pub fn to_local(utc: i64) -> i64 {

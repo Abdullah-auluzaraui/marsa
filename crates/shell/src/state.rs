@@ -256,6 +256,8 @@ pub enum Act {
     ColorPicker,
     NextLanguage,
     Quit,
+    /// Open again what was open before the restart, or do not.
+    BringBack(bool),
     RestartExplorer,
 }
 
@@ -322,6 +324,28 @@ pub enum To {
     Update,
 }
 
+/// Bringing back what was open before a restart.
+#[derive(Clone, Debug)]
+pub struct Back {
+    pub apps: Vec<String>,
+    pub stage: Return,
+    pub until: Instant,
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Return {
+    Ask,
+    /// How many are there already.
+    Opening(usize),
+    Done(usize),
+}
+impl Back {
+    pub fn finish(&mut self) {
+        if let Return::Opening(n) = self.stage {
+            (self.stage, self.until) = (Return::Done(n), Instant::now() + Duration::from_secs(4));
+        }
+    }
+}
+
 /// What is known about new versions.
 #[derive(Clone, Debug, Default)]
 pub struct Update {
@@ -384,6 +408,7 @@ pub enum Pill {
     Toast,
     Shot,
     Code,
+    Back,
     Timer,
     Media,
     Next(usize),
@@ -482,6 +507,7 @@ pub struct State {
     pub code: Option<Code>,
     pub shot: Option<Shot>,
     pub volume_until: Option<Instant>,
+    pub back: Option<Back>,
     pub tray: Vec<os::tray::Icon>,
 
     pub weather: Option<Weather>,
@@ -579,6 +605,7 @@ impl State {
             code: None,
             shot: None,
             volume_until: None,
+            back: None,
             tray: vec![],
             weather: None,
             towns: vec![],
@@ -722,6 +749,8 @@ impl State {
             Pill::Toast
         } else if self.code.as_ref().is_some_and(|c| c.until > now) {
             Pill::Code
+        } else if self.back.as_ref().is_some_and(|b| b.until > now) {
+            Pill::Back
         } else if self.timer.is_some() && !self.listens() {
             Pill::Timer
         } else if self.listens() {

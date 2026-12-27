@@ -44,6 +44,10 @@ choice!(
     /// Whether the disk, the memory and the processor share one island.
     Gauges { Together, Apart }
 );
+choice!(
+    /// Whether what was open comes back after a restart.
+    Again { Ask, Always, Never }
+);
 choice!(Glass { Live, Wallpaper, Solid });
 choice!(Theme { Dark, Light, Auto });
 choice!(MotionStyle { Springy, Calm });
@@ -150,6 +154,8 @@ pub struct General {
     pub welcomed: bool,
     /// Ask GitHub for new versions.
     pub updates: bool,
+    /// What was open before the restart.
+    pub again: Again,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -291,6 +297,7 @@ impl Default for General {
             week_starts_monday: true,
             welcomed: false,
             updates: true,
+            again: Again::Ask,
         }
     }
 }

@@ -147,6 +147,7 @@ fn whole(st: &State, i: Island, folded: bool) -> Option<(String, Act)> {
             Pill::Code => (format!("{}: {}", tr("Copy"), st.code.as_ref()?.digits), Act::CopyCode),
             Pill::Media => (st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))?, Act::Toggle(What::Home)),
             Pill::Next(i) => (st.events[i].title.clone(), Act::Toggle(What::Calendar)),
+            Pill::Back => (tr("Open apps again after a restart").into(), Act::Toggle(What::Home)),
             _ => (tr("Home").to_string(), Act::Toggle(What::Home)),
         }),
         Island::Memory => w("Memory"),
@@ -841,6 +842,46 @@ fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
                 ui.text(sub, rect(r.x, 23.0, r.w, 16.0), 11.5, 400, c.dim);
             });
             f.gap(20.0);
+        }
+        Pill::Back => {
+            let Some(b) = &st.back else { return };
+            let all = b.apps.len();
+            let of = |n: usize| tr("{} of {}").replacen("{}", &n.to_string(), 1).replacen("{}", &all.to_string(), 1);
+            f.gap(16.0);
+            match b.stage {
+                Return::Ask => {
+                    f.icon(g::RESTART, 15.0, c.accent);
+                    f.gap(10.0);
+                    f.text(tr("Pick up where you left off?"), 13.0, 600, c.text);
+                    f.gap(14.0);
+                    for (label, kind, yes) in [(tr("Yes"), Kind::Primary, true), (tr("No"), Kind::Quiet, false)] {
+                        let w = f.sh.measure(label, 13.0, 600, None).0.ceil() + 28.0;
+                        f.add(w, |ui, r| {
+                            ui.button(r.center(w, 28.0), None, label, kind, Act::BringBack(yes));
+                        });
+                        f.gap(4.0);
+                    }
+                    f.gap(6.0);
+                }
+                Return::Opening(n) => {
+                    f.add(20.0, |ui, r| ui.p.ring(r.cx(), r.cy(), 8.5, 3.0, n as f32 / all.max(1) as f32, c.accent, c.track));
+                    f.gap(10.0);
+                    f.text(tr("Opening your apps"), 13.0, 600, c.text);
+                    f.gap(8.0);
+                    f.sized(&of(n), &of(all), 12.5, 400, c.dim);
+                    f.gap(18.0);
+                }
+                Return::Done(n) => {
+                    f.icon(if n == all { g::CHECK } else { g::RESTART }, 14.0, if n == all { c.good } else { c.dim });
+                    f.gap(10.0);
+                    f.text(tr(if n == all { "Everything is back" } else { "Some did not open" }), 13.0, 600, c.text);
+                    if n != all {
+                        f.gap(8.0);
+                        f.text(&of(n), 12.5, 400, c.dim);
+                    }
+                    f.gap(18.0);
+                }
+            }
         }
         Pill::Code => {
             let Some(k) = &st.code else { return };

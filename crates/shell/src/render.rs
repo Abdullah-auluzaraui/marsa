@@ -244,6 +244,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                         st.paused_until = Some(soon);
                         st.track.iter_mut().for_each(|t| t.playing = false);
                     }
+                    "ask" | "opening" | "back" | "partly" => {
+                        let stage = [("ask", Return::Ask), ("opening", Return::Opening(2)), ("back", Return::Done(3)), ("partly", Return::Done(2))];
+                        st.back = Some(Back { apps: ["MSEdge", "Notes", "Mail"].map(String::from).into(), stage: stage.iter().find(|s| mode == s.0).unwrap().1, until: soon });
+                    }
                     "volume" => st.volume_until = Some(soon),
                     "timer" => st.timer = Some(Timer { total: 1500, ends: Instant::now() + Duration::from_secs(1112), paused: None, focus: true }),
                     _ => {}
