@@ -309,8 +309,8 @@ pub struct App {
     apps_at: Option<Instant>,
     /// About updates, from one run to the next.
     memory: Memory,
-    /// The pins the order of the apps was made for.
     pub tiles: crate::tile::Tiles,
+    /// The pins the order of the apps was made for.
     pins_were: Vec<String>,
     quit: bool,
 }
