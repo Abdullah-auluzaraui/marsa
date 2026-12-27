@@ -142,6 +142,7 @@ pub struct General {
     pub replace_taskbar: bool,
     pub win_key: bool,
     pub alt_tab: bool,
+    pub switcher: Switcher,
     pub media_keys: bool,
     /// Win+V opens our list of copied things.
     pub clips_key: bool,
@@ -150,6 +151,19 @@ pub struct General {
     pub welcomed: bool,
     /// Ask GitHub for new versions.
     pub updates: bool,
+}
+
+/// What Alt+Tab looks like.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Switcher {
+    #[default]
+    Grid,
+    /// All pictures next to each other.
+    Row,
+    /// Titles, and a picture of the one that is chosen.
+    List,
+    Icons,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -285,6 +299,7 @@ impl Default for General {
             replace_taskbar: true,
             win_key: true,
             alt_tab: true,
+            switcher: Switcher::Grid,
             media_keys: true,
             clips_key: true,
             clock: Clock::Auto,
