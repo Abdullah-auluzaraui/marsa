@@ -156,7 +156,7 @@ impl App {
                 let _ = self.to.media.send(c);
             }
             Act::Timer(s) => self.timer(s, false),
-            Act::Focus => self.timer(self.st.cfg.home.focus_minutes * 60, true),
+            Act::Focus => self.timer(self.st.cfg.home.focus_minutes.max(1) * 60, true),
             Act::Call(c) => drop(self.to.discord.send(c)),
             Act::TimerPause => {
                 if let Some(t) = &mut self.st.timer {
