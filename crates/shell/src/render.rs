@@ -277,7 +277,6 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "menu-output" => What::Menu(Menu::Output),
         "menu-song" => What::Menu(Menu::Song(crate::views::settings::goal(st, &What::Home)?)),
         "menu-power" => What::Menu(Menu::Power),
-        "menu-leave" => What::Menu(Menu::Leave(Session::ShutDown)),
         "menu-uninstall" => What::Menu(Menu::Uninstall("Notes".into())),
         "menu-home" => What::Menu(crate::views::settings::bar_menu(st, &What::Home)),
         "menu-memory" => What::Menu(crate::views::settings::bar_menu(st, &What::Widget(Island::Memory))),

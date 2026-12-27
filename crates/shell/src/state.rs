@@ -81,8 +81,6 @@ pub enum Menu {
     /// Of the Start button.
     Start,
     Power,
-    /// Asks before everything open is closed.
-    Leave(Session),
     Stash(u64),
     /// A program that may have nothing but its icon in the notification area.
     Tray(u32),

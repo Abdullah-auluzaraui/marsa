@@ -38,7 +38,6 @@ those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the prog
 - A Discord call shows on the bar about a second after you join, instead of up to five.
 - The settings are sorted anew. Music has a page of its own, *Home panel* is now *Pill*, and the agents of T3 Code are with the limits under *AI*.
   What belongs to another setting sits in the same card, right below it. *Remember what I copy* is under Pill; Privacy leads there.
-- Signing out, restarting and shutting down ask first.
 - The number of notifications that wait is beside the clock. A click shows them.
 - Alt+Tab can be a list with a large picture of the chosen window. Choose between it and the grid in the settings.
 
