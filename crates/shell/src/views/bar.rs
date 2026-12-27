@@ -301,10 +301,9 @@ pub fn net_glyph(st: &State) -> char {
         g::ETHERNET
     }
 }
-pub fn volume_glyph(st: &State) -> char {
-    let s = &st.sound;
-    match (s.volume * 100.0) as u32 {
-        _ if s.muted => g::MUTE,
+pub fn volume_glyph(volume: f32, muted: bool) -> char {
+    match (volume * 100.0) as u32 {
+        _ if muted => g::MUTE,
         0 => g::VOLUME[0],
         1..=33 => g::VOLUME[1],
         34..=66 => g::VOLUME[2],
@@ -357,7 +356,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 }
                 f.icon(net_glyph(st), 15.0, if st.net.online { c.text } else { c.dim });
                 f.gap(8.0);
-                f.icon(volume_glyph(st), 15.0, if st.sound.muted { c.dim } else { c.text });
+                f.icon(volume_glyph(st.sound.volume, st.sound.muted), 15.0, if st.sound.muted { c.dim } else { c.text });
                 for d in st.gear.iter().filter(|d| d.low()) {
                     f.gap(8.0);
                     f.icon(gear_glyph(d), 14.0, c.bad);
@@ -956,7 +955,7 @@ fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
                 }
                 None => {
                     f.gap(16.0);
-                    f.icon(volume_glyph(st), 16.0, c.text);
+                    f.icon(volume_glyph(st.sound.volume, st.sound.muted), 16.0, c.text);
                 }
             }
             f.gap(12.0);

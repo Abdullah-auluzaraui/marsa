@@ -259,6 +259,11 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Switcher
         }
         "windows" => What::Windows("Notes".into()),
+        "windows-muted" => {
+            st.sound.sessions[0].muted = true;
+            st.apps.iter_mut().filter(|a| a.id == "Notes").for_each(|a| a.name = "ملاحظات Notes for work, school and home".into());
+            What::Windows("Notes".into())
+        }
         "carried" => What::Carried(61),
         "quick" => What::Quick(Quick::Main),
         "wifi" => What::Quick(Quick::Wifi),

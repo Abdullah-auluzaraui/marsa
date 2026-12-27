@@ -352,7 +352,8 @@ impl App {
             return self.open_soft(What::Shot, mon, r);
         }
         if let Some(t) = s.tip.filter(|t| !t.is_empty()) {
-            if self.soft {
+            // What it is about must not go away: a button of the pictures explains itself too.
+            if self.soft && slot != Slot::Pop {
                 self.close(false);
             }
             // `r` is the spot on the screen, `s.r` the same on its page.

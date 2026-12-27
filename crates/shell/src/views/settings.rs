@@ -247,7 +247,7 @@ pub fn goal(st: &State, w: &What) -> Option<Goal> {
         What::Start => (Page::Search, "", tr("Start and search")),
         What::Clips => (Page::Pill, tr("Remember what I copy"), tr("Clipboard")),
         What::Island(Island::Status) | What::Widget(Island::Status | Island::Pill | Island::Twin) => return None,
-        What::Island(Island::Apps) | What::Widget(Island::Apps) => (Page::Bar, tr("Magnify icons"), tr("Apps")),
+        What::Island(Island::Apps) | What::Widget(Island::Apps) | What::Windows(_) => (Page::Bar, tr("Magnify icons"), tr("Apps")),
         What::Island(Island::Ai) | What::Widget(Island::Ai) => (Page::Ai, "", tr("AI limits")),
         What::Island(i) | What::Widget(i) => (Page::Bar, island_name(*i), island_name(*i)),
         _ => return None,
@@ -660,7 +660,20 @@ mod tests {
     fn goals_lead_to_rows_that_exist() {
         let source = include_str!("settings.rs").split("fn rows(").nth(1).unwrap();
         let st = State::new(Config::default(), smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, tongue: Default::default() });
-        let panels = [What::Home, What::Timer, What::Call, What::Island(Island::Twin), What::Shot, What::Code, What::Calendar, What::Weather, What::Start, What::Clips, What::Downs];
+        let panels = [
+            What::Home,
+            What::Timer,
+            What::Call,
+            What::Island(Island::Twin),
+            What::Shot,
+            What::Code,
+            What::Calendar,
+            What::Weather,
+            What::Start,
+            What::Clips,
+            What::Downs,
+            What::Windows(String::new()),
+        ];
         for w in panels.into_iter().chain(Island::ALL.iter().map(|i| What::Widget(*i))) {
             let Some(to) = goal(&st, &w) else { continue };
             let island = Island::ALL.iter().any(|i| !i.fixed() && island_name(*i) == to.row);

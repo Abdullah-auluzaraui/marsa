@@ -16,7 +16,7 @@ const CARDS: f32 = 70.0;
 /// One window among those of an app.
 pub const PREVIEW: (f32, f32) = (230.0, 170.0);
 /// How loud an app is, above its windows.
-const LOUD: f32 = 38.0;
+const LOUD: f32 = 52.0;
 
 pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
     let max = ctx.h - 90.0;
@@ -515,17 +515,14 @@ fn app_windows(ui: &mut Ui, id: &str) {
     // Above the windows, so that they stay where they are when an app is heard for the first time.
     let mut top = 13.0;
     if let Some(s) = st.line_of(id) {
-        let mut r = rect(13.0, top, PREVIEW.0, LOUD).inset(8.0, 4.0);
+        let mut r = rect(13.0, top, PREVIEW.0, LOUD).inset(8.0, 5.0);
         top += LOUD;
-        let (off, name) = (s.muted || s.volume < 0.005, st.app_name(id));
+        let name = st.app_name(id);
         let label = format!("{} {name}", if s.muted { tr("Unmute") } else { tr("Mute") });
-        let b = ui.icon_button(r.cut_left(28.0).center(28.0, 28.0), if off { g::MUTE } else { g::VOLUME[3] }, &label, Act::MuteApp(s.exe.clone(), !s.muted));
-        b.role = Role::Toggle(s.muted);
-        r.cut_left(8.0);
-        let v = if s.muted { 0.0 } else { s.volume };
-        ui.right(&percent(v), r.cut_right(40.0), 12.0, 400, c.dim);
-        r.cut_right(6.0);
-        ui.thin_slider(r.center(r.w, 18.0), 0.0, v, &format!("{} {name}", tr("Volume")), Slide::App(s.exe.clone()));
+        let b = ui.icon_button(r.cut_left(28.0).center(28.0, 28.0), volume_glyph(s.volume, s.muted), &label, Act::MuteApp(s.exe.clone(), !s.muted));
+        (b.role, b.tip) = (Role::Toggle(s.muted), Some(label));
+        r.cut_left(10.0);
+        super::quick::loudness(ui, r, s, &name);
     }
     for (n, w) in list.iter().enumerate() {
         let r = rect(13.0 + (n % 4) as f32 * 236.0, top + (n / 4) as f32 * 176.0, PREVIEW.0, PREVIEW.1);

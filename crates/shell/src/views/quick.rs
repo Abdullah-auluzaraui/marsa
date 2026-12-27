@@ -14,6 +14,14 @@ const TRAY_COLS: usize = 8;
 fn tray(st: &State) -> Vec<usize> {
     st.tray.iter().enumerate().filter(|(_, i)| !i.hidden && !i.of_windows() && i.image.is_some()).map(|(i, _)| i).collect()
 }
+/// The name of an app, how loud it is, and the slider for that below; 42 high.
+pub fn loudness(ui: &mut Ui, mut r: Rect, s: &smooth_platform::audio::Session, name: &str) {
+    let c = ui.c;
+    let mut top = r.cut_top(24.0);
+    ui.right(&if s.muted { tr("Muted").to_string() } else { percent(s.volume) }, top.cut_right(64.0), 11.5, 400, c.dim);
+    ui.text(name, top, 12.5, 600, c.text);
+    ui.thin_slider(r.cut_top(18.0), 0.0, if s.muted { 0.0 } else { s.volume }, name, Slide::App(s.exe.clone()));
+}
 fn brightness(st: &State, ctx: Ctx) -> Option<&smooth_platform::power::Screen> {
     st.screens.iter().find(|s| s.monitor == ctx.monitor).or(st.screens.first())
 }
@@ -156,7 +164,7 @@ fn main(ui: &mut Ui, mut a: Rect) {
         ui.slider(a.cut_top(38.0), s.level, Some(g::SUN), tr("Brightness"), Slide::Brightness(s.monitor));
         a.cut_top(10.0);
     }
-    ui.slider(a.cut_top(38.0), if st.sound.muted { 0.0 } else { st.sound.volume }, Some(volume_glyph(st)), tr("Volume"), Slide::Volume);
+    ui.slider(a.cut_top(38.0), if st.sound.muted { 0.0 } else { st.sound.volume }, Some(volume_glyph(st.sound.volume, st.sound.muted)), tr("Volume"), Slide::Volume);
     a.cut_top(10.0);
 
     let focus = st.timer.as_ref().is_some_and(|t| t.focus);
@@ -402,12 +410,7 @@ pub fn body(ui: &mut Ui, q: Quick) {
                 }
                 ui.spot(i, &format!("{} {name}", if s.muted { tr("Unmute") } else { tr("Mute") }), 9.0, Act::MuteApp(s.exe.clone(), !s.muted)).role = Role::Toggle(s.muted);
                 r.cut_left(12.0);
-                let mut top = r.cut_top(24.0);
-                ui.right(&if s.muted { tr("Muted").to_string() } else { percent(s.volume) }, top.cut_right(64.0), 11.5, 400, c.dim);
-                ui.text(&name, top, 12.5, 600, c.text);
-                let line = r.cut_top(18.0);
-                let v = if s.muted { 0.0 } else { s.volume };
-                ui.thin_slider(line, 0.0, v, &name, Slide::App(s.exe.clone()));
+                loudness(ui, r, s, &name);
             }
         }
         _ => {}
