@@ -3,6 +3,12 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the program was Smooth.
 
+## Next
+
+### New
+
+- *Licences* in the settings, under About, shows what Marsa is made from and under which terms.
+
 ## 0.8.0
 
 ### New

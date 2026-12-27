@@ -66,7 +66,7 @@ cargo build --release
 
 مرسى مبني على [Smooth](https://github.com/fursonek/smooth) لـ [fursonek](https://github.com/fursonek)، ومعدّل عنه منذ ديسمبر 2026. قراءة البطاريات من [Wireless Battery](https://github.com/cngksy/wireless-battery) لـ [cngksy](https://github.com/cngksy)، المبني على [BatteryHub](https://github.com/ferloom/Wireless-Device-Battery-Monitor) لـ Ferloom وkrisgfx9 ([التفاصيل](crates/gear/README.md)). الطقس من [Open-Meteo](https://open-meteo.com) برخصة CC BY 4.0.
 
-الترخيص [GPL-3.0](LICENSE)، والحزم `motion` و`shapes` و`compose` متاحة أيضًا برخصة MIT أو Apache-2.0. المشروع غير تابع لمايكروسوفت ولا لصاحب Smooth.
+الترخيص [GPL-3.0](LICENSE)، وكل المصادر ورخصها في [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). الحزم `motion` و`shapes` و`compose` متاحة أيضًا برخصة MIT أو Apache-2.0. المشروع غير تابع لمايكروسوفت ولا لصاحب Smooth.
 
 </div>
 
@@ -126,4 +126,4 @@ Before sending a change, see [CONTRIBUTING.md](CONTRIBUTING.md) and [DESIGN.md](
 
 Marsa is built on [Smooth](https://github.com/fursonek/smooth) by [fursonek](https://github.com/fursonek), and modified since December 2026. The battery readers come from [Wireless Battery](https://github.com/cngksy/wireless-battery) by [cngksy](https://github.com/cngksy), which builds on [BatteryHub](https://github.com/ferloom/Wireless-Device-Battery-Monitor) by Ferloom and krisgfx9 ([details](crates/gear/README.md)). Weather by [Open-Meteo](https://open-meteo.com), CC BY 4.0.
 
-[GPL-3.0](LICENSE). The `motion`, `shapes` and `compose` crates are also available under MIT or Apache-2.0. Not affiliated with Microsoft or the author of Smooth.
+[GPL-3.0](LICENSE); every source and its licence is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The `motion`, `shapes` and `compose` crates are also available under MIT or Apache-2.0. Not affiliated with Microsoft or the author of Smooth.

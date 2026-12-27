@@ -372,6 +372,14 @@ impl App {
                     util::open(&u);
                 });
             }
+            Act::Licences => {
+                let file = util::data_dir().join("licences.txt");
+                // The program is given to others as a single file, so it carries them inside.
+                match std::fs::write(&file, concat!(include_str!("../../../THIRD_PARTY_NOTICES.md"), "\n\n", include_str!("../../../LICENSE"))) {
+                    Ok(()) => self.act(Act::Url(file.to_string_lossy().into_owned()), at),
+                    Err(e) => self.say(tr("Licences"), &e.to_string()),
+                }
+            }
             Act::Reveal(p) => {
                 self.expect();
                 self.close(false);

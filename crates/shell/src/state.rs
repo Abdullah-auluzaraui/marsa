@@ -250,6 +250,8 @@ pub enum Act {
     Wallpaper(String),
     ScreenDay(i64),
     Url(String),
+    /// What Marsa is made from, and under which terms.
+    Licences,
     Reveal(String),
     Copy(String),
     Town(Town),

@@ -354,6 +354,7 @@ In `%LOCALAPPDATA%\Marsa` (or the folder in `SMOOTH_HOME`):
 | `apps.json`, `icons.bin` | all apps, pins and icons as they were last time, to begin with; read anew 8 and 60 seconds after the start, icons also when their program changes |
 | `timer.json` | there only during an update: the timer that was running |
 | `update.json` | which version ran last, and which one you have been told about |
+| `licences.txt` | written when you open the licences from the settings |
 | `claude.json` | the last plan limits Claude Code reported |
 | `crash.txt` | the last panic, if there was one; it is not sent anywhere |
 
