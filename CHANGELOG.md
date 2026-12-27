@@ -33,6 +33,7 @@ those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the prog
 - In the small song as well, the one to go back to looks out from behind the cover now, in place of the row below.
 - The words are found for many more songs, also for videos with long names, in Arabic and in Latin letters. A remix or a concert
   gets the words of that very recording, in time with it.
+- The ring that lights up while others talk in a call can be turned off in the settings, below *Voice call*.
 - A Discord call shows on the bar about a second after you join, instead of up to five.
 - The settings are sorted anew. Music has a page of its own, *Home panel* is now *Pill*, and the agents of T3 Code are with the limits under *AI*.
   What belongs to another setting sits in the same card, right below it. *Remember what I copy* is under Pill; Privacy leads there.

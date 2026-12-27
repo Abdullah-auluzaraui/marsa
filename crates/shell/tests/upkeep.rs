@@ -58,7 +58,7 @@ const SMALL: &str = "
     general.name general.size general.replace_taskbar general.win_key general.media_keys general.clock general.week_starts_monday general.welcomed general.switcher
     look.theme look.glass look.tint look.accent look.font look.style look.speed look.marquee look.album_colour
     bar.edge bar.order bar.gauges bar.all_screens bar.hide bar.reserve_space bar.magnify bar.labels bar.pins bar.hidden_apps bar.icons bar.start_pins
-    home.keep_music_size home.balance home.focus_minutes home.timer_sound weather.units search.recent search.all_apps
+    home.keep_music_size home.balance home.voice_ring home.focus_minutes home.timer_sound weather.units search.recent search.all_apps
     alerts.do_not_disturb alerts.in_pill alerts.seconds alerts.agents alerts.shots alerts.muted alerts.count feeds.remind_sound games.step_aside games.exes
     ai.t3 ai.sources ai.number ai.count ai.detail ai.warn ai.accounts
     island.status island.apps island.network island.screen-time island.wallpaper";

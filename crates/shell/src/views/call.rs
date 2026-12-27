@@ -23,7 +23,7 @@ const ROWS: usize = 6;
 pub fn face(ui: &mut Ui, r: Rect) {
     let st = ui.st;
     let Some(c) = &st.call else { return };
-    if st.discord.voice {
+    if st.discord.voice && st.cfg.home.voice_ring {
         ui.out.sprites.push(Sprite { key: "halo".into(), r: r.center(r.w + 6.0, r.h + 6.0), draw: Drawn::Halo(ui.c.accent), magnify: false });
     }
     let icon = st.discord_app().and_then(|a| st.icon(&a.id));
