@@ -174,6 +174,7 @@ impl App {
             }
 
             Act::Waiting => {
+                self.set_field(None);
                 let there = self.is_open(&What::Home, at.monitor) && !self.soft;
                 let on = std::mem::replace(&mut self.st.tab, Tab::Notes) == Tab::Notes;
                 self.dirty |= topic::VIEW;
