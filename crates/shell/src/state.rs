@@ -186,6 +186,8 @@ pub enum Act {
     HideApp(String),
     ChooseIcon(String),
     ResetIcon(String),
+    /// Windows side by side, and back.
+    Arrange,
     CloseApp(String),
     EndTask(String),
     EndProcess(u32),

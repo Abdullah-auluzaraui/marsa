@@ -209,6 +209,11 @@ pub fn cursor() -> (i32, i32) {
     }
     (p.x, p.y)
 }
+/// Is the mouse button held that moves windows?
+pub fn dragging() -> bool {
+    let k = if unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0 { VK_RBUTTON } else { VK_LBUTTON };
+    unsafe { GetAsyncKeyState(k.0 as i32) < 0 }
+}
 /// Whether a key was pressed since this was last asked, whoever has the keyboard.
 pub fn pressed(k: VIRTUAL_KEY) -> bool {
     unsafe { GetAsyncKeyState(k.0 as i32) != 0 }

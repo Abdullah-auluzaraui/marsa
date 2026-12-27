@@ -148,6 +148,8 @@ pub struct General {
     pub clock: Clock,
     pub week_starts_monday: bool,
     pub welcomed: bool,
+    /// Windows stay side by side by themselves.
+    pub tile: bool,
     /// Ask GitHub for new versions.
     pub updates: bool,
 }
@@ -290,6 +292,7 @@ impl Default for General {
             clock: Clock::Auto,
             week_starts_monday: true,
             welcomed: false,
+            tile: false,
             updates: true,
         }
     }

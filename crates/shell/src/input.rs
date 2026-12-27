@@ -1008,6 +1008,7 @@ impl App {
                     self.act(if new { Act::NewWindow(id) } else { Act::App(id) }, self.keyboard());
                 }
             }
+            Key::Tile => self.act(Act::Arrange, self.keyboard()),
             Key::Language => self.later(Tick::Language, 150),
             Key::VolumeUp => self.volume(2),
             Key::VolumeDown => self.volume(-2),

@@ -49,6 +49,7 @@ pub enum Tick {
     Windows,
     /// Is anything covering a screen?
     Look,
+    Tile,
     Cover,
     /// Whatever is known from last time may have changed.
     Apps,
@@ -309,6 +310,7 @@ pub struct App {
     /// About updates, from one run to the next.
     memory: Memory,
     /// The pins the order of the apps was made for.
+    pub tiles: crate::tile::Tiles,
     pins_were: Vec<String>,
     quit: bool,
 }
@@ -406,6 +408,7 @@ impl App {
             reveal: false,
             apps_at: None,
             memory: store::load(&crate::update::memory_file()),
+            tiles: Default::default(),
             pins_were: vec![],
             quit: false,
         };
@@ -673,7 +676,9 @@ impl App {
             Tick::Windows => {
                 self.windows();
                 self.look_around();
+                self.keep_tiled(false);
             }
+            Tick::Tile => self.lay_again(),
             Tick::Passing => {
                 if let Some(p) = self.passing.take() {
                     let ours = self.screens.iter().any(|s| s.input == p.holder);
@@ -1126,6 +1131,15 @@ impl App {
             Msg::Tray(e) => self.tray(e),
             Msg::Windows(wins::Change::List) => self.after(Tick::Windows, 40),
             Msg::Windows(wins::Change::Moved) => self.after(Tick::Look, 60),
+            Msg::Windows(wins::Change::Dropped) => {
+                if wins::FOLLOW.load(Relaxed) {
+                    self.after(Tick::Look, 60);
+                }
+                if self.st.cfg.general.tile {
+                    self.windows();
+                    self.keep_tiled(true);
+                }
+            }
             Msg::Windows(wins::Change::Taskbar) => {
                 if !self.run.trial {
                     taskbar::cover();
@@ -2186,6 +2200,9 @@ impl App {
         if g(&was) != g(&now) {
             self.take_over();
             self.look_around();
+        }
+        if now.general.tile && !was.general.tile {
+            self.after(Tick::Windows, 0);
         }
         if was.weather.town != now.weather.town {
             self.st.weather = None;

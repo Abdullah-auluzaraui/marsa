@@ -18,6 +18,8 @@ pub enum Key {
     Quick,
     Tray,
     Search,
+    /// Win+T: windows side by side.
+    Tile,
     /// Win+V: what was copied.
     Clips,
     /// Alt+Tab pressed; true goes backwards.
@@ -203,6 +205,7 @@ impl Machine {
                     _ if !on.win || on.game => None,
                     0x31..=0x39 => Some(Key::App(vk as usize - 0x31, self.shift)),
                     0x41 if !self.shift => Some(Key::Quick),
+                    0x54 if !self.shift => Some(Key::Tile),
                     0x42 if !self.shift => Some(Key::Tray),
                     // Win+Shift+S is a screenshot and stays with Windows.
                     0x53 | 0x51 if !self.shift => Some(Key::Search),
