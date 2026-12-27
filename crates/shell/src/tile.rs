@@ -33,19 +33,21 @@ impl App {
         if list.is_empty() {
             return self.say(tr("There are no windows to arrange here"), "");
         }
-        let back = std::mem::take(&mut self.tiles.back);
-        if !self.st.cfg.general.tile {
-            if back.len() == list.len() && back.iter().all(|b| list.contains(&b.0)) {
-                for (h, l) in &back {
-                    wins::move_to(*h, l);
-                }
-                // Maximising brings a window to the front, over the one that lay there.
-                back.iter().rev().for_each(|b| wins::raise(b.0));
-                wins::activate(back[0].0);
-                return;
-            }
-            self.tiles.back = list.iter().filter_map(|h| Some((*h, wins::stand(*h)?))).collect();
+        if self.st.cfg.general.tile {
+            // Each has its place already; only what was moved away goes back to it.
+            return self.keep_tiled(true);
         }
+        let back = std::mem::take(&mut self.tiles.back);
+        if back.len() == list.len() && back.iter().all(|b| list.contains(&b.0)) {
+            for (h, l) in &back {
+                wins::move_to(*h, l);
+            }
+            // Maximising brings a window to the front, over the one that lay there.
+            back.iter().rev().for_each(|b| wins::raise(b.0));
+            wins::activate(back[0].0);
+            return;
+        }
+        self.tiles.back = list.iter().filter_map(|h| Some((*h, wins::stand(*h)?))).collect();
         self.lay(m, &list);
     }
     fn lay(&mut self, m: isize, list: &[isize]) {
