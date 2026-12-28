@@ -14,6 +14,20 @@ those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the prog
 
 - The panel of a Discord call tells who has also stopped listening from who is only muted.
 
+### Fixed
+
+These come from [Smooth](https://github.com/fursonek/smooth) 0.5.0 and 0.6.0. Thank you to its author and to Daksh Rawat, Yash Rawalkar, Rudy Mizrahi Celekli,
+9050nasser, aakashmutum, D666 and Xiasts!
+
+- Events made in other time zones show at the right time.
+- Events that repeat only in some months or on weekdays, every other week, or on extra dates show on the right days. Those that give their length have one.
+- Start opens only when the Windows key was pressed alone, not after a shortcut with Ctrl, Alt or Shift.
+- "Run as administrator" keeps what a shortcut hands to its program.
+- A copy of more than 500 files is kept whole, up to 2000. Larger ones are left out of the list.
+- Marsa joins WPA3 and older WPA networks, and picks the right adapter when there are two.
+- The brightness of a laptop screen is right on battery and on the charger.
+- Previews of windows come back after the graphics driver was reset.
+
 ## 0.8.4
 
 ### New
