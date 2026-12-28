@@ -443,6 +443,10 @@ impl App {
         a.st.taskbar_pins = a.st.shortcuts.iter().map(|p| p.0.clone()).collect();
         a.mend_pins();
         a.tidy();
+        if a.st.stash.drop_written_codes() {
+            a.unsaved.stash = true;
+            a.after(Tick::Save, 1000);
+        }
         a.look();
         a.windows();
         a.build()?;

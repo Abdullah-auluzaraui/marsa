@@ -597,7 +597,7 @@ fn rows(l: &mut List, p: Page) {
         }
         Page::Privacy => {
             l.section(tr("What stays here"));
-            l.note(tr("There is no account and no tracking. Notes, codes, clipboard and screen time live in one folder on this PC and are never sent anywhere."));
+            l.note(tr("There is no account and no tracking. Notes, clipboard and screen time live in one folder on this PC and are never sent anywhere. Login codes are forgotten when Marsa closes, unless you pin one."));
             if let Some(to) = goal(st, &What::Clips) {
                 l.button(tr("What you copied"), tr("Passwords from password managers are always skipped"), tr("Open settings"), Act::Settings(to));
             }
