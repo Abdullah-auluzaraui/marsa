@@ -112,6 +112,8 @@ pub struct Shown {
     pub tip: Option<Panel>,
     /// An island under the pointer while it is being dragged, and the pointer's place.
     pub held: Option<(Island, f32)>,
+    /// How far the settings were dragged from the middle.
+    pub dragged: (f32, f32),
     pub cargo: Option<Cargo>,
 }
 
@@ -450,6 +452,7 @@ impl Overlay {
         let rect_of = |p: &Panel| {
             let s = views::size(st, &sh, cx.ctx, &p.what);
             match &p.what {
+                What::Settings(_) => layout::middle(cx.ctx, s).offset(shown.dragged.0, shown.dragged.1),
                 w if in_the_middle(w) => layout::middle(cx.ctx, s),
                 What::Menu(_) => layout::at(st, cx.ctx, p.from.x, p.from.y, s),
                 What::Tip(_) if p.over => layout::over(cx.ctx, p.from, s),

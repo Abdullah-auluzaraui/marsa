@@ -266,8 +266,10 @@ pub struct App {
     pub soft: bool,
     /// Whose keyboard it was before a panel took it.
     pub before: isize,
-    active: bool,
+    pub active: bool,
     passing: Option<Passing>,
+    /// The settings, while Alt+Tab is in their place.
+    pub behind: Option<Panel>,
     /// The tab the last song of each app came from, and its title.
     pub heard: HashMap<String, (String, os::tabs::Tab)>,
     /// Something was paused or played here, and the pointer is still there.
@@ -396,6 +398,7 @@ impl App {
             soft: false,
             before: 0,
             passing: None,
+            behind: None,
             heard: HashMap::new(),
             touched: false,
             looking: String::new(),
@@ -870,10 +873,15 @@ impl App {
                     return self.lent();
                 }
                 // Clicking anywhere else closes what is open.
-                if !on && !self.soft && self.shown.panel.is_some() && !matches!(self.panel(), Some(What::Switcher | What::Welcome(_))) {
+                // What is in the middle of the screen is a window of its own, and stays next to the others.
+                if !on && !self.soft && self.panel().is_some_and(|p| !in_the_middle(p)) {
                     self.close(false);
                 } else if !on {
                     self.close_menu();
+                    if matches!(self.panel(), Some(What::Settings(_) | What::Welcome(_))) {
+                        // What is typed now goes elsewhere.
+                        self.set_field(None);
+                    }
                 }
             }
             Ev::Shell(code, h) => self.shell(code, h),
@@ -1765,6 +1773,10 @@ impl App {
             }
         }
         self.covered = covered;
+        // The settings stay open next to other windows, but not on top of a video.
+        if self.shown.panel.as_ref().is_some_and(|p| matches!(p.what, What::Settings(_)) && wins::fullscreen(front) == Some(p.monitor)) {
+            self.close(false);
+        }
         self.aside();
     }
     /// Show as much of the bar on each screen as is wanted there.
@@ -1908,6 +1920,9 @@ impl App {
         let fresh = self.panel() != Some(&what);
         let flows = self.panel().is_some_and(|p| crate::views::flows(&self.st, p, &what));
         let was = std::mem::take(&mut self.soft);
+        if !matches!(self.panel(), Some(What::Settings(_))) {
+            self.shown.dragged = (0.0, 0.0);
+        }
         self.shown.panel = Some(Panel { what: what.clone(), monitor, from: from.unwrap_or(rect(0.0, 0.0, 0.0, 0.0)), over: false });
         self.passing = None;
         self.shown.tip = None;
@@ -2009,6 +2024,12 @@ impl App {
                 self.st.claude_ready = crate::install::claude_ready();
             }
             _ => {}
+        }
+    }
+    /// Another window comes forward: what is open makes room, and the settings stay beside it.
+    pub fn make_room(&mut self) {
+        if !matches!(self.panel(), Some(What::Settings(_))) {
+            self.close(false);
         }
     }
     /// Close what is open. `back`: return the keyboard to whoever had it.
