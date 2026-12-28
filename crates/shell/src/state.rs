@@ -150,6 +150,15 @@ pub enum Field {
     Filter,
     /// The search in what was copied.
     Clips,
+    /// The address of a mailbox, and the password for it.
+    Mail,
+    MailKey,
+}
+impl Field {
+    /// Never shown, read out or copied.
+    pub fn secret(self) -> bool {
+        matches!(self, Field::WifiPassword | Field::MailKey)
+    }
 }
 
 /// Where Windows has everything about it.
@@ -244,6 +253,8 @@ pub enum Act {
     NoteDismiss(u32),
     NotesClear,
     CopyCode,
+    /// Get a password for this mailbox, or leave it.
+    MailLink(Option<String>),
     Day(Date),
     Month,
     EventDelete(usize),
@@ -443,6 +454,7 @@ pub struct Code {
     pub digits: String,
     pub from: String,
     pub copied: bool,
+    pub since: Instant,
     pub until: Instant,
 }
 
@@ -583,6 +595,10 @@ pub struct State {
     /// The threads of T3 Code, once they are known.
     pub agents: Option<Vec<Agent>>,
     pub code: Option<Code>,
+    /// How it stands with each mailbox; one that is not here is being connected.
+    pub mail: HashMap<String, os::mail::News>,
+    /// The mailbox a password is being fetched for. It is taken when it is copied.
+    pub linking: Option<String>,
     pub shot: Option<Shot>,
     pub volume_until: Option<Instant>,
     pub back: Option<Back>,
@@ -694,6 +710,8 @@ impl State {
             notes_denied: false,
             toast: None,
             code: None,
+            mail: HashMap::new(),
+            linking: None,
             shot: None,
             volume_until: None,
             back: None,

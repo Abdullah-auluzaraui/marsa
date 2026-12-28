@@ -153,7 +153,10 @@ fn whole(st: &State, i: Island, folded: bool) -> Option<(String, Act)> {
                 let (who, does) = super::call::comings(&st.comings.as_ref()?.what);
                 (format!("{who} {does}"), Act::Toggle(What::Call))
             }
-            Pill::Code => (format!("{}: {}", tr("Copy"), st.code.as_ref()?.digits), Act::CopyCode),
+            Pill::Code => {
+                let k = st.code.as_ref()?;
+                (format!("{}: {}, {}", tr("Copy"), k.digits, k.from), Act::CopyCode)
+            }
             Pill::Media => (st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))?, Act::Toggle(What::Home)),
             Pill::Next(title, _) => (title, Act::Toggle(What::Calendar)),
             Pill::Back => (tr("Open apps again after a restart").into(), Act::Toggle(What::Home)),
@@ -972,6 +975,9 @@ fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
             let Some(k) = &st.code else { return };
             f.gap(18.0);
             f.icon(g::KEY, 14.0, c.dim);
+            f.gap(9.0);
+            let w = f.sh.measure(&k.from, 12.5, 400, None).0.min(110.0).ceil() + 1.0;
+            f.add(w, |ui, r| ui.text(&k.from, r, 12.5, 400, c.dim));
             f.gap(9.0);
             f.text(&spaced(&k.digits), 16.0, 600, c.text);
             f.gap(10.0);

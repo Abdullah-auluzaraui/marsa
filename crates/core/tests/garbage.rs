@@ -112,6 +112,19 @@ fn plan_limits() {
 }
 
 #[test]
+fn letters() {
+    use smooth_core::mail;
+    let whole = "From: =?utf-8?B?2KPYqNi02LE=?= <a@b.example>\r\nSubject: Your code\r\nContent-Type: multipart/alternative; boundary=\"x\"\r\n\r\n--x\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n=D8=B1 1=\r\n2\r\n--x\r\nContent-Type: text/html\r\n\r\n<style>a</style><p a=\">\">Your code: <!-- x -->482&nbsp;913</p>\r\n--x--";
+    feed(&[whole], |t| {
+        let l = mail::read(t.as_bytes());
+        l.texts.iter().for_each(|x| drop(codes::in_letter(&l.subject, x)));
+    });
+    feed(&["28-Dec-2026 09:10:11 +0300", "a.b@gmail.com", "abcd efgh ijkl mnop"], |t| {
+        let _ = (mail::arrived(t), mail::address(t).as_deref().and_then(mail::provider), mail::key(t));
+    });
+}
+
+#[test]
 fn answers_of_programs() {
     feed(&["Current week (all models): 28% used · day 3 of 7 · resets Jan 2, 6:30am (Asia/Riyadh)"], |t| {
         let _ = usage::claude_says(&serde_json::json!({ "local_command": "usage", "result": t }).to_string(), 1_798_000_000, 10_800);
@@ -125,7 +138,9 @@ fn typed_text() {
         let _ = (quickadd::parse(t, today), quickadd::duration(t));
     });
     feed(&["2*(3+4)^2/sqrt(2)", "15% of 80", "-2^-3^2", "1,500 + ١٥٪"], |t| drop(calc::eval(t).map(calc::show)));
-    feed(&["Your code is 482 913", "Kod: 4829-13, ważny 5 minut", "G-482913 is your verification code", "كود الخصم هو 5050، رمز:4417 بطاقة:*8812"], |t| drop(codes::find(t)));
+    feed(&["Your code is 482 913", "Kod: 4829-13, ważny 5 minut", "G-482913 is your verification code", "كود الخصم هو 5050، رمز:4417 بطاقة:*8812"], |t| {
+        let _ = (codes::find(t), codes::in_letter("", t));
+    });
     feed(&["yt lo fi", "github.com/x?a=b", "wiki Łódź", "لهفاعلا"], |t| {
         let _ = (search::score(t, "Visual Studio Code"), search::score("code", t), search::best(&search::readings(t), t), search::shortcut(t), search::as_url(t), search::encode(t));
     });

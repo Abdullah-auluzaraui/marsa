@@ -10,8 +10,15 @@ those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the prog
 - The pill says who joins or leaves your Discord call. When only you are left, it says so and offers to leave.
   It knows this only while the server of the room is the one open in Discord. Turn it off in the settings, below *Voice call*.
 
+- Login codes from your mail show up in the pill. In the settings, under *Notifications*, type your Gmail, iCloud or Yahoo address: the page for
+  app passwords opens, you copy the new password, and Marsa does the rest. The account needs 2-step verification. Marsa reads new messages only to
+  find a code, changes nothing in the mailbox and keeps no message. Outlook does not let programs in this way, so it is not there yet.
+
 ### Better
 
+- The pill says who a login code is from.
+- A login code also shows up when it comes from an app you have muted, and once more when you leave a full-screen window that hid it.
+- Login codes leave the clipboard history after 15 minutes, unless you pin them.
 - The panel of a Discord call tells who has also stopped listening from who is only muted.
 
 ## 0.8.4

@@ -69,6 +69,15 @@ impl App {
                 return;
             }
         }
+        // The password somebody has just fetched for Marsa. It is not to stay anywhere else.
+        if let (StashKind::Text(t), Some(_)) = (&c.kind, &self.st.linking) {
+            if let Some(k) = smooth_core::mail::key(t) {
+                if !self.run.hands_off {
+                    clipboard::clear(self.link_host());
+                }
+                return self.link_mail(&k);
+            }
+        }
         if !self.st.cfg.feeds.clipboard {
             return;
         }

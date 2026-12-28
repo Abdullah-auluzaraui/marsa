@@ -285,6 +285,18 @@ small, so `feeds::video` looks for the video on its page of results, by the same
 of the video is shown as soon as it is there, and gives way to the cover of the song if there is one. Older videos have that picture only
 at 480×360 with black bars, which `Pixels::without_bars` takes off.
 
+## Login codes from mail
+
+`platform/mail.rs` keeps one connection to each mailbox (IMAP over TLS, with the encryption of Windows) and sleeps until the server speaks up (`IDLE`).
+Only messages that come while it watches are fetched, not more than their first 150 KB, and the mailbox is opened read-only. The words stay on that
+thread: `core/mail.rs` turns a message into text, `codes::in_letter` finds the code, and only that and the sender go on. A wrong code is worse than
+none, so it wants a word for codes beside the number, and a letter that is about signing in.
+
+The password is one the provider makes for a single program, kept in the Credential Manager. Signing in through the browser was left out: Google
+allows it to an unchecked program for 100 people, ever, and the check costs money every year. Outlook takes nothing else, so it needs Marsa to be
+registered at Microsoft first. While a mailbox waits for its password, for ten minutes at most, `copied` takes sixteen letters in the right groups
+from the clipboard, empties it, and keeps them out of the history.
+
 ## Notification-area icons
 
 Programs send their icons to the window of class `Shell_TrayWnd`. Marsa has one of the same name in front of Explorer's, reads each request, and

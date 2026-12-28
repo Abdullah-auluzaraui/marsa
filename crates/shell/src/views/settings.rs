@@ -184,6 +184,41 @@ impl List<'_, '_, '_> {
             }
         }
     }
+    fn mailbox(&mut self, a: &str) {
+        use smooth_platform::mail::News;
+        let st = self.ui.st;
+        if st.linking.as_deref() == Some(a) {
+            let w = (self.a.w - 32.0) * 0.36;
+            if let Some(q) = self.row(a, tr("Waiting for the app password"), w + 40.0) {
+                self.ui.icon_button(rect(q.right() - 30.0, q.cy() - 15.0, 30.0, 30.0), g::CLOSE, tr("Cancel"), Act::MailLink(None));
+                self.ui.field(rect(q.right() - w - 40.0, q.cy() - 17.0, w, 34.0), Field::MailKey, tr("Or paste it here"), None, 13.0);
+            }
+            return;
+        }
+        let k = a.to_string();
+        let remove = Act::Set(Rc::new(move |c| c.alerts.mail.retain(|x| *x != k)));
+        let now = match st.mail.get(a) {
+            Some(News::Refused) => {
+                let (again, gone) = (tr("Connect again"), tr("Remove"));
+                let w = [again, gone].map(|s| self.ui.p.measure(s, 13.0, 600) + 32.0);
+                if let Some(mut q) = self.row(a, tr("The password is not accepted"), w[0] + w[1] + 8.0) {
+                    let mut place = |w| {
+                        let r = q.cut_right(w);
+                        q.cut_right(8.0);
+                        rect(r.x, r.cy() - 16.0, w, 32.0)
+                    };
+                    let (r, s) = (place(w[0]), place(w[1]));
+                    self.ui.button(r, None, again, Kind::Primary, Act::MailLink(Some(a.into()))).detail = a.into();
+                    self.ui.button(s, None, gone, Kind::Normal, remove).detail = a.into();
+                }
+                return;
+            }
+            Some(News::Lost) => tr("Out of reach; tried again by itself"),
+            Some(_) => tr("Connected"),
+            None => tr("Connecting…"),
+        };
+        self.button(a, now, tr("Remove"), remove);
+    }
     fn note(&mut self, s: &str) {
         let w = self.a.w - 8.0;
         let h = self.ui.p.shared().measure(s, 12.5, 400, Some(w)).1;
@@ -415,7 +450,23 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Show in the pill"), "", cfg.alerts.in_pill, |c| c.alerts.in_pill ^= true);
             l.toggle(tr("Count on the bar"), tr("Beside the clock; a click shows them"), cfg.alerts.count, |c| c.alerts.count ^= true);
             l.section(tr("Login codes"));
-            l.toggle(tr("Offer login codes"), tr("A code from a message is one click from the clipboard"), cfg.alerts.codes, |c| c.alerts.codes ^= true);
+            l.family(|l| {
+                l.toggle(tr("Offer login codes"), tr("A code from a message is one click from the clipboard"), cfg.alerts.codes, |c| c.alerts.codes ^= true);
+                if !cfg.alerts.codes {
+                    return;
+                }
+                let known = cfg.alerts.mail.iter();
+                let new = st.linking.iter().filter(|a| !cfg.alerts.mail.contains(a));
+                known.chain(new).for_each(|a| l.mailbox(a));
+                if st.linking.is_none() {
+                    l.field(tr("Codes from your mail"), tr("Gmail, iCloud or Yahoo"), Field::Mail, "name@gmail.com");
+                }
+            });
+            if cfg.alerts.codes && st.linking.is_some() {
+                l.note(tr(
+                    "On the page that has opened in your browser, create an app password, call it Marsa and copy it. Marsa takes it from the clipboard by itself. If the page has no app passwords, turn on 2-step verification for your account first.",
+                ));
+            }
             if !cfg.alerts.muted.is_empty() {
                 l.section(tr("Muted programs"));
             }
@@ -602,7 +653,7 @@ fn rows(l: &mut List, p: Page) {
                 l.button(tr("What you copied"), tr("Passwords from password managers are always skipped"), tr("Open settings"), Act::Settings(to));
             }
             l.section(tr("What goes online"));
-            l.note(tr("GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub, clear covers (the title and the artist go to Apple and YouTube), the words of songs (the same goes to LRCLIB), exchange rates (Exchange Rate API, without what you type). Web searches open in your browser."));
+            l.note(tr("GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub, clear covers (the title and the artist go to Apple and YouTube), the words of songs (the same goes to LRCLIB), exchange rates (Exchange Rate API, without what you type), and the mailboxes you add (Gmail, iCloud or Yahoo; Marsa looks for login codes on this PC, keeps no message and sends nothing on). Web searches open in your browser."));
             l.button(tr("Your data"), "", tr("Open folder"), Act::Url(smooth_platform::util::data_dir().to_string_lossy().into_owned()));
         }
         Page::About => {

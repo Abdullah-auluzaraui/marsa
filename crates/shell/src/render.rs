@@ -224,6 +224,14 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Start
         }
         "code" => What::Code,
+        "mail" | "mail-link" => {
+            use os::mail::News;
+            let all = [("demo@gmail.com", Some(News::On)), ("demo@icloud.com", Some(News::Refused)), ("demo@yahoo.com", None)];
+            st.cfg.alerts.mail = all.iter().map(|a| a.0.into()).collect();
+            st.mail = all.into_iter().filter_map(|(a, n)| Some((a.to_string(), n?))).collect();
+            st.linking = (name == "mail-link").then(|| "demo@icloud.com".into());
+            What::Settings(page("alerts")?)
+        }
         "update" | "updating" | "updated" | "stuck" => {
             st.update = new_version(name != "updated");
             match name {
@@ -790,7 +798,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
             3000,
         ),
     ];
-    st.code = Some(Code { digits: "482913".into(), from: say("Messages", "الرسائل").into(), copied: false, until: Instant::now() + Duration::from_secs(60) });
+    st.code = Some(Code { digits: "482913".into(), from: say("Messages", "الرسائل").into(), copied: false, since: Instant::now(), until: Instant::now() + Duration::from_secs(60) });
     for (t, k) in [
         (500, StashKind::Text("https://www.rust-lang.org/learn".into())),
         (90, StashKind::Files(vec![r"C:\Windows\notepad.exe".into(), "b".into()])),

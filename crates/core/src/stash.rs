@@ -210,6 +210,13 @@ impl Stash {
         self.items = keep;
         images(&gone)
     }
+    /// A login code is of no use for long, and nobody else's business. `true` when one has gone; pinned ones stay.
+    pub fn forget_codes(&mut self, now: i64) -> bool {
+        const KEPT: i64 = 15 * 60;
+        let n = self.items.len();
+        self.items.retain(|i| i.pinned || !matches!(i.kind, StashKind::Code { .. }) || now - i.at < KEPT);
+        self.items.len() < n
+    }
     /// Pinned things survive.
     pub fn clear(&mut self) -> Vec<String> {
         let (keep, gone) = std::mem::take(&mut self.items).into_iter().partition(|i| i.pinned);
@@ -286,6 +293,18 @@ mod tests {
         assert!(s.push(image(3), 3, big).is_empty(), "what is pinned does not count");
         assert_eq!(s.push(image(4), 4, big), ["2.png"]);
         assert_eq!(s.push(image(5), 5, Some(Picture { bytes: Stash::PICTURE_BYTES * 2, ..SHOT })), ["3.png", "4.png"], "the newest stays, whatever it weighs");
+    }
+    #[test]
+    fn codes_do_not_stay() {
+        let code = |c: &str| StashKind::Code { code: c.into(), from: "a".into() };
+        let mut s = Stash::default();
+        s.push(text("a"), 0, None);
+        s.push(code("1111"), 0, None);
+        s.items[0].pinned = true;
+        s.push(code("2222"), 0, None);
+        s.push(code("3333"), 600, None);
+        assert!(!s.forget_codes(899) && s.forget_codes(900) && !s.forget_codes(901));
+        assert_eq!(s.items.iter().map(|i| i.kind.clone()).collect::<Vec<_>>(), [code("3333"), code("1111"), text("a")]);
     }
     #[test]
     fn a_picture_stays_a_screenshot() {

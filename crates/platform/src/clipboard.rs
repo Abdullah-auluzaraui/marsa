@@ -47,6 +47,11 @@ pub fn owner_program() -> Option<String> {
     let h = unsafe { GetClipboardOwner() }.ok()?;
     crate::util::process_path(crate::wins::pid(h))
 }
+pub fn clear(owner: isize) {
+    if let Some(_open) = Open::new(owner) {
+        let _ = unsafe { EmptyClipboard() };
+    }
+}
 /// Ask to be told, through `WM_CLIPBOARDUPDATE`, when the clipboard changes.
 pub fn watch(h: isize) {
     unsafe {

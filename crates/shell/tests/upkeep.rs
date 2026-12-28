@@ -40,6 +40,7 @@ const TOLD: &[(&str, &str, &str)] = &[
     ("search.engine", "بحث في التطبيقات والملفات والويب", "Search for apps, files and the web"),
     ("search.files", "بحث في التطبيقات والملفات والويب", "Search for apps, files and the web"),
     ("alerts.codes", "رموز التحقق", "login codes"),
+    ("alerts.mail", "رموز الدخول من بريدك", "Login codes from your mail"),
     ("feeds.github", "مساهمات GitHub", "GitHub contributions"),
     ("feeds.calendars", "التقاويم", "calendars"),
     ("feeds.remind", "تذكير إذا حان موعد", "a reminder when"),
@@ -77,8 +78,20 @@ const ASKED: &[(&str, &str)] = &[
     ("i.ytimg.com", "YouTube"),
 ];
 /// Addresses that only open in the browser, or stand in a sample picture.
-const OPENED: &[&str] =
-    &["www.google.com", "duckduckgo.com", "www.bing.com", "search.brave.com", "en.wikipedia.org", "stackoverflow.com", "crates.io", "www.rust-lang.org", "www.exchangerate-api.com"];
+const OPENED: &[&str] = &[
+    "www.google.com",
+    "duckduckgo.com",
+    "www.bing.com",
+    "search.brave.com",
+    "en.wikipedia.org",
+    "stackoverflow.com",
+    "crates.io",
+    "www.rust-lang.org",
+    "www.exchangerate-api.com",
+    "myaccount.google.com",
+    "account.apple.com",
+    "login.yahoo.com",
+];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")

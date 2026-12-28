@@ -270,6 +270,17 @@ impl App {
                 }
             }
 
+            Act::MailLink(address) => {
+                self.st.linking = address;
+                self.st.drafts.remove(&Field::MailKey);
+                self.dirty |= topic::VIEW;
+                if let Some(p) = self.st.linking.as_deref().and_then(smooth_core::mail::provider) {
+                    self.later(Tick::Unlink, 10 * 60_000);
+                    self.act(Act::Url(p.keys.into()), at);
+                    self.say(tr("Create a password there and copy it"), tr("Marsa takes it from there by itself"));
+                }
+            }
+
             Act::Day(d) => {
                 self.st.day = d;
                 self.dirty |= topic::VIEW;
@@ -690,6 +701,20 @@ impl App {
                     });
                 }
             }
+            Field::Mail => match smooth_core::mail::address(&text) {
+                Some(a) if smooth_core::mail::provider(&a).is_some() => {
+                    clear(self);
+                    self.set_field(None);
+                    self.act(Act::MailLink(Some(a)), self.keyboard());
+                }
+                Some(_) => self.say(tr("Only Gmail, iCloud and Yahoo work for now"), ""),
+                None => {}
+            },
+            Field::MailKey => match smooth_core::mail::key(&text) {
+                Some(k) => self.link_mail(&k),
+                None if !text.is_empty() => self.say(tr("That is not an app password"), tr("It has sixteen letters")),
+                None => {}
+            },
             Field::Limits => {
                 // Explorer copies paths in quotes.
                 let from = text.trim().trim_matches('"').to_string();

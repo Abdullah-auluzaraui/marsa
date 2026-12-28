@@ -96,6 +96,8 @@ pub enum Tick {
     Wallpaper,
     Display,
     Trim,
+    /// Nobody has fetched the password for the mailbox.
+    Unlink,
     /// The second click of a double click on a tray icon did not come.
     TrayClick,
     /// Is the menu of a tray icon still open?
@@ -299,6 +301,13 @@ pub struct App {
     rates_at: Option<Instant>,
     /// The last notification shown, and when.
     said: (String, Instant),
+    /// The mailboxes that are watched, and the one that was just added.
+    mails: HashMap<String, os::mail::Watch>,
+    joined: Option<String>,
+    /// The last code on offer, and when it came.
+    offered: (String, Instant),
+    /// The code that ran out while something covered every screen.
+    missed: Option<Code>,
     /// How many times in a row the screens could not be set up.
     failed: u32,
     pub tray_click: Option<(usize, Instant)>,
@@ -415,6 +424,10 @@ impl App {
             soon: vec![],
             rates_at: None,
             said: (String::new(), Instant::now()),
+            mails: HashMap::new(),
+            joined: None,
+            offered: (String::new(), Instant::now()),
+            missed: None,
             failed: 0,
             tray_click: None,
             lent: None,
@@ -452,6 +465,7 @@ impl App {
         os::wallpaper::watch(a.link.post(Msg::NewWallpaper));
         os::apps::watch_links(a.link.post(Msg::Relinked));
         a.watch_downs();
+        a.watch_mail();
         // With the list from last time there is no hurry, and everything else that starts now has less to wait for.
         a.after(Tick::Apps, if a.st.apps.is_empty() { 0 } else { 8000 });
         a.after(Tick::Icons, 60_000);
@@ -687,6 +701,9 @@ impl App {
                 self.power();
                 self.language();
                 self.screen_time();
+                if self.st.stash.forget_codes(util::now()) {
+                    self.forget_pictures(vec![]);
+                }
                 self.after(Tick::Minute, (60 - self.st.now.rem_euclid(60)) as u64 * 1000 + 20);
             }
             Tick::Second => {
@@ -711,7 +728,8 @@ impl App {
                     self.st.toast = None;
                 }
                 if self.st.code.as_ref().is_some_and(|c| c.until <= now) {
-                    self.st.code = None;
+                    let hidden = self.hidden();
+                    self.missed = self.st.code.take().filter(|c| !c.copied && hidden);
                     if self.soft && self.panel() == Some(&What::Code) {
                         self.close(false);
                     }
@@ -842,6 +860,10 @@ impl App {
             Tick::Restyle => self.restyle(),
             Tick::Wallpaper => self.wallpaper(),
             Tick::Display => self.rebuild(),
+            Tick::Unlink => {
+                self.st.linking = None;
+                self.dirty |= topic::VIEW;
+            }
             Tick::Trim => {
                 if self.shown.panel.is_none() {
                     self.thin_out();
@@ -901,6 +923,7 @@ impl App {
                     self.later(t, 8000);
                 }
                 let _ = self.to.net.send(net::Cmd::Refresh);
+                self.mails.values().for_each(|m| m.wake());
             }
             Ev::Visible(on) => {
                 self.screen_time();
@@ -1193,6 +1216,7 @@ impl App {
                 self.dirty |= topic::PRIVACY;
             }
             Msg::Notes(e) => self.notes(e),
+            Msg::Mail((address, news)) => self.mail(address, news),
             Msg::Tray(e) => self.tray(e),
             Msg::Windows(wins::Change::List) => self.after(Tick::Windows, 40),
             Msg::Windows(wins::Change::Moved) => self.after(Tick::Look, 60),
@@ -1755,7 +1779,18 @@ impl App {
             }
         }
         self.covered = covered;
+        if self.missed.is_some() && !self.hidden() {
+            // Most codes are good for ten minutes.
+            if let Some(c) = self.missed.take().filter(|c| c.since.elapsed() < Duration::from_secs(600) && self.st.code.is_none()) {
+                self.st.code = Some(Code { until: Instant::now() + CODE, ..c });
+                self.dirty |= topic::PILL;
+            }
+        }
         self.aside();
+    }
+    /// Nobody can see the pill.
+    fn hidden(&self) -> bool {
+        self.screens.iter().all(|s| self.covered.contains(&s.m.id))
     }
     /// Show as much of the bar on each screen as is wanted there.
     pub fn aside(&mut self) {
@@ -2029,6 +2064,7 @@ impl App {
     pub fn forget_password(&mut self) {
         self.st.wifi_ask = None;
         self.st.drafts.remove(&Field::WifiPassword);
+        self.st.drafts.remove(&Field::MailKey);
     }
     pub fn close_menu(&mut self) {
         if self.shown.menu.take().is_some() {
@@ -2072,7 +2108,7 @@ impl App {
                 // Pictures of people go when their messages do.
                 let notes = &self.st.notes;
                 self.st.icons.borrow_mut().retain(|k, _| k.strip_prefix(FACE).is_none_or(|p| notes.iter().any(|n| n.face.as_ref().is_some_and(|f| f.path == p))));
-                let fresh: Vec<_> = self.st.notes.iter().filter(|n| new.contains(&n.id) && !self.st.cfg.alerts.muted.contains(&n.aumid)).cloned().collect();
+                let fresh: Vec<_> = self.st.notes.iter().filter(|n| new.contains(&n.id)).cloned().collect();
                 for n in fresh.into_iter().rev() {
                     self.toast(n);
                 }
@@ -2085,6 +2121,11 @@ impl App {
     }
     /// Let the pill say something.
     pub fn toast(&mut self, n: notify::Note) {
+        // A muted app has nothing to say, except for a code: that is waited for.
+        let code = self.st.cfg.alerts.codes.then(|| smooth_core::codes::find(&format!("{}\n{}", n.title, n.body))).flatten();
+        if code.is_none() && self.st.cfg.alerts.muted.contains(&n.aumid) {
+            return;
+        }
         // The same thing said twice: by a program and by the phone, or as a balloon that Windows
         // turns into a notification.
         let text = format!("{}\n{}", n.title, n.body);
@@ -2098,19 +2139,84 @@ impl App {
             return;
         }
         let secs = Duration::from_secs(self.st.cfg.alerts.seconds as u64);
-        if self.st.cfg.alerts.codes {
-            if let Some(d) = smooth_core::codes::find(&format!("{}\n{}", n.title, n.body)) {
-                let from = if n.title.is_empty() { n.app.clone() } else { n.title.clone() };
-                self.keep(StashKind::Code { code: d.clone(), from: from.clone() });
-                self.st.code = Some(Code { digits: d, from, copied: false, until: Instant::now() + CODE });
-                self.dirty |= topic::PILL;
-                return;
-            }
+        if let Some(d) = code {
+            return self.offer_code(d, if n.title.is_empty() { n.app } else { n.title });
         }
         if self.st.cfg.alerts.in_pill && !self.quiet() {
             self.st.toast = Some(Toast { note: n, until: Instant::now() + secs, to: To::Sender });
             self.dirty |= topic::NOTES;
         }
+    }
+    fn offer_code(&mut self, digits: String, from: String) {
+        // The same one can come twice: as mail, and as the notification of a mail program.
+        const TWICE: Duration = Duration::from_secs(60);
+        if [&self.st.code, &self.missed].into_iter().flatten().any(|c| c.digits == digits) || self.offered.0 == digits && self.offered.1.elapsed() < TWICE {
+            return;
+        }
+        self.offered = (digits.clone(), Instant::now());
+        self.keep(StashKind::Code { code: digits.clone(), from: from.clone() });
+        self.missed = None;
+        self.st.code = Some(Code { digits, from, copied: false, since: Instant::now(), until: Instant::now() + CODE });
+        self.dirty |= topic::PILL;
+    }
+    /// Watch the mailboxes of the settings, and no others.
+    fn watch_mail(&mut self) {
+        let a = &self.st.cfg.alerts;
+        let wanted = if a.codes { a.mail.clone() } else { vec![] };
+        self.mails.retain(|a, _| wanted.contains(a));
+        self.st.mail.retain(|a, _| wanted.contains(a));
+        for a in wanted {
+            if self.mails.contains_key(&a) || self.st.mail.contains_key(&a) {
+                continue;
+            }
+            // The settings may have been written by hand.
+            let known = smooth_core::mail::address(&a).filter(|x| *x == a).and_then(|a| smooth_core::mail::provider(&a));
+            match (known, os::vault::read(&a)) {
+                (Some(p), Some(k)) => drop(self.mails.insert(a.clone(), os::mail::watch(&a, k, p.server, self.link.post(Msg::Mail)))),
+                _ => drop(self.st.mail.insert(a, os::mail::News::Refused)),
+            }
+        }
+    }
+    /// Here is the password for the mailbox that waits for one.
+    pub fn link_mail(&mut self, key: &str) {
+        let Some(a) = self.st.linking.take() else { return };
+        self.st.drafts.remove(&Field::MailKey);
+        if self.st.field == Some(Field::MailKey) {
+            self.set_field(None);
+        }
+        self.dirty |= topic::VIEW;
+        if let Err(e) = os::vault::keep(&a, key) {
+            return self.say(tr("That did not work"), &e.message());
+        }
+        self.mails.remove(&a);
+        self.st.mail.remove(&a);
+        self.joined = Some(a.clone());
+        if self.st.cfg.alerts.mail.contains(&a) {
+            self.watch_mail();
+        } else {
+            self.set(|c| c.alerts.mail.push(a));
+        }
+    }
+    fn mail(&mut self, address: String, news: os::mail::News) {
+        use os::mail::News;
+        // It may have been removed in the meantime.
+        if !self.mails.contains_key(&address) {
+            return;
+        }
+        if let News::Code { digits, from } = news {
+            return self.offer_code(digits, if from.is_empty() { address } else { from });
+        }
+        let new = self.joined.as_ref() == Some(&address);
+        match news {
+            News::On if new => self.say(tr("Connected"), &address),
+            News::Refused => self.say(tr("The mailbox does not take the password"), &address),
+            _ => {}
+        }
+        if news != News::Lost {
+            self.joined = self.joined.take().filter(|_| !new);
+        }
+        self.st.mail.insert(address, news);
+        self.dirty |= topic::VIEW;
     }
     /// Who came to the call or left it.
     fn comings(&mut self, what: discord::News) {
@@ -2146,10 +2252,8 @@ impl App {
             tray::Event::Balloon { hwnd, title, body } => {
                 let exe = self.st.tray.iter().find(|i| i.hwnd == hwnd).and_then(|i| util::process_path(tray::owner_pid(i))).unwrap_or_default();
                 let id = self.st.apps.iter().find(|a| a.target.eq_ignore_ascii_case(&exe)).map_or(exe, |a| a.id.clone());
-                if !self.st.cfg.alerts.muted.contains(&id) {
-                    let app = self.st.app_name(&id);
-                    self.toast(notify::Note { id: 0, app, aumid: id, title, body, at: util::now(), face: None });
-                }
+                let app = self.st.app_name(&id);
+                self.toast(notify::Note { id: 0, app, aumid: id, title, body, at: util::now(), face: None });
             }
         }
     }
@@ -2407,6 +2511,10 @@ impl App {
         }
         if was.alerts.agents != now.alerts.agents {
             self.after(Tick::Agents, 0);
+        }
+        if (was.alerts.codes, &was.alerts.mail) != (now.alerts.codes, &now.alerts.mail) {
+            was.alerts.mail.iter().filter(|a| !now.alerts.mail.contains(a)).for_each(|a| os::vault::forget(a));
+            self.watch_mail();
         }
         if was.ai != now.ai {
             self.after(Tick::Limits, 0);

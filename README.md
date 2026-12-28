@@ -13,6 +13,7 @@
 **الكبسولة**
 
 - كبسولة وسط الشريط للموسيقى والمؤقت والإشعارات ورموز التحقق. اضغطها تفتح لك المهام، واضغط الساعة تفتح لك التقويم.
+- رموز الدخول من بريدك (Gmail وiCloud وYahoo) تطلع لك في الكبسولة أول ما توصل، وتنسخها بضغطة.
 - تنزيلات المتصفح تطلع فيها وهي توصل، وتذكير إذا حان موعد في التقويم.
 
 **الصوت**
@@ -64,7 +65,7 @@
 
 ## الخصوصية
 
-بدون حساب وبدون تتبع، وبياناتك تبقى على جهازك. يتصل مرسى بـ GitHub ليشوف التحديثات، ويقرأ حدود Claude من Claude Code اللي عندك، وتقدر توقف الاثنين. مكالمة ديسكورد يقرأها من نافذته على جهازك بدون تسجيل دخول، وتقدر توقفها من الإعدادات. ولتنبيه «أنت مكتوم» يقرأ مستوى صوت المايك فقط وما يسجّل شيء. الطقس والتقاويم ومساهمات GitHub والأغلفة الواضحة للأغاني وكلماتها وتحويل العملات مطفية إلى أن تشغّلها، والأغلفة ترسل اسم الأغنية والفنان إلى Apple وYouTube، والكلمات ترسلهما إلى LRCLIB، وأسعار العملات تجي من Exchange Rate API بدون ما يعرف وش كتبت.
+بدون حساب وبدون تتبع، وبياناتك تبقى على جهازك. يتصل مرسى بـ GitHub ليشوف التحديثات، ويقرأ حدود Claude من Claude Code اللي عندك، وتقدر توقف الاثنين. مكالمة ديسكورد يقرأها من نافذته على جهازك بدون تسجيل دخول، وتقدر توقفها من الإعدادات. ولتنبيه «أنت مكتوم» يقرأ مستوى صوت المايك فقط وما يسجّل شيء. الطقس والتقاويم ومساهمات GitHub والأغلفة الواضحة للأغاني وكلماتها وتحويل العملات مطفية إلى أن تشغّلها، والأغلفة ترسل اسم الأغنية والفنان إلى Apple وYouTube، والكلمات ترسلهما إلى LRCLIB، وأسعار العملات تجي من Exchange Rate API بدون ما يعرف وش كتبت. وإذا ربطت بريدك في Gmail أو iCloud أو Yahoo يقرأه مرسى مباشرة من جهازك وبدون ما يغيّر فيه شيء، يدوّر رمز الدخول بس، وما يحفظ أي رسالة. وكلمة المرور الخاصة بمرسى محفوظة في خزنة ويندوز.
 
 ## للمطورين
 
@@ -114,6 +115,7 @@ A replacement taskbar for Windows 11, built for Arabic and right-to-left, and it
 **The pill**
 
 - A pill in the middle of the bar for music, timers, notifications and login codes. Click it for your tasks, and click the clock for your calendar.
+- Login codes from your mail (Gmail, iCloud and Yahoo) show up in the pill as they arrive, one click from the clipboard.
 - Downloads of your browser show in it as they come in, and a reminder when something in your calendar is due.
 
 **Sound**
@@ -155,7 +157,7 @@ To remove Marsa, use *Installed apps* in Windows settings.
 
 ## Privacy
 
-No account, no tracking, and your data stays on your computer. Marsa checks GitHub for updates and reads your Claude limits through your own Claude Code; you can turn both off. A Discord call is read from its window on your computer, with nothing to sign in to; you can turn that off in the settings. To tell you that you are muted it only looks at how loud your microphone is, and records nothing. Weather, calendars, GitHub contributions, clear covers, the words of songs and currency conversion are off until you turn them on; the covers send the title and the artist to Apple and YouTube, the words send them to LRCLIB, and exchange rates come from Exchange Rate API without telling it what you type.
+No account, no tracking, and your data stays on your computer. Marsa checks GitHub for updates and reads your Claude limits through your own Claude Code; you can turn both off. A Discord call is read from its window on your computer, with nothing to sign in to; you can turn that off in the settings. To tell you that you are muted it only looks at how loud your microphone is, and records nothing. Weather, calendars, GitHub contributions, clear covers, the words of songs and currency conversion are off until you turn them on; the covers send the title and the artist to Apple and YouTube, the words send them to LRCLIB, and exchange rates come from Exchange Rate API without telling it what you type. If you add a mailbox at Gmail, iCloud or Yahoo, your computer reads it directly and changes nothing in it; Marsa only looks for a login code and keeps no message. The password made for Marsa stays in the credential vault of Windows.
 
 ## Building
 

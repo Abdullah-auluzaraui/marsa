@@ -276,6 +276,8 @@ pub struct Alerts {
     /// How many wait is said beside the clock.
     pub count: bool,
     pub muted: Vec<String>,
+    /// Mailboxes that are watched for login codes.
+    pub mail: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -448,7 +450,7 @@ impl Default for SearchCfg {
 }
 impl Default for Alerts {
     fn default() -> Self {
-        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, count: true, muted: vec![] }
+        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, count: true, muted: vec![], mail: vec![] }
     }
 }
 impl Default for Games {
