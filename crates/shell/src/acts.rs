@@ -281,14 +281,14 @@ impl App {
                 }
             }
             Act::MailPage(errand) => {
-                if let Some(p) = self.st.linking.as_deref().and_then(smooth_core::mail::provider) {
+                if let Some((a, p)) = self.st.linking.clone().and_then(|a| smooth_core::mail::provider(&a).map(|p| (a, p))) {
                     self.later(Tick::Unlink, 10 * 60_000);
                     self.st.errand = Some(errand);
                     self.dirty |= topic::PILL;
                     let (title, sub) = crate::views::bar::errand(errand);
                     crate::uia::announce(self, &format!("{title}. {sub}"));
                     let page = if errand == Errand::Twice { p.twice.unwrap_or(p.keys) } else { p.keys };
-                    self.act(Act::Url(page.into()), at);
+                    self.act(Act::Url(p.page(page, &a)), at);
                 }
             }
 

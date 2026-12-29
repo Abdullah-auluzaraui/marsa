@@ -297,7 +297,7 @@ none, so it wants a word for codes beside the number, and a letter that is about
 
 The password is one the provider makes for a single program, kept in the Credential Manager. Signing in through the browser was left out: Google
 allows it to an unchecked program for 100 people, ever, and the check costs money every year. Outlook takes nothing else, so it needs Marsa to be
-registered at Microsoft first. The steps stand in the settings. A link there closes them, as they would cover the page, so `Pill::Key` says what to do in the browser and leads back to the steps. While a mailbox waits for its password, for ten minutes at most, `copied` takes sixteen letters in the right groups
+registered at Microsoft first. The steps stand in the settings. A link there closes them, as they would cover the page, so `Pill::Key` says what to do in the browser and leads back to the steps. Google's pages open for the address that was typed, not for the first account of the browser. While a mailbox waits for its password, for ten minutes at most, `copied` takes sixteen letters in the right groups
 from the clipboard, empties it, and keeps them out of the history.
 
 ## Notification-area icons

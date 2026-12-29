@@ -12,6 +12,17 @@ pub struct Provider {
     /// Where 2-step verification is, for those that make no such password without it.
     pub twice: Option<&'static str>,
 }
+impl Provider {
+    /// The way to one of its pages as the owner of this mailbox. Without it Google takes the first account of the
+    /// browser, and a password made there does not open the mailbox. Apple and Yahoo know no such way.
+    pub fn page(&self, url: &str, address: &str) -> String {
+        if self.owner != "Google" {
+            return url.into();
+        }
+        let who = crate::search::encode(address);
+        format!("https://accounts.google.com/AccountChooser?Email={who}&continue={}", crate::search::encode(&format!("{url}?authuser={who}")))
+    }
+}
 const GMAIL: Provider = Provider {
     name: "Gmail",
     owner: "Google",
@@ -270,6 +281,15 @@ fn visible(page: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_page_opens_for_the_mailbox_that_is_linked() {
+        let page = |a: &str| provider(a).map(|p| p.page(p.keys, a)).unwrap();
+        assert_eq!(
+            page("a.b+c@gmail.com"),
+            "https://accounts.google.com/AccountChooser?Email=a.b%2Bc%40gmail.com&continue=https%3A%2F%2Fmyaccount.google.com%2Fapppasswords%3Fauthuser%3Da.b%252Bc%2540gmail.com"
+        );
+        assert_eq!(page("a@yahoo.com"), YAHOO.keys);
+    }
     #[test]
     fn knows_the_servers() {
         let server = |a: &str| provider(a).map(|p| p.server);

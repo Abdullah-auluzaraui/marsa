@@ -89,6 +89,7 @@ const OPENED: &[&str] = &[
     "www.rust-lang.org",
     "www.exchangerate-api.com",
     "myaccount.google.com",
+    "accounts.google.com",
     "account.apple.com",
     "support.apple.com",
     "login.yahoo.com",
