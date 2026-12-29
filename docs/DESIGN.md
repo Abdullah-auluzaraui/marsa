@@ -124,6 +124,9 @@ not return within the time Windows allows, it would be removed without notice, s
 its idea of the held keys with the real one, since key releases disappear behind the lock screen and administrator prompts. And a release always
 goes where its press went: if Windows saw Ctrl go down and not come up, it would stay down for every program.
 
+Under heavy load Windows may still pass over the hook, or remove it. Nobody tells us, so it is put in again after a game, after the apps of the last session
+were opened, and whenever the Start menu of Windows comes to the front. Those apps are opened one by one, each after the window of the one before.
+
 A game in full screen gets every key but the Windows key on its own. Left to Windows, that one would open its Start menu, which takes the game out
 of the front, so we would come back and the next press would open ours as well. Where we do not see the keys, over a program that runs as administrator,
 it opens all the same; then the next press goes to Windows, which closes it.

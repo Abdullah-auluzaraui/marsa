@@ -1107,6 +1107,10 @@ impl App {
     }
     /// Another window came to the front.
     fn activated(&mut self) {
+        if keys::WIN.load(Relaxed) && keys::their_start() {
+            // Perhaps the Windows key got past us because our hook is gone.
+            keys::renew();
+        }
         let h = wins::root_owner(wins::foreground());
         if self.screens.iter().any(|s| s.input == h) || h == 0 {
             return;
@@ -1564,9 +1568,8 @@ impl App {
         self.game = game;
         if game {
             self.close(false);
-        } else if !keys::busy() {
-            // Windows removes a hook that was too slow once, as may happen under the load of a game, and tells nobody.
-            keys::stop();
+        } else {
+            keys::renew();
         }
         self.take_keys();
         for s in &self.screens {

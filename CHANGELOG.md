@@ -20,6 +20,8 @@ those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the prog
 - A login code also shows up when it comes from an app you have muted, and once more when you leave a full-screen window that hid it.
 - Login codes leave the clipboard history after 15 minutes, unless you pin them.
 - The panel of a Discord call tells who has also stopped listening from who is only muted.
+- After a restart your apps open one after the other, each when the one before is there, so the computer stays quicker meanwhile.
+- Should Windows stop handing its keys to Marsa while the computer is very busy, Marsa asks for them again by itself.
 
 ## 0.8.4
 
