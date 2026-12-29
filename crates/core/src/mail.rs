@@ -5,12 +5,22 @@ use crate::date::Date;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Provider {
     pub name: &'static str,
+    /// Whose account it is.
+    pub owner: &'static str,
     pub server: &'static str,
     pub keys: &'static str,
+    /// Where 2-step verification is, for those that make no such password without it.
+    pub twice: Option<&'static str>,
 }
-const GMAIL: Provider = Provider { name: "Gmail", server: "imap.gmail.com", keys: "https://myaccount.google.com/apppasswords" };
-const ICLOUD: Provider = Provider { name: "iCloud", server: "imap.mail.me.com", keys: "https://account.apple.com/account/manage" };
-const YAHOO: Provider = Provider { name: "Yahoo", server: "imap.mail.yahoo.com", keys: "https://login.yahoo.com/account/security" };
+const GMAIL: Provider = Provider {
+    name: "Gmail",
+    owner: "Google",
+    server: "imap.gmail.com",
+    keys: "https://myaccount.google.com/apppasswords",
+    twice: Some("https://myaccount.google.com/signinoptions/two-step-verification"),
+};
+const ICLOUD: Provider = Provider { name: "iCloud", owner: "Apple", server: "imap.mail.me.com", keys: "https://account.apple.com/account/manage", twice: Some("https://support.apple.com/102660") };
+const YAHOO: Provider = Provider { name: "Yahoo", owner: "Yahoo", server: "imap.mail.yahoo.com", keys: "https://login.yahoo.com/account/security", twice: None };
 
 /// An address the way servers write it, if it can be one. Nothing in it may end a line or a quoted word.
 pub fn address(typed: &str) -> Option<String> {

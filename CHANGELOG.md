@@ -10,8 +10,9 @@ those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the prog
 - The pill says who joins or leaves your Discord call. When only you are left, it says so and offers to leave.
   It knows this only while the server of the room is the one open in Discord. Turn it off in the settings, below *Voice call*.
 
-- Login codes from your mail show up in the pill. In the settings, under *Notifications*, type your Gmail, iCloud or Yahoo address: the page for
-  app passwords opens, you copy the new password, and Marsa does the rest. The account needs 2-step verification. Marsa reads new messages only to
+- Login codes from your mail show up in the pill. In the settings, under *Notifications*, type your Gmail, iCloud or Yahoo address. The steps
+  for your mailbox are shown there: you make an app password, copy it, and Marsa does the rest. The pill reminds you while you are in the browser.
+  Google and Apple want 2-step verification for this. Marsa reads new messages only to
   find a code, changes nothing in the mailbox and keeps no message. Outlook does not let programs in this way, so it is not there yet.
 
 ### Better

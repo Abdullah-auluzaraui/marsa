@@ -273,11 +273,19 @@ impl App {
             Act::MailLink(address) => {
                 self.st.linking = address;
                 self.st.drafts.remove(&Field::MailKey);
-                self.dirty |= topic::VIEW;
+                self.st.fetching = false;
+                self.dirty |= topic::VIEW | topic::PILL;
+                if self.st.linking.is_some() {
+                    self.later(Tick::Unlink, 10 * 60_000);
+                }
+            }
+            Act::MailPage => {
                 if let Some(p) = self.st.linking.as_deref().and_then(smooth_core::mail::provider) {
                     self.later(Tick::Unlink, 10 * 60_000);
+                    self.st.fetching = true;
+                    self.dirty |= topic::PILL;
+                    crate::uia::announce(self, &format!("{} {}", tr("Copy the app password"), tr("Marsa takes it by itself")));
                     self.act(Act::Url(p.keys.into()), at);
-                    self.say(tr("Create a password there and copy it"), tr("Marsa takes it from there by itself"));
                 }
             }
 

@@ -255,6 +255,8 @@ pub enum Act {
     CopyCode,
     /// Get a password for this mailbox, or leave it.
     MailLink(Option<String>),
+    /// Open the page where the password for that mailbox is made.
+    MailPage,
     Day(Date),
     Month,
     EventDelete(usize),
@@ -486,6 +488,8 @@ pub enum Pill {
     Shot,
     Comings,
     Code,
+    /// A password for a mailbox is being fetched in the browser.
+    Key,
     Back,
     Timer,
     Media,
@@ -599,6 +603,8 @@ pub struct State {
     pub mail: HashMap<String, os::mail::News>,
     /// The mailbox a password is being fetched for. It is taken when it is copied.
     pub linking: Option<String>,
+    /// The page for it has been opened, so the pill says what to do there.
+    pub fetching: bool,
     pub shot: Option<Shot>,
     pub volume_until: Option<Instant>,
     pub back: Option<Back>,
@@ -712,6 +718,7 @@ impl State {
             code: None,
             mail: HashMap::new(),
             linking: None,
+            fetching: false,
             shot: None,
             volume_until: None,
             back: None,
@@ -888,6 +895,8 @@ impl State {
             Pill::Comings
         } else if self.code.as_ref().is_some_and(|c| c.until > now) {
             Pill::Code
+        } else if self.fetching && self.linking.is_some() {
+            Pill::Key
         } else if self.back.as_ref().is_some_and(|b| b.until > now) {
             Pill::Back
         } else if self.timer.is_some() && !self.listens() {
@@ -983,6 +992,16 @@ mod tests {
         st.now = 1000;
         st.events = vec![Event { title: "Exam".into(), place: String::new(), start: 1600, end: 2000, all_day: false }];
         assert!(st.pill() == Pill::Next("Exam".into(), 1600) && st.twin() == Some(Twin::Downs));
+    }
+    #[test]
+    fn the_pill_asks_for_a_password_once_its_page_is_open() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, tongue: Default::default() });
+        st.linking = Some("a@gmail.com".into());
+        assert!(st.pill() != Pill::Key);
+        st.fetching = true;
+        assert!(st.pill() == Pill::Key);
+        st.linking = None;
+        assert!(st.pill() != Pill::Key);
     }
     #[test]
     fn a_holiday_lasts_all_day() {

@@ -862,7 +862,7 @@ impl App {
             Tick::Display => self.rebuild(),
             Tick::Unlink => {
                 self.st.linking = None;
-                self.dirty |= topic::VIEW;
+                self.dirty |= topic::VIEW | topic::PILL;
             }
             Tick::Trim => {
                 if self.shown.panel.is_none() {
@@ -2187,7 +2187,7 @@ impl App {
         if self.st.field == Some(Field::MailKey) {
             self.set_field(None);
         }
-        self.dirty |= topic::VIEW;
+        self.dirty |= topic::VIEW | topic::PILL;
         if let Err(e) = os::vault::keep(&a, key) {
             return self.say(tr("That did not work"), &e.message());
         }

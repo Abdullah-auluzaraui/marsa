@@ -224,12 +224,21 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Start
         }
         "code" => What::Code,
-        "mail" | "mail-link" => {
+        "bar-key" => {
+            (st.linking, st.fetching, st.code) = (Some("demo@gmail.com".into()), true, None);
+            return Some(vec![]);
+        }
+        "mail" | "mail-link" | "mail-gmail" | "mail-yahoo" => {
             use os::mail::News;
             let all = [("demo@gmail.com", Some(News::On)), ("demo@icloud.com", Some(News::Refused)), ("demo@yahoo.com", None)];
             st.cfg.alerts.mail = all.iter().map(|a| a.0.into()).collect();
             st.mail = all.into_iter().filter_map(|(a, n)| Some((a.to_string(), n?))).collect();
-            st.linking = (name == "mail-link").then(|| "demo@icloud.com".into());
+            st.linking = match name {
+                "mail-link" => Some("demo@icloud.com".into()),
+                "mail-gmail" => Some("demo@gmail.com".into()),
+                "mail-yahoo" => Some("demo@yahoo.com".into()),
+                _ => None,
+            };
             What::Settings(page("alerts")?)
         }
         "update" | "updating" | "updated" | "stuck" => {

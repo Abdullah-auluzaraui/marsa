@@ -157,6 +157,7 @@ fn whole(st: &State, i: Island, folded: bool) -> Option<(String, Act)> {
                 let k = st.code.as_ref()?;
                 (format!("{}: {}, {}", tr("Copy"), k.digits, k.from), Act::CopyCode)
             }
+            Pill::Key => (format!("{}. {}", tr("Copy the app password"), tr("Marsa takes it by itself")), Act::Open(What::Settings(Page::Alerts))),
             Pill::Media => (st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))?, Act::Toggle(What::Home)),
             Pill::Next(title, _) => (title, Act::Toggle(What::Calendar)),
             Pill::Back => (tr("Open apps again after a restart").into(), Act::Toggle(What::Home)),
@@ -983,6 +984,22 @@ fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
             f.gap(10.0);
             f.icon(if k.copied { g::CHECK } else { g::COPY }, 14.0, if k.copied { c.good } else { c.dim });
             f.gap(18.0);
+        }
+        Pill::Key => {
+            f.gap(16.0);
+            f.icon(g::KEY, 15.0, c.accent);
+            f.gap(10.0);
+            let (title, sub) = (tr("Copy the app password"), tr("Marsa takes it by itself"));
+            let w = f.sh.measure(title, 13.0, 600, None).0.max(f.sh.measure(sub, 11.5, 400, None).0).ceil() + 2.0;
+            f.add(w, |ui, r| {
+                ui.text(title, rect(r.x, 6.0, r.w, 18.0), 13.0, 600, c.text);
+                ui.text(sub, rect(r.x, 23.0, r.w, 16.0), 11.5, 400, c.dim);
+            });
+            f.gap(8.0);
+            f.add(28.0, |ui, r| {
+                ui.icon_button(r.center(28.0, 28.0), g::CLOSE, tr("Cancel"), Act::MailLink(None));
+            });
+            f.gap(8.0);
         }
         Pill::Volume => {
             let v = if st.sound.muted { 0.0 } else { st.sound.volume };

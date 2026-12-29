@@ -90,6 +90,7 @@ const OPENED: &[&str] = &[
     "www.exchangerate-api.com",
     "myaccount.google.com",
     "account.apple.com",
+    "support.apple.com",
     "login.yahoo.com",
 ];
 
