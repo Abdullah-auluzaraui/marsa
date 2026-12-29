@@ -274,19 +274,21 @@ impl App {
             Act::MailLink(address) => {
                 self.st.linking = address;
                 self.st.drafts.remove(&Field::MailKey);
-                self.st.fetching = false;
+                self.st.errand = None;
                 self.dirty |= topic::VIEW | topic::PILL;
                 if self.st.linking.is_some() {
                     self.later(Tick::Unlink, 10 * 60_000);
                 }
             }
-            Act::MailPage => {
+            Act::MailPage(errand) => {
                 if let Some(p) = self.st.linking.as_deref().and_then(smooth_core::mail::provider) {
                     self.later(Tick::Unlink, 10 * 60_000);
-                    self.st.fetching = true;
+                    self.st.errand = Some(errand);
                     self.dirty |= topic::PILL;
-                    crate::uia::announce(self, &format!("{} {}", tr("Copy the app password"), tr("Marsa takes it by itself")));
-                    self.act(Act::Url(p.keys.into()), at);
+                    let (title, sub) = crate::views::bar::errand(errand);
+                    crate::uia::announce(self, &format!("{title}. {sub}"));
+                    let page = if errand == Errand::Twice { p.twice.unwrap_or(p.keys) } else { p.keys };
+                    self.act(Act::Url(page.into()), at);
                 }
             }
 
@@ -416,12 +418,9 @@ impl App {
             }
             Act::Url(u) => {
                 self.expect();
+                // The settings too: they would lie on top of what was asked for.
+                self.close(false);
                 let shot = u.starts_with("ms-screenclip:");
-                if shot {
-                    self.close(false);
-                } else {
-                    self.make_room();
-                }
                 util::thread("open", move || {
                     if shot {
                         // Our own panel should not be in the picture.

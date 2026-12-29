@@ -224,8 +224,9 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Start
         }
         "code" => What::Code,
-        "bar-key" => {
-            (st.linking, st.fetching, st.code) = (Some("demo@gmail.com".into()), true, None);
+        "bar-key" | "bar-twice" => {
+            let errand = if name == "bar-key" { Errand::Key } else { Errand::Twice };
+            (st.linking, st.errand, st.code) = (Some("demo@gmail.com".into()), Some(errand), None);
             return Some(vec![]);
         }
         "mail" | "mail-link" | "mail-gmail" | "mail-yahoo" => {

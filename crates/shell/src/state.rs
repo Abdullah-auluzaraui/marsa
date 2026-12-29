@@ -255,8 +255,8 @@ pub enum Act {
     CopyCode,
     /// Get a password for this mailbox, or leave it.
     MailLink(Option<String>),
-    /// Open the page where the password for that mailbox is made.
-    MailPage,
+    /// Open a page that linking that mailbox needs.
+    MailPage(Errand),
     Day(Date),
     Month,
     EventDelete(usize),
@@ -478,6 +478,15 @@ pub struct Shot {
     pub away: bool,
 }
 
+/// What somebody who links a mailbox is in the browser for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Errand {
+    /// To see that 2-step verification is on. The steps go on in the settings.
+    Twice,
+    /// To make the password and copy it.
+    Key,
+}
+
 /// What the pill is showing while closed; the first that applies.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Pill {
@@ -488,8 +497,8 @@ pub enum Pill {
     Shot,
     Comings,
     Code,
-    /// A password for a mailbox is being fetched in the browser.
-    Key,
+    /// The browser is open for linking a mailbox.
+    Key(Errand),
     Back,
     Timer,
     Media,
@@ -603,8 +612,8 @@ pub struct State {
     pub mail: HashMap<String, os::mail::News>,
     /// The mailbox a password is being fetched for. It is taken when it is copied.
     pub linking: Option<String>,
-    /// The page for it has been opened, so the pill says what to do there.
-    pub fetching: bool,
+    /// The page that was opened for it, so the pill says what comes next.
+    pub errand: Option<Errand>,
     pub shot: Option<Shot>,
     pub volume_until: Option<Instant>,
     pub back: Option<Back>,
@@ -718,7 +727,7 @@ impl State {
             code: None,
             mail: HashMap::new(),
             linking: None,
-            fetching: false,
+            errand: None,
             shot: None,
             volume_until: None,
             back: None,
@@ -895,8 +904,8 @@ impl State {
             Pill::Comings
         } else if self.code.as_ref().is_some_and(|c| c.until > now) {
             Pill::Code
-        } else if self.fetching && self.linking.is_some() {
-            Pill::Key
+        } else if let Some(e) = self.errand.filter(|_| self.linking.is_some()) {
+            Pill::Key(e)
         } else if self.back.as_ref().is_some_and(|b| b.until > now) {
             Pill::Back
         } else if self.timer.is_some() && !self.listens() {
@@ -997,11 +1006,13 @@ mod tests {
     fn the_pill_asks_for_a_password_once_its_page_is_open() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, tongue: Default::default() });
         st.linking = Some("a@gmail.com".into());
-        assert!(st.pill() != Pill::Key);
-        st.fetching = true;
-        assert!(st.pill() == Pill::Key);
+        assert!(!matches!(st.pill(), Pill::Key(_)));
+        for e in [Errand::Twice, Errand::Key] {
+            st.errand = Some(e);
+            assert!(st.pill() == Pill::Key(e));
+        }
         st.linking = None;
-        assert!(st.pill() != Pill::Key);
+        assert!(!matches!(st.pill(), Pill::Key(_)));
     }
     #[test]
     fn a_holiday_lasts_all_day() {

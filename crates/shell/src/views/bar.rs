@@ -157,7 +157,7 @@ fn whole(st: &State, i: Island, folded: bool) -> Option<(String, Act)> {
                 let k = st.code.as_ref()?;
                 (format!("{}: {}, {}", tr("Copy"), k.digits, k.from), Act::CopyCode)
             }
-            Pill::Key => (format!("{}. {}", tr("Copy the app password"), tr("Marsa takes it by itself")), Act::Open(What::Settings(Page::Alerts))),
+            Pill::Key(e) => (format!("{}. {}", errand(e).0, errand(e).1), Act::Open(What::Settings(Page::Alerts))),
             Pill::Media => (st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))?, Act::Toggle(What::Home)),
             Pill::Next(title, _) => (title, Act::Toggle(What::Calendar)),
             Pill::Back => (tr("Open apps again after a restart").into(), Act::Toggle(What::Home)),
@@ -746,6 +746,13 @@ fn circle(ui: &mut Ui, i: Island) {
     cover(ui, st, r.center(30.0, 30.0), 0.5);
 }
 
+/// What to do while the browser is open for linking a mailbox.
+pub fn errand(e: Errand) -> (&'static str, &'static str) {
+    match e {
+        Errand::Twice => (tr("Is 2-step verification on?"), tr("Then click here for the next step")),
+        Errand::Key => (tr("Copy the app password"), tr("Marsa takes it by itself")),
+    }
+}
 fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
     let c = f.c;
     // Two pills take no more of the bar than one does.
@@ -985,11 +992,11 @@ fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
             f.icon(if k.copied { g::CHECK } else { g::COPY }, 14.0, if k.copied { c.good } else { c.dim });
             f.gap(18.0);
         }
-        Pill::Key => {
+        Pill::Key(e) => {
             f.gap(16.0);
             f.icon(g::KEY, 15.0, c.accent);
             f.gap(10.0);
-            let (title, sub) = (tr("Copy the app password"), tr("Marsa takes it by itself"));
+            let (title, sub) = errand(e);
             let w = f.sh.measure(title, 13.0, 600, None).0.max(f.sh.measure(sub, 11.5, 400, None).0).ceil() + 2.0;
             f.add(w, |ui, r| {
                 ui.text(title, rect(r.x, 6.0, r.w, 18.0), 13.0, 600, c.text);

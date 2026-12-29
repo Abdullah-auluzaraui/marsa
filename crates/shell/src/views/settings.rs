@@ -219,21 +219,21 @@ impl List<'_, '_, '_> {
         };
         self.button(a, now, tr("Remove"), remove);
     }
-    /// How to get the password for a mailbox. The settings stay open beside the browser.
+    /// How to get the password for a mailbox. The browser takes the place of the settings; the pill leads back.
     fn steps(&mut self, address: &str) {
         let Some(p) = smooth_core::mail::provider(address) else { return };
         let mut n = 0;
-        if let Some(url) = p.twice {
+        if p.twice.is_some() {
             let s = tr("Your account needs 2-step verification: besides the password, {} asks you to confirm on your phone").replace("{}", p.owner);
             n += 1;
-            self.step(n, &s, Some((tr("Check it").into(), Kind::Normal, Act::Url(url.into()))));
+            self.step(n, &s, Some((tr("Check it").into(), Kind::Normal, Act::MailPage(Errand::Twice))));
         }
         let make = match p.owner {
             "Apple" => tr("On the page, open “Sign-In and Security”, then “App-Specific Passwords”, and make one called Marsa"),
             "Yahoo" => tr("On the page, choose “Create app password” and call it Marsa. If that is not there, Yahoo does not offer it for your account"),
             _ => tr("On the page, type Marsa as the name and create the password"),
         };
-        self.step(n + 1, make, Some((tr("Open the {} page").replace("{}", p.owner), Kind::Primary, Act::MailPage)));
+        self.step(n + 1, make, Some((tr("Open the {} page").replace("{}", p.owner), Kind::Primary, Act::MailPage(Errand::Key))));
         self.step(n + 2, tr("Copy the password, sixteen letters. Marsa takes it from the clipboard by itself"), None);
         self.line(tr("This password opens your whole mailbox. Marsa keeps it only on this PC and looks for nothing but codes. You can delete it in your account at any time."), 36.0, 0.0);
         self.a.cut_top(6.0);
@@ -304,7 +304,7 @@ pub fn goal(st: &State, w: &What) -> Option<Goal> {
             Pill::Back => (Page::General, tr("Open apps again after a restart"), tr("Last session")),
             Pill::Comings => (Page::Pill, tr("Tell me who comes and goes"), tr("Voice call")),
             Pill::Shot => return goal(st, &What::Shot),
-            Pill::Code | Pill::Key => return goal(st, &What::Code),
+            Pill::Code | Pill::Key(_) => return goal(st, &What::Code),
             Pill::Next(..) => return goal(st, &What::Calendar),
             Pill::Timer => return goal(st, &What::Timer),
             Pill::Downs => return goal(st, &What::Downs),

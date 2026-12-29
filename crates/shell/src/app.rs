@@ -1972,6 +1972,11 @@ impl App {
         self.passing = None;
         self.shown.tip = None;
         self.st.aim = "";
+        if matches!(what, What::Settings(_)) && self.st.errand == Some(Errand::Twice) {
+            // Back at the steps, which go on from here.
+            self.st.errand = None;
+            self.dirty |= topic::PILL;
+        }
         self.st.monitor = monitor;
         self.focus = None;
         self.set_field(None);
