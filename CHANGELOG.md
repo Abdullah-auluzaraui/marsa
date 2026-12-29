@@ -16,6 +16,24 @@ those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the prog
 - A pinned app from the Microsoft Store, such as Claude, opens again after it was updated, and its window joins the pinned icon instead of
   getting a second one at the end of the bar. Pins that broke this way repair themselves. An app you hid from the bar stays hidden,
   and an icon you chose stays with its app.
+- The settings stay open while you go to another window, to look something up or copy it. Drag them by an empty part to move them out of the way.
+- A click on a notification opens what it is about, when the program says where that is.
+- Login codes are not written to the disk, unless you pin one. Those that older versions kept there are removed.
+
+### Fixed
+
+These come from [Smooth](https://github.com/fursonek/smooth) 0.5.0 and 0.6.0. Thank you to its author and to Daksh Rawat, Yash Rawalkar, Rudy Mizrahi Celekli, Samuel M, vijay,
+9050nasser, aakashmutum, D666 and Xiasts!
+
+- A click on a notification always brings its program forward. It was minimized before when it was already in front.
+- Events made in other time zones show at the right time.
+- Events that repeat only in some months or on weekdays, every other week, or on extra dates show on the right days. Those that give their length have one.
+- Start opens only when the Windows key was pressed alone, not after a shortcut with Ctrl, Alt or Shift.
+- "Run as administrator" keeps what a shortcut hands to its program.
+- A copy of more than 500 files is kept whole, up to 2000. Larger ones are left out of the list.
+- Marsa joins WPA3 and older WPA networks, and picks the right adapter when there are two.
+- The brightness of a laptop screen is right on battery and on the charger.
+- Previews of windows come back after the graphics driver was reset.
 
 ## 0.8.4
 
