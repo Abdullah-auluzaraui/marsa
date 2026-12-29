@@ -92,22 +92,16 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
             if st.update.newer().is_some() {
                 v = vec![i(g::DOWNLOAD, tr("Update Marsa"), Act::Open(What::Update)), None];
             }
+            // First in every menu, so that it is always in the same place.
+            v.extend([i(g::SETTINGS, tr("All settings"), Act::Open(What::Settings(Page::General))), i(g::APPS, tr("What is on the bar"), Act::Open(What::Settings(Page::Bar))), None]);
             v.extend(goal.map(|to| i(g::SETTINGS, &to.label(), Act::Settings(to))));
             if let Some(x) = *island {
                 v.push(i(g::HIDE, tr("Hide from the bar"), Act::Set(std::rc::Rc::new(move |c| c.bar.order.retain(|o| *o != x)))));
             }
-            if goal.is_some() {
+            if goal.is_some() || island.is_some() {
                 v.push(None);
             }
-            v.extend([
-                i(g::SETTINGS, tr("All settings"), Act::Open(What::Settings(Page::General))),
-                i(g::APPS, tr("What is on the bar"), Act::Open(What::Settings(Page::Bar))),
-                None,
-                i(g::SPEED, tr("Task Manager"), Act::Url("taskmgr.exe".into())),
-                i(g::RESTART, tr("Restart Explorer"), Act::RestartExplorer),
-                None,
-                i(g::CLOSE, tr("Quit"), Act::Quit),
-            ]);
+            v.extend([i(g::SPEED, tr("Task Manager"), Act::Url("taskmgr.exe".into())), i(g::RESTART, tr("Restart Explorer"), Act::RestartExplorer), None, i(g::CLOSE, tr("Quit"), Act::Quit)]);
             v
         }
         Menu::Output => {
@@ -119,20 +113,20 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
             v
         }
         Menu::Song(to) => {
-            let mut v = vec![];
+            let mut v = items(st, &Menu::Panel(*to));
+            v.push(None);
             if st.has_page() {
                 v.push(i(g::CLOSE, tr("Close the page of the song"), Act::CloseSource));
             }
             if !st.cfg.home.clear_covers && st.small_cover() {
                 v.push(i(g::PICTURE, tr("Clear cover"), Act::Set(std::rc::Rc::new(|c| c.home.clear_covers = true))));
             }
-            if !v.is_empty() {
-                v.push(None);
+            if v.last().is_some_and(|l| l.is_none()) {
+                v.pop();
             }
-            v.extend(items(st, &Menu::Panel(*to)));
             v
         }
-        Menu::Panel(to) => vec![i(g::SETTINGS, &to.label(), Act::Settings(*to)), i(g::SETTINGS, tr("All settings"), Act::Open(What::Settings(Page::General)))],
+        Menu::Panel(to) => vec![i(g::SETTINGS, tr("All settings"), Act::Open(What::Settings(Page::General))), i(g::SETTINGS, &to.label(), Act::Settings(*to))],
         Menu::Start => {
             let mut v = items(st, &Menu::Power);
             v.push(None);
@@ -218,5 +212,20 @@ pub fn draw(ui: &mut Ui, m: &Menu) {
         ui.p.icon(i.glyph, q.cut_left(16.0), 14.0, if i.bad { c.bad } else { c.dim });
         q.cut_left(12.0);
         ui.text(&i.label, q, 13.0, 400, col);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn all_settings_come_first_whatever_was_clicked() {
+        let st = State::new(Default::default(), smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, tongue: Default::default() });
+        let to = settings::goal(&st, &What::Home).unwrap();
+        for m in [Menu::Bar(None, None), Menu::Bar(None, Some(to)), Menu::Bar(Some(smooth_core::config::Island::Memory), Some(to)), Menu::Panel(to), Menu::Song(to)] {
+            let v = items(&st, &m);
+            assert!(v[0].as_ref().is_some_and(|i| i.label == tr("All settings")), "{m:?}");
+            assert!(v.last().unwrap().is_some() && v.windows(2).all(|w| w[0].is_some() || w[1].is_some()), "no line at the end, nor two together: {m:?}");
+        }
     }
 }

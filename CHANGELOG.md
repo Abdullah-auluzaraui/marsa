@@ -29,6 +29,7 @@ those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the prog
   and an icon you chose stays with its app.
 - A click on a notification opens what it is about, when the program says where that is.
 - Login codes are not written to the disk, unless you pin one. Those that older versions kept there are removed.
+- *All settings* is always the first choice when you right-click the bar or a panel.
 
 ### Fixed
 
