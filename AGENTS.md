@@ -1,6 +1,7 @@
 # For coding agents
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) first; for anything people see, also [docs/DESIGN-RULES.md](docs/DESIGN-RULES.md).
+Before proposing or building a feature, judge it by [docs/FEATURE-RULES.md](docs/FEATURE-RULES.md).
 
 A change is finished when `cargo fmt --all --check`, `cargo clippy --workspace --all-targets` and `cargo test --workspace` pass. The test `upkeep`
 says which of the README, the notices, the privacy texts and the changelog has to follow. Then see to what it cannot judge:
