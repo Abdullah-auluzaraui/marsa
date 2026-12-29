@@ -628,6 +628,8 @@ pub struct State {
     pub mail: HashMap<String, os::mail::News>,
     /// The mailbox that is being linked.
     pub linking: Option<Linking>,
+    /// What was typed for it and cannot be used, and why. Said until it is changed.
+    pub amiss: Option<(String, String)>,
     pub shot: Option<Shot>,
     pub volume_until: Option<Instant>,
     pub back: Option<Back>,
@@ -741,6 +743,7 @@ impl State {
             code: None,
             mail: HashMap::new(),
             linking: None,
+            amiss: None,
             shot: None,
             volume_until: None,
             back: None,

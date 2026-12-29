@@ -545,6 +545,16 @@ impl App {
             self.open_menu(What::Menu(menu), at.monitor, at.x, at.y);
         }
     }
+    /// What was typed for a mailbox cannot be used. The panel for it lies on top of the pill, so it says so itself.
+    fn amiss(&mut self, typed: String, title: &str, body: &str) {
+        if self.panel() != Some(&What::Mail) {
+            return self.say(title, body);
+        }
+        let why = [title, body].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(". ");
+        crate::uia::announce(self, &why);
+        self.st.amiss = Some((typed, why));
+        self.dirty |= topic::VIEW;
+    }
     /// A click on an app: start it, bring it forward, put it away, or go to its next window.
     fn app(&mut self, id: &str) {
         let w = self.windows_of(id);
@@ -723,12 +733,13 @@ impl App {
                     self.set_field(None);
                     self.act(Act::MailLink(Some(a)), self.keyboard());
                 }
-                Some(_) => self.say(tr("Only Gmail, iCloud and Yahoo work for now"), ""),
+                Some(_) => self.amiss(text, tr("Only Gmail, iCloud and Yahoo work for now"), tr("Mailboxes of a school or a company do not")),
+                None if !text.is_empty() => self.amiss(text, tr("That is not a mail address"), ""),
                 None => {}
             },
             Field::MailKey => match smooth_core::mail::key(&text) {
                 Some(k) => self.link_mail(&k),
-                None if !text.is_empty() => self.say(tr("That is not an app password"), tr("It has sixteen letters")),
+                None if !text.is_empty() => self.amiss(text, tr("That is not an app password"), tr("It has sixteen letters")),
                 None => {}
             },
             Field::Limits => {

@@ -2082,6 +2082,7 @@ impl App {
     }
     pub fn forget_password(&mut self) {
         self.st.wifi_ask = None;
+        self.st.amiss = None;
         self.st.drafts.remove(&Field::WifiPassword);
         self.st.drafts.remove(&Field::MailKey);
     }

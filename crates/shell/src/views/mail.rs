@@ -48,16 +48,24 @@ pub fn how(l: Option<&Linking>) -> String {
 }
 const WHOLE: &str = "This password opens your whole mailbox. Marsa keeps it only on this PC and looks for nothing but codes. You can delete it in your account at any time.";
 
+/// The words of the panel, and whether they are about a mistake.
+fn words(st: &State, l: Option<&Linking>) -> (String, bool) {
+    let typed = field(l).map(|f| st.draft(f.0).trim());
+    match &st.amiss {
+        Some((text, why)) if typed == Some(text.trim()) => (why.clone(), true),
+        _ => (how(l), false),
+    }
+}
 fn field(l: Option<&Linking>) -> Option<(Field, &'static str)> {
     match l.map(|l| l.step) {
-        None => Some((Field::Mail, "name@gmail.com")),
+        None => Some((Field::Mail, tr("Gmail, iCloud or Yahoo"))),
         Some(Step::Key) => Some((Field::MailKey, tr("Or paste it here"))),
         _ => None,
     }
 }
 pub fn size(st: &State, sh: &Shared) -> (f32, f32) {
     let l = open(st);
-    let words = how(l);
+    let (words, _) = words(st, l);
     let mut h = PAD * 2.0 + HEAD + GAP + sh.measure(&words, 13.0, 400, Some(W - PAD * 2.0)).1.ceil() + 2.0;
     if field(l).is_some() {
         h += GAP + FIELD;
@@ -82,7 +90,8 @@ pub fn draw(ui: &mut Ui) {
         ui.field(a.cut_top(FIELD), f, hint, None, 13.0);
     }
     a.cut_top(GAP);
-    let h = ui.para(&how(l), a, 13.0, c.dim);
+    let (words, wrong) = words(st, l);
+    let h = ui.para(&words, a, 13.0, if wrong { c.bad } else { c.dim });
     a.cut_top(h.ceil() + 2.0);
     let Some(l) = l else { return };
     if let Some((f, hint)) = field(Some(l)) {

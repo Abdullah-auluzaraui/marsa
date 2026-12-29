@@ -234,6 +234,11 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             };
             let address = if s.contains("apple") { "demo@icloud.com" } else { "demo@gmail.com" };
             (st.linking, st.code) = (Some(Linking { address: address.into(), step }), None);
+            if s == "link-wrong" {
+                st.drafts.insert(Field::Mail, TextBox::new("demo@school.example"));
+                let why = format!("{}. {}", tr("Only Gmail, iCloud and Yahoo work for now"), tr("Mailboxes of a school or a company do not"));
+                st.amiss = Some(("demo@school.example".into(), why));
+            }
             if s.starts_with("bar") {
                 return Some(vec![]);
             }
