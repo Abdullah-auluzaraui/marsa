@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 pub enum News {
     /// Connected, and waiting for messages.
     On,
-    /// The server does not take the password. Nothing more is tried.
+    /// The server does not take the password, not even after a while. Nothing more is tried.
     Refused,
     /// Not reached; tried again by itself.
     Lost,
@@ -67,6 +67,8 @@ const ANSWER: Duration = Duration::from_secs(30);
 const QUIET: Duration = Duration::from_secs(9 * 60);
 /// How often to ask a server that does not speak up by itself.
 const ASK: Duration = Duration::from_secs(20);
+/// Seconds until a refused password is tried again. One that has just been made is not known everywhere at once.
+const AGAIN: [u64; 4] = [3, 5, 10, 20];
 /// How much of a message is read. The words come before the pictures.
 const MUCH: usize = 150_000;
 /// Older codes have run out.
@@ -79,6 +81,7 @@ pub fn watch(address: &str, password: String, server: &'static str, post: Post<(
     thread("mail", move || {
         let tell = |n: News| post((address.clone(), n));
         let (mut seen, mut wait) = (Seen::default(), 5);
+        let mut again = AGAIN.into_iter();
         loop {
             let since = Instant::now();
             let end = match Line::open(server, &open, &rx) {
@@ -93,7 +96,10 @@ pub fn watch(address: &str, password: String, server: &'static str, post: Post<(
             };
             match end {
                 End::Stop => return,
-                End::Refused => return tell(News::Refused),
+                End::Refused => match again.next() {
+                    Some(s) => wait = s,
+                    None => return tell(News::Refused),
+                },
                 End::Wake => wait = 2,
                 _ => {
                     // Servers end every connection now and then; that is no news.
@@ -538,12 +544,17 @@ mod tests {
     #[test]
     #[ignore]
     fn reaches_the_servers() {
-        for home in ["gmail.com", "icloud.com", "yahoo.com"] {
+        let since = Instant::now();
+        let all = ["gmail.com", "icloud.com", "yahoo.com"].map(|home| {
             let a = format!("a..b@{home}");
             let (tx, rx) = channel();
             let tx = std::sync::Mutex::new(tx);
-            let _w = watch(&a, "abcdefghijklmnop".into(), mail::provider(&a).unwrap().server, std::sync::Arc::new(move |n| drop(tx.lock().unwrap().send(n))));
-            assert_eq!(rx.recv_timeout(Duration::from_secs(40)), Ok((a, News::Refused)));
+            let w = watch(&a, "abcdefghijklmnop".into(), mail::provider(&a).unwrap().server, std::sync::Arc::new(move |n| drop(tx.lock().unwrap().send(n))));
+            (a, rx, w)
+        });
+        for (a, rx, _w) in all {
+            assert_eq!(rx.recv_timeout(Duration::from_secs(90)), Ok((a, News::Refused)));
+            assert!(since.elapsed() >= Duration::from_secs(AGAIN.iter().sum()), "a new password gets time");
         }
     }
     #[test]

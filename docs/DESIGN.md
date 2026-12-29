@@ -297,7 +297,7 @@ none, so it wants a word for codes beside the number, and a letter that is about
 
 The password is one the provider makes for a single program, kept in the Credential Manager. Signing in through the browser was left out: Google
 allows it to an unchecked program for 100 people, ever, and the check costs money every year. Outlook takes nothing else, so it needs Marsa to be
-registered at Microsoft first. The work is in the browser, so the steps are beside it: `Pill::Mail` says what comes next, and its panel `What::Mail` says how and takes the next address. 2-step verification comes up only when the page turns somebody away. Google's pages open for the address that was typed, not for the first account of the browser. While a mailbox waits for its password, for ten minutes at most, `copied` takes sixteen letters in the right groups
+registered at Microsoft first. The work is in the browser, so the steps are beside it: `Pill::Mail` says what comes next, and its panel `What::Mail` says how and takes the next address. A password that was just made may be refused for some seconds, so it is tried for more than half a minute before the pill says so. 2-step verification comes up only when the page turns somebody away. Google's pages open for the address that was typed, not for the first account of the browser. While a mailbox waits for its password, for ten minutes at most, `copied` takes sixteen letters in the right groups
 from the clipboard, empties it, and keeps them out of the history.
 
 ## Notification-area icons

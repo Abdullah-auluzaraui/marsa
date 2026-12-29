@@ -499,7 +499,7 @@ pub struct Linking {
 impl Linking {
     /// A password that is copied now is meant for it.
     pub fn waits(&self) -> bool {
-        matches!(self.step, Step::Key | Step::Twice | Step::Refused)
+        self.step != Step::On
     }
 }
 
@@ -1018,7 +1018,7 @@ mod tests {
     #[test]
     fn a_password_is_taken_only_while_a_mailbox_waits_for_it() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, tongue: Default::default() });
-        for (step, waits) in [(Step::Key, true), (Step::Twice, true), (Step::Trying, false), (Step::On, false), (Step::Refused, true)] {
+        for (step, waits) in [(Step::Key, true), (Step::Twice, true), (Step::Trying, true), (Step::On, false), (Step::Refused, true)] {
             st.linking = Some(Linking { address: "a@gmail.com".into(), step });
             assert!(st.pill() == Pill::Mail(step) && st.linking.as_ref().unwrap().waits() == waits);
         }

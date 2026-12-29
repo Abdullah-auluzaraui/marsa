@@ -187,7 +187,7 @@ impl List<'_, '_, '_> {
     fn mailbox(&mut self, a: &str) {
         use smooth_platform::mail::News;
         let st = self.ui.st;
-        if st.linking.as_ref().is_some_and(|l| l.address == a && l.waits()) {
+        if st.linking.as_ref().is_some_and(|l| l.address == a && l.waits() && l.step != Step::Trying) {
             return self.button(a, tr("Waiting for the app password"), tr("Go on"), Act::Open(What::Mail));
         }
         let k = a.to_string();
