@@ -3,33 +3,32 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the program was Smooth.
 
-## Next
+## 0.8.5
 
 ### New
 
-- The pill says who joins or leaves your Discord call. When only you are left, it says so and offers to leave.
-  It knows this only while the server of the room is the one open in Discord. Turn it off in the settings, below *Voice call*.
-
-- Login codes from your mail show up in the pill. In the settings, under *Notifications*, type your Gmail, iCloud or Yahoo address. The page for an
-  app password opens, for that account at Google, and you copy the new password: Marsa does the rest. The pill says what comes next, and lets you add
-  another mailbox at the end. Google and Apple want 2-step verification for this. Marsa reads new messages only to
-  find a code, changes nothing in the mailbox and keeps no message. The password stays in the Windows vault, and Marsa
-  takes the copied one out of the clipboard and its history (Win+V). Outlook does not let programs in this way, so it is not there yet.
+- Login codes from your mail show up in the pill, from Gmail, iCloud and Yahoo. It is off until you type your address in the settings, under
+  *Notifications*. The page for an app password then opens; copy the new password, and Marsa does the rest. Google and Apple want 2-step
+  verification for this. Outlook does not let programs in this way, so it is not there yet.
+- Marsa reads new messages only to find a code, changes nothing in the mailbox and keeps no message. The app password opens your whole mailbox, so
+  it stays in the Windows vault, and Marsa takes the copied one out of the clipboard and of the history Windows keeps of it.
+- The pill says who joins or leaves your Discord call. When only you are left, it says so and offers to leave. It knows this only while the
+  server of the room is the one open in Discord. Turn it off in the settings, below *Voice call*.
 
 ### Better
 
-- The pill says who a login code is from.
-- A login code also shows up when it comes from an app you have muted, and once more when you leave a full-screen window that hid it.
-- Login codes leave the clipboard history after 15 minutes, unless you pin them.
-- The panel of a Discord call tells who has also stopped listening from who is only muted.
-- After a restart your apps open one after the other, each when the one before is there, so the computer stays quicker meanwhile.
-- Should Windows stop handing its keys to Marsa while the computer is very busy, Marsa asks for them again by itself.
+- The pill says who a login code is from. A code also shows up when it comes from an app you have muted, and once more when you leave a
+  full-screen window that hid it.
+- Login codes leave the clipboard list of Marsa after 15 minutes and are not written to the disk, unless you pin them. Those that older versions
+  kept on the disk are removed.
 - A pinned app from the Microsoft Store, such as Claude, opens again after it was updated, and its window joins the pinned icon instead of
   getting a second one at the end of the bar. Pins that broke this way repair themselves. An app you hid from the bar stays hidden,
-  and an icon you chose stays with its app.
+  and an icon you chose stays with its app. Thank you @YeahMah!
+- After a restart your apps open one after the other, each when the one before is there, so the computer stays quicker meanwhile.
 - A click on a notification opens what it is about, when the program says where that is.
-- Login codes are not written to the disk, unless you pin one. Those that older versions kept there are removed.
-- *All settings* is always the first choice when you right-click the bar or a panel.
+- The panel of a Discord call tells who has also stopped listening from who is only muted.
+- *All settings* is always in the same place when you right-click the bar or a panel.
+- Should Windows stop handing its keys to Marsa while the computer is very busy, Marsa asks for them again by itself.
 
 ### Fixed
 
@@ -45,8 +44,6 @@ These come from [Smooth](https://github.com/fursonek/smooth) 0.5.0 and 0.6.0. Th
 - Marsa joins WPA3 and older WPA networks, and picks the right adapter when there are two.
 - The brightness of a laptop screen is right on battery and on the charger.
 - Previews of windows come back after the graphics driver was reset.
-
-Thank you @YeahMah for the pinned apps of the Store!
 
 ## 0.8.4
 
