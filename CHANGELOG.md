@@ -13,6 +13,9 @@ those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the prog
 ### Better
 
 - The panel of a Discord call tells who has also stopped listening from who is only muted.
+- A pinned app from the Microsoft Store, such as Claude, opens again after it was updated, and its window joins the pinned icon instead of
+  getting a second one at the end of the bar. Pins that broke this way repair themselves. An app you hid from the bar stays hidden,
+  and an icon you chose stays with its app.
 
 ## 0.8.4
 

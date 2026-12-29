@@ -1578,14 +1578,17 @@ impl App {
         keys
     }
 
-    /// Exchange pins that cannot be started for the apps they stand for.
+    /// Exchange pins that cannot be started for the apps they stand for, also where an app is hidden or has an icon of its own.
     fn mend_pins(&mut self) {
         let st = &mut self.st;
         let apps: Vec<(&str, &str)> = st.apps.iter().map(|a| (a.id.as_str(), a.target.as_str())).collect();
         let mend = |v: &[String]| smooth_core::tasks::mend(v, &st.shortcuts, &apps);
         let (bar, start) = (st.cfg.bar.pins.as_deref().map(mend), st.cfg.bar.start_pins.as_deref().map(mend));
+        let (hidden, icons) = (mend(&st.cfg.bar.hidden_apps), smooth_core::tasks::mend_icons(&st.cfg.bar.icons, &st.shortcuts, &apps));
         st.taskbar_pins = mend(&st.taskbar_pins);
-        self.set(|c| (c.bar.pins, c.bar.start_pins) = (bar, start));
+        // The app may be open under its real name already; its button belongs where the pin is.
+        st.order = mend(&st.order);
+        self.set(|c| (c.bar.pins, c.bar.start_pins, c.bar.hidden_apps, c.bar.icons) = (bar, start, hidden, icons));
     }
 
     /// The pointer has gone elsewhere, so what the pill and the panel show may change again.
