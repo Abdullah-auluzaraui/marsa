@@ -29,7 +29,7 @@ windows-core = "=0.62.2"
 version = "=0.62.2"
 features = [
   "ApplicationModel", "Data_Xml_Dom", "Devices_Bluetooth", "Devices_Bluetooth_Advertisement", "Devices_Bluetooth_GenericAttributeProfile", "Devices_Enumeration", "Devices_Power", "Devices_Radios",
-  "Foundation", "Foundation_Collections", "Foundation_Numerics", "Gaming_Input",
+  "ApplicationModel_DataTransfer", "Foundation", "Foundation_Collections", "Foundation_Numerics", "Gaming_Input",
   "Graphics", "Graphics_DirectX", "Graphics_DirectX_Direct3D11", "Graphics_Effects", "Graphics_Imaging",
   "Management_Deployment", "Media", "Media_Control", "Networking_Connectivity",
   "Storage", "Storage_FileProperties", "Storage_Search", "Storage_Streams",

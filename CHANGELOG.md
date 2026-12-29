@@ -13,7 +13,8 @@ those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the prog
 - Login codes from your mail show up in the pill. In the settings, under *Notifications*, type your Gmail, iCloud or Yahoo address. The page for an
   app password opens, for that account at Google, and you copy the new password: Marsa does the rest. The pill says what comes next, and lets you add
   another mailbox at the end. Google and Apple want 2-step verification for this. Marsa reads new messages only to
-  find a code, changes nothing in the mailbox and keeps no message. Outlook does not let programs in this way, so it is not there yet.
+  find a code, changes nothing in the mailbox and keeps no message. The password stays in the Windows vault, and Marsa
+  takes the copied one out of the clipboard and its history (Win+V). Outlook does not let programs in this way, so it is not there yet.
 
 ### Better
 

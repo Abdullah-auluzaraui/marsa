@@ -46,7 +46,8 @@ pub fn how(l: Option<&Linking>) -> String {
         Step::Trying | Step::On => told(l).0.into(),
     }
 }
-const WHOLE: &str = "This password opens your whole mailbox. Marsa keeps it only on this PC and looks for nothing but codes. You can delete it in your account at any time.";
+const WHOLE: &str =
+    "This password opens your whole mailbox, and may open more of your account. Marsa keeps it only on this PC and looks for nothing but codes. You can delete it in your account at any time.";
 
 /// The words of the panel, and whether they are about a mistake.
 fn words(st: &State, l: Option<&Linking>) -> (String, bool) {

@@ -3,6 +3,7 @@ use crate::image::Pixels;
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
 use windows::Win32::System::DataExchange::*;
 use windows::Win32::System::Memory::*;
 use windows::Win32::System::Ole::*;
@@ -47,10 +48,32 @@ pub fn owner_program() -> Option<String> {
     let h = unsafe { GetClipboardOwner() }.ok()?;
     crate::util::process_path(crate::wins::pid(h))
 }
-pub fn clear(owner: isize) {
+/// Take a secret off the clipboard, and out of the history Windows keeps of it (Win+V), which emptying does not touch.
+pub fn clear(owner: isize, secret: impl Fn(&str) -> bool + Send + 'static) {
     if let Some(_open) = Open::new(owner) {
         let _ = unsafe { EmptyClipboard() };
     }
+    // Not `util::thread`: the history only answers a thread with an apartment of its own.
+    let _ = std::thread::Builder::new().name("forget".into()).spawn(move || {
+        let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        // Windows writes it down in its own time.
+        for wait in [200, 800, 2000, 5000] {
+            std::thread::sleep(std::time::Duration::from_millis(wait));
+            let _ = forget(&secret);
+        }
+    });
+}
+fn forget(secret: &dyn Fn(&str) -> bool) -> Result<()> {
+    use windows::ApplicationModel::DataTransfer::{Clipboard, StandardDataFormats};
+    let text = StandardDataFormats::Text()?;
+    for i in Clipboard::GetHistoryItemsAsync()?.join()?.Items()? {
+        let c = i.Content()?;
+        // One that cannot be read is no reason to leave the others.
+        if c.Contains(&text)? && c.GetTextAsync().and_then(|t| t.join()).is_ok_and(|t| secret(&t.to_string())) {
+            Clipboard::DeleteItemFromHistory(&i)?;
+        }
+    }
+    Ok(())
 }
 /// Ask to be told, through `WM_CLIPBOARDUPDATE`, when the clipboard changes.
 pub fn watch(h: isize) {
@@ -235,6 +258,28 @@ mod tests {
         let want = [[255, 255, 255, 255], [127, 127, 255, 255], [255, 0, 0, 255]];
         assert_eq!((back.w, back.h), (3, 2));
         assert_eq!(back.bgra, want.into_iter().chain([[0, 0, 0, 255]; 3]).flatten().collect::<Vec<u8>>());
+    }
+    /// Uses the real clipboard, and puts back what was copied last. Needs the history of Windows to be on.
+    #[test]
+    #[ignore]
+    fn a_secret_leaves_the_history_of_windows() {
+        use windows::ApplicationModel::DataTransfer::Clipboard;
+        let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        const FAKE: &str = "zzzz qqqq zzzz qqqq";
+        let all = || Clipboard::GetHistoryItemsAsync().unwrap().join().unwrap().Items().unwrap();
+        let there = || all().into_iter().any(|i| i.Content().unwrap().GetTextAsync().and_then(|t| t.join()).is_ok_and(|t| t == FAKE));
+        let last = all().into_iter().next();
+        let n = all().Size().unwrap();
+        assert!(write(0, &Clip::Text(FAKE.into())));
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        let was = there();
+        clear(0, |t| t == FAKE);
+        std::thread::sleep(std::time::Duration::from_millis(4000));
+        let is = there();
+        let left = all().Size().unwrap();
+        last.iter().for_each(|i| drop(Clipboard::SetHistoryItemAsContent(i)));
+        assert!(was, "Windows had written it down");
+        assert!(!is && left >= n.min(24), "only the secret is gone: {n}, {left}");
     }
     #[test]
     fn many_files_are_kept_whole_or_not_at_all() {

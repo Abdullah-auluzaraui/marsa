@@ -73,7 +73,8 @@ impl App {
         if let (StashKind::Text(t), Some(_)) = (&c.kind, self.st.linking.as_ref().filter(|l| l.waits())) {
             if let Some(k) = smooth_core::mail::key(t) {
                 if !self.run.hands_off {
-                    clipboard::clear(self.link_host());
+                    let secret = k.clone();
+                    clipboard::clear(self.link_host(), move |t| smooth_core::mail::key(t).as_ref() == Some(&secret));
                 }
                 return self.link_mail(&k);
             }
