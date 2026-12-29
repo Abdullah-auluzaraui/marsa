@@ -224,14 +224,18 @@ impl List<'_, '_, '_> {
         let Some(p) = smooth_core::mail::provider(address) else { return };
         let mut n = 0;
         if p.twice.is_some() {
-            let s = tr("Your account needs 2-step verification: besides the password, {} asks you to confirm on your phone").replace("{}", p.owner);
+            let s = match p.owner {
+                // It asks for one whenever a sign-in looks new, and the page for the password then turns people away.
+                "Google" => tr("Turn on 2-step verification in your Google account. A code on your phone when you sign in does not mean that it is on: see what the page says").into(),
+                _ => tr("Your account needs 2-step verification: besides the password, {} asks you to confirm on your phone").replace("{}", p.owner),
+            };
             n += 1;
             self.step(n, &s, Some((tr("Check it").into(), Kind::Normal, Act::MailPage(Errand::Twice))));
         }
         let make = match p.owner {
             "Apple" => tr("On the page, open “Sign-In and Security”, then “App-Specific Passwords”, and make one called Marsa"),
             "Yahoo" => tr("On the page, choose “Create app password” and call it Marsa. If that is not there, Yahoo does not offer it for your account"),
-            _ => tr("On the page, type Marsa as the name and create the password"),
+            _ => tr("On the page, type Marsa as the name and create the password. If Google says that the setting is not available, 2-step verification is most likely still off"),
         };
         self.step(n + 1, make, Some((tr("Open the {} page").replace("{}", p.owner), Kind::Primary, Act::MailPage(Errand::Key))));
         self.step(n + 2, tr("Copy the password, sixteen letters. Marsa takes it from the clipboard by itself"), None);
