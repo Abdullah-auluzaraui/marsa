@@ -70,7 +70,7 @@ impl App {
             }
         }
         // The password somebody has just fetched for Marsa. It is not to stay anywhere else.
-        if let (StashKind::Text(t), Some(_)) = (&c.kind, &self.st.linking) {
+        if let (StashKind::Text(t), Some(_)) = (&c.kind, self.st.linking.as_ref().filter(|l| l.waits())) {
             if let Some(k) = smooth_core::mail::key(t) {
                 if !self.run.hands_off {
                     clipboard::clear(self.link_host());

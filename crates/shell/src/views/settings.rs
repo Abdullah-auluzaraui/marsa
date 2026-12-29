@@ -187,13 +187,8 @@ impl List<'_, '_, '_> {
     fn mailbox(&mut self, a: &str) {
         use smooth_platform::mail::News;
         let st = self.ui.st;
-        if st.linking.as_deref() == Some(a) {
-            let w = (self.a.w - 32.0) * 0.36;
-            if let Some(q) = self.row(a, tr("Waiting for the app password"), w + 40.0) {
-                self.ui.icon_button(rect(q.right() - 30.0, q.cy() - 15.0, 30.0, 30.0), g::CLOSE, tr("Cancel"), Act::MailLink(None));
-                self.ui.field(rect(q.right() - w - 40.0, q.cy() - 17.0, w, 34.0), Field::MailKey, tr("Or paste it here"), None, 13.0);
-            }
-            return self.steps(a);
+        if st.linking.as_ref().is_some_and(|l| l.address == a && l.waits()) {
+            return self.button(a, tr("Waiting for the app password"), tr("Go on"), Act::Open(What::Mail));
         }
         let k = a.to_string();
         let remove = Act::Set(Rc::new(move |c| c.alerts.mail.retain(|x| *x != k)));
@@ -218,52 +213,6 @@ impl List<'_, '_, '_> {
             None => tr("Connecting…"),
         };
         self.button(a, now, tr("Remove"), remove);
-    }
-    /// How to get the password for a mailbox. The browser takes the place of the settings; the pill leads back.
-    fn steps(&mut self, address: &str) {
-        let Some(p) = smooth_core::mail::provider(address) else { return };
-        let mut n = 0;
-        if p.twice.is_some() {
-            let s = match p.owner {
-                // It asks for one whenever a sign-in looks new, and the page for the password then turns people away.
-                "Google" => tr("Turn on 2-step verification in your Google account. A code on your phone when you sign in does not mean that it is on: see what the page says").into(),
-                _ => tr("Your account needs 2-step verification: besides the password, {} asks you to confirm on your phone").replace("{}", p.owner),
-            };
-            n += 1;
-            self.step(n, &s, Some((tr("Check it").into(), Kind::Normal, Act::MailPage(Errand::Twice))));
-        }
-        let make = match p.owner {
-            "Apple" => tr("On the page, open “Sign-In and Security”, then “App-Specific Passwords”, and make one called Marsa"),
-            "Yahoo" => tr("On the page, choose “Create app password” and call it Marsa. If that is not there, Yahoo does not offer it for your account"),
-            _ => tr("On the page, type Marsa as the name and create the password. If Google says that the setting is not available, 2-step verification is most likely still off"),
-        };
-        self.step(n + 1, make, Some((tr("Open the {} page").replace("{}", p.owner), Kind::Primary, Act::MailPage(Errand::Key))));
-        self.step(n + 2, tr("Copy the password, sixteen letters. Marsa takes it from the clipboard by itself"), None);
-        self.line(tr("This password opens your whole mailbox. Marsa keeps it only on this PC and looks for nothing but codes. You can delete it in your account at any time."), 36.0, 0.0);
-        self.a.cut_top(6.0);
-    }
-    fn step(&mut self, n: usize, s: &str, button: Option<(String, Kind, Act)>) {
-        let w = button.as_ref().map_or(0.0, |b| self.ui.p.measure(&b.0, 13.0, 600) + 32.0);
-        let r = self.line(s, 66.0, if w > 0.0 { w + 14.0 } else { 0.0 });
-        if self.dry {
-            return;
-        }
-        let c = self.ui.c;
-        self.ui.p.circle(r.x + 46.0, r.cy(), 10.0, c.track);
-        self.ui.center(&n.to_string(), rect(r.x + 36.0, r.cy() - 10.0, 20.0, 20.0), 12.0, 600, c.text);
-        if let Some((label, kind, act)) = button {
-            self.ui.button(rect(r.right() - 16.0 - w, r.cy() - 16.0, w, 32.0), None, &label, kind, act).detail = s.into();
-        }
-    }
-    /// Words inside a card, on as many lines as they need, with that much free before and after them.
-    fn line(&mut self, s: &str, before: f32, after: f32) -> Rect {
-        let w = self.a.w - before - after - 16.0;
-        let h = self.ui.p.shared().measure(s, 12.5, 400, Some(w)).1;
-        let r = self.a.cut_top(h.max(32.0) + 10.0);
-        if !self.dry {
-            self.ui.para(s, rect(r.x + before, r.cy() - h / 2.0, w, h), 12.5, self.ui.c.dim);
-        }
-        r
     }
     fn note(&mut self, s: &str) {
         let w = self.a.w - 8.0;
@@ -308,7 +257,7 @@ pub fn goal(st: &State, w: &What) -> Option<Goal> {
             Pill::Back => (Page::General, tr("Open apps again after a restart"), tr("Last session")),
             Pill::Comings => (Page::Pill, tr("Tell me who comes and goes"), tr("Voice call")),
             Pill::Shot => return goal(st, &What::Shot),
-            Pill::Code | Pill::Key(_) => return goal(st, &What::Code),
+            Pill::Code | Pill::Mail(_) => return goal(st, &What::Code),
             Pill::Next(..) => return goal(st, &What::Calendar),
             Pill::Timer => return goal(st, &What::Timer),
             Pill::Downs => return goal(st, &What::Downs),
@@ -323,7 +272,7 @@ pub fn goal(st: &State, w: &What) -> Option<Goal> {
         What::Downs => (Page::Pill, tr("Show downloads"), tr("Downloads")),
         What::Timer | What::Island(Island::Twin) => (Page::Pill, tr("Length of a focus"), tr("Timer")),
         What::Shot => (Page::Pill, tr("Screenshots"), tr("Screenshots")),
-        What::Code => (Page::Alerts, tr("Offer login codes"), tr("Login code")),
+        What::Code | What::Mail => (Page::Alerts, tr("Offer login codes"), tr("Login code")),
         What::Calendar => (Page::Feeds, "", tr("Clock and calendar")),
         What::Weather => (Page::Feeds, tr("Town"), tr("Weather")),
         What::Start => (Page::Search, "", tr("Start and search")),
@@ -502,12 +451,13 @@ fn rows(l: &mut List, p: Page) {
                     return;
                 }
                 let known = cfg.alerts.mail.iter();
-                let new = st.linking.iter().filter(|a| !cfg.alerts.mail.contains(a));
+                let new = st.linking.iter().filter(|l| l.waits()).map(|l| &l.address).filter(|a| !cfg.alerts.mail.contains(a));
                 known.chain(new).for_each(|a| l.mailbox(a));
-                if st.linking.is_none() {
-                    l.field(tr("Codes from your mail"), tr("Gmail, iCloud or Yahoo"), Field::Mail, "name@gmail.com");
-                }
+                l.field(tr("Codes from your mail"), tr("Gmail, iCloud or Yahoo"), Field::Mail, "name@gmail.com");
             });
+            if cfg.alerts.codes {
+                l.note(&super::mail::how(None));
+            }
             if !cfg.alerts.muted.is_empty() {
                 l.section(tr("Muted programs"));
             }
@@ -765,6 +715,7 @@ mod tests {
             What::Island(Island::Twin),
             What::Shot,
             What::Code,
+            What::Mail,
             What::Calendar,
             What::Weather,
             What::Start,

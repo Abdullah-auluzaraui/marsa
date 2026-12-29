@@ -32,6 +32,8 @@ pub enum What {
     Calendar,
     Start,
     Code,
+    /// Linking a mailbox.
+    Mail,
     /// What was copied, to choose from.
     Clips,
     /// Files on their way.
@@ -255,8 +257,8 @@ pub enum Act {
     CopyCode,
     /// Get a password for this mailbox, or leave it.
     MailLink(Option<String>),
-    /// Open a page that linking that mailbox needs.
-    MailPage(Errand),
+    /// Open the page for this step of linking it.
+    MailPage(Step),
     Day(Date),
     Month,
     EventDelete(usize),
@@ -478,13 +480,27 @@ pub struct Shot {
     pub away: bool,
 }
 
-/// What somebody who links a mailbox is in the browser for.
+/// How far the linking of a mailbox is.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Errand {
-    /// To see that 2-step verification is on. The steps go on in the settings.
-    Twice,
-    /// To make the password and copy it.
+pub enum Step {
+    /// The password for it is made in the browser, and taken when it is copied.
     Key,
+    /// There are none before 2-step verification is on.
+    Twice,
+    Trying,
+    On,
+    Refused,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub struct Linking {
+    pub address: String,
+    pub step: Step,
+}
+impl Linking {
+    /// A password that is copied now is meant for it.
+    pub fn waits(&self) -> bool {
+        matches!(self.step, Step::Key | Step::Twice | Step::Refused)
+    }
 }
 
 /// What the pill is showing while closed; the first that applies.
@@ -497,8 +513,8 @@ pub enum Pill {
     Shot,
     Comings,
     Code,
-    /// The browser is open for linking a mailbox.
-    Key(Errand),
+    /// A mailbox is being linked, mostly in the browser.
+    Mail(Step),
     Back,
     Timer,
     Media,
@@ -610,10 +626,8 @@ pub struct State {
     pub code: Option<Code>,
     /// How it stands with each mailbox; one that is not here is being connected.
     pub mail: HashMap<String, os::mail::News>,
-    /// The mailbox a password is being fetched for. It is taken when it is copied.
-    pub linking: Option<String>,
-    /// The page that was opened for it, so the pill says what comes next.
-    pub errand: Option<Errand>,
+    /// The mailbox that is being linked.
+    pub linking: Option<Linking>,
     pub shot: Option<Shot>,
     pub volume_until: Option<Instant>,
     pub back: Option<Back>,
@@ -727,7 +741,6 @@ impl State {
             code: None,
             mail: HashMap::new(),
             linking: None,
-            errand: None,
             shot: None,
             volume_until: None,
             back: None,
@@ -904,8 +917,8 @@ impl State {
             Pill::Comings
         } else if self.code.as_ref().is_some_and(|c| c.until > now) {
             Pill::Code
-        } else if let Some(e) = self.errand.filter(|_| self.linking.is_some()) {
-            Pill::Key(e)
+        } else if let Some(l) = &self.linking {
+            Pill::Mail(l.step)
         } else if self.back.as_ref().is_some_and(|b| b.until > now) {
             Pill::Back
         } else if self.timer.is_some() && !self.listens() {
@@ -1003,16 +1016,14 @@ mod tests {
         assert!(st.pill() == Pill::Next("Exam".into(), 1600) && st.twin() == Some(Twin::Downs));
     }
     #[test]
-    fn the_pill_asks_for_a_password_once_its_page_is_open() {
+    fn a_password_is_taken_only_while_a_mailbox_waits_for_it() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, tongue: Default::default() });
-        st.linking = Some("a@gmail.com".into());
-        assert!(!matches!(st.pill(), Pill::Key(_)));
-        for e in [Errand::Twice, Errand::Key] {
-            st.errand = Some(e);
-            assert!(st.pill() == Pill::Key(e));
+        for (step, waits) in [(Step::Key, true), (Step::Twice, true), (Step::Trying, false), (Step::On, false), (Step::Refused, true)] {
+            st.linking = Some(Linking { address: "a@gmail.com".into(), step });
+            assert!(st.pill() == Pill::Mail(step) && st.linking.as_ref().unwrap().waits() == waits);
         }
         st.linking = None;
-        assert!(!matches!(st.pill(), Pill::Key(_)));
+        assert!(!matches!(st.pill(), Pill::Mail(_)));
     }
     #[test]
     fn a_holiday_lasts_all_day() {

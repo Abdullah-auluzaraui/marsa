@@ -268,10 +268,8 @@ pub struct App {
     pub soft: bool,
     /// Whose keyboard it was before a panel took it.
     pub before: isize,
-    pub active: bool,
+    active: bool,
     passing: Option<Passing>,
-    /// The settings, while Alt+Tab is in their place.
-    pub behind: Option<Panel>,
     /// The tab the last song of each app came from, and its title.
     pub heard: HashMap<String, (String, os::tabs::Tab)>,
     /// Something was paused or played here, and the pointer is still there.
@@ -305,7 +303,6 @@ pub struct App {
     said: (String, Instant),
     /// The mailboxes that are watched, and the one that was just added.
     mails: HashMap<String, os::mail::Watch>,
-    joined: Option<String>,
     /// The last code on offer, and when it came.
     offered: (String, Instant),
     /// The code that ran out while something covered every screen.
@@ -407,7 +404,6 @@ impl App {
             soft: false,
             before: 0,
             passing: None,
-            behind: None,
             heard: HashMap::new(),
             touched: false,
             looking: String::new(),
@@ -428,7 +424,6 @@ impl App {
             rates_at: None,
             said: (String::new(), Instant::now()),
             mails: HashMap::new(),
-            joined: None,
             offered: (String::new(), Instant::now()),
             missed: None,
             failed: 0,
@@ -899,15 +894,10 @@ impl App {
                     return self.lent();
                 }
                 // Clicking anywhere else closes what is open.
-                // What is in the middle of the screen is a window of its own, and stays next to the others.
-                if !on && !self.soft && self.panel().is_some_and(|p| !in_the_middle(p)) {
+                if !on && !self.soft && self.shown.panel.is_some() && !matches!(self.panel(), Some(What::Switcher | What::Welcome(_))) {
                     self.close(false);
                 } else if !on {
                     self.close_menu();
-                    if matches!(self.panel(), Some(What::Settings(_) | What::Welcome(_))) {
-                        // What is typed now goes elsewhere.
-                        self.set_field(None);
-                    }
                 }
             }
             Ev::Shell(code, h) => self.shell(code, h),
@@ -1814,10 +1804,6 @@ impl App {
                 self.dirty |= topic::PILL;
             }
         }
-        // The settings stay open next to other windows, but not on top of a video.
-        if self.shown.panel.as_ref().is_some_and(|p| matches!(p.what, What::Settings(_)) && wins::fullscreen(front) == Some(p.monitor)) {
-            self.close(false);
-        }
         self.aside();
     }
     /// Nobody can see the pill.
@@ -1965,18 +1951,10 @@ impl App {
         let fresh = self.panel() != Some(&what);
         let flows = self.panel().is_some_and(|p| crate::views::flows(&self.st, p, &what));
         let was = std::mem::take(&mut self.soft);
-        if !matches!(self.panel(), Some(What::Settings(_))) {
-            self.shown.dragged = (0.0, 0.0);
-        }
         self.shown.panel = Some(Panel { what: what.clone(), monitor, from: from.unwrap_or(rect(0.0, 0.0, 0.0, 0.0)), over: false });
         self.passing = None;
         self.shown.tip = None;
         self.st.aim = "";
-        if matches!(what, What::Settings(_)) && self.st.errand == Some(Errand::Twice) {
-            // Back at the steps, which go on from here.
-            self.st.errand = None;
-            self.dirty |= topic::PILL;
-        }
         self.st.monitor = monitor;
         self.focus = None;
         self.set_field(None);
@@ -2028,6 +2006,7 @@ impl App {
                 }
             }
             What::Clips => self.open_clips(),
+            What::Mail if self.st.linking.as_ref().is_none_or(|l| l.step == Step::On) => self.set_field(Some(Field::Mail)),
             What::Home => {
                 self.st.now = util::local_now();
                 self.st.large = self.st.cfg.home.keep_music_size && self.st.cfg.home.large_music;
@@ -2074,12 +2053,6 @@ impl App {
                 self.st.claude_ready = crate::install::claude_ready();
             }
             _ => {}
-        }
-    }
-    /// Another window comes forward: what is open makes room, and the settings stay beside it.
-    pub fn make_room(&mut self) {
-        if !matches!(self.panel(), Some(What::Settings(_))) {
-            self.close(false);
         }
     }
     /// Close what is open. `back`: return the keyboard to whoever had it.
@@ -2225,23 +2198,32 @@ impl App {
     }
     /// Here is the password for the mailbox that waits for one.
     pub fn link_mail(&mut self, key: &str) {
-        let Some(a) = self.st.linking.take() else { return };
+        let Some(a) = self.st.linking.as_ref().filter(|l| l.waits()).map(|l| l.address.clone()) else { return };
         self.st.drafts.remove(&Field::MailKey);
         if self.st.field == Some(Field::MailKey) {
             self.set_field(None);
         }
-        self.dirty |= topic::VIEW | topic::PILL;
         if let Err(e) = os::vault::keep(&a, key) {
+            self.act(Act::MailLink(None), self.keyboard());
             return self.say(tr("That did not work"), &e.message());
         }
+        self.link_step(Step::Trying);
         self.mails.remove(&a);
         self.st.mail.remove(&a);
-        self.joined = Some(a.clone());
         if self.st.cfg.alerts.mail.contains(&a) {
             self.watch_mail();
         } else {
             self.set(|c| c.alerts.mail.push(a));
         }
+    }
+    /// The mailbox that is being linked has come this far.
+    pub fn link_step(&mut self, step: Step) {
+        let Some(l) = &mut self.st.linking else { return };
+        l.step = step;
+        let said = format!("{}. {}", crate::views::mail::told(l).0, l.address);
+        self.later(Tick::Unlink, if step == Step::On { 12_000 } else { 10 * 60_000 });
+        crate::uia::announce(self, &said);
+        self.dirty |= topic::VIEW | topic::PILL;
     }
     fn mail(&mut self, address: String, news: os::mail::News) {
         use os::mail::News;
@@ -2252,14 +2234,16 @@ impl App {
         if let News::Code { digits, from } = news {
             return self.offer_code(digits, if from.is_empty() { address } else { from });
         }
-        let new = self.joined.as_ref() == Some(&address);
+        let new = self.st.linking.as_ref().is_some_and(|l| l.step == Step::Trying && l.address == address);
         match news {
-            News::On if new => self.say(tr("Connected"), &address),
+            News::On if new => self.link_step(Step::On),
+            News::Refused if new => self.link_step(Step::Refused),
             News::Refused => self.say(tr("The mailbox does not take the password"), &address),
+            News::Lost if new => {
+                self.act(Act::MailLink(None), self.keyboard());
+                self.say(tr("Out of reach; tried again by itself"), &address);
+            }
             _ => {}
-        }
-        if news != News::Lost {
-            self.joined = self.joined.take().filter(|_| !new);
         }
         self.st.mail.insert(address, news);
         self.dirty |= topic::VIEW;

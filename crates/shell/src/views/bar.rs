@@ -157,7 +157,10 @@ fn whole(st: &State, i: Island, folded: bool) -> Option<(String, Act)> {
                 let k = st.code.as_ref()?;
                 (format!("{}: {}, {}", tr("Copy"), k.digits, k.from), Act::CopyCode)
             }
-            Pill::Key(e) => (format!("{}. {}", errand(e).0, errand(e).1), Act::Open(What::Settings(Page::Alerts))),
+            Pill::Mail(_) => {
+                let l = st.linking.as_ref()?;
+                (format!("{}. {}", super::mail::told(l).0, l.address), Act::Toggle(What::Mail))
+            }
             Pill::Media => (st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))?, Act::Toggle(What::Home)),
             Pill::Next(title, _) => (title, Act::Toggle(What::Calendar)),
             Pill::Back => (tr("Open apps again after a restart").into(), Act::Toggle(What::Home)),
@@ -746,13 +749,6 @@ fn circle(ui: &mut Ui, i: Island) {
     cover(ui, st, r.center(30.0, 30.0), 0.5);
 }
 
-/// What to do while the browser is open for linking a mailbox.
-pub fn errand(e: Errand) -> (&'static str, &'static str) {
-    match e {
-        Errand::Twice => (tr("Is 2-step verification on?"), tr("Then click here for the next step")),
-        Errand::Key => (tr("Copy the app password"), tr("Marsa takes it by itself")),
-    }
-}
 fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
     let c = f.c;
     // Two pills take no more of the bar than one does.
@@ -992,20 +988,36 @@ fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
             f.icon(if k.copied { g::CHECK } else { g::COPY }, 14.0, if k.copied { c.good } else { c.dim });
             f.gap(18.0);
         }
-        Pill::Key(e) => {
+        Pill::Mail(step) => {
+            let Some(l) = &st.linking else { return };
+            let (title, button) = super::mail::told(l);
+            let (glyph, color) = match step {
+                Step::On => (g::CHECK, c.good),
+                Step::Refused => (g::KEY, c.bad),
+                _ => (g::KEY, c.accent),
+            };
             f.gap(16.0);
-            f.icon(g::KEY, 15.0, c.accent);
+            f.icon(glyph, 15.0, color);
             f.gap(10.0);
-            let (title, sub) = errand(e);
-            let w = f.sh.measure(title, 13.0, 600, None).0.max(f.sh.measure(sub, 11.5, 400, None).0).ceil() + 2.0;
+            let w = f.sh.measure(title, 13.0, 600, None).0.max(f.sh.measure(&l.address, 11.5, 400, None).0.min(220.0)).ceil() + 2.0;
             f.add(w, |ui, r| {
                 ui.text(title, rect(r.x, 6.0, r.w, 18.0), 13.0, 600, c.text);
-                ui.text(sub, rect(r.x, 23.0, r.w, 16.0), 11.5, 400, c.dim);
+                ui.text(&l.address, rect(r.x, 23.0, r.w, 16.0), 11.5, 400, c.dim);
             });
-            f.gap(8.0);
-            f.add(28.0, |ui, r| {
-                ui.icon_button(r.center(28.0, 28.0), g::CLOSE, tr("Cancel"), Act::MailLink(None));
-            });
+            f.gap(12.0);
+            if let Some((label, act)) = button {
+                let kind = if step == Step::Key { Kind::Normal } else { Kind::Primary };
+                let w = f.sh.measure(label, 13.0, 600, None).0.ceil() + 28.0;
+                f.add(w, |ui, r| {
+                    ui.button(r.center(w, 28.0), None, label, kind, act);
+                });
+                f.gap(4.0);
+            }
+            if step != Step::Trying {
+                f.add(28.0, |ui, r| {
+                    ui.icon_button(r.center(28.0, 28.0), g::CLOSE, if step == Step::On { tr("Close") } else { tr("Cancel") }, Act::MailLink(None));
+                });
+            }
             f.gap(8.0);
         }
         Pill::Volume => {

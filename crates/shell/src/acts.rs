@@ -271,25 +271,21 @@ impl App {
                 }
             }
 
-            Act::MailLink(address) => {
-                self.st.linking = address;
-                self.st.drafts.remove(&Field::MailKey);
-                self.st.errand = None;
+            Act::MailLink(None) => {
+                self.st.linking = None;
                 self.dirty |= topic::VIEW | topic::PILL;
-                if self.st.linking.is_some() {
-                    self.later(Tick::Unlink, 10 * 60_000);
-                }
             }
-            Act::MailPage(errand) => {
-                if let Some((a, p)) = self.st.linking.clone().and_then(|a| smooth_core::mail::provider(&a).map(|p| (a, p))) {
-                    self.later(Tick::Unlink, 10 * 60_000);
-                    self.st.errand = Some(errand);
-                    self.dirty |= topic::PILL;
-                    let (title, sub) = crate::views::bar::errand(errand);
-                    crate::uia::announce(self, &format!("{title}. {sub}"));
-                    let page = if errand == Errand::Twice { p.twice.unwrap_or(p.keys) } else { p.keys };
-                    self.act(Act::Url(p.page(page, &a)), at);
-                }
+            Act::MailLink(Some(address)) => {
+                self.st.linking = Some(Linking { address, step: Step::Key });
+                self.act(Act::MailPage(Step::Key), at);
+            }
+            Act::MailPage(step) => {
+                let Some(l) = &self.st.linking else { return };
+                let Some(p) = smooth_core::mail::provider(&l.address) else { return };
+                let page = p.page(p.twice.filter(|_| step == Step::Twice).unwrap_or(p.keys), &l.address);
+                self.st.drafts.remove(&Field::MailKey);
+                self.link_step(step);
+                self.act(Act::Url(page), at);
             }
 
             Act::Day(d) => {
@@ -418,7 +414,6 @@ impl App {
             }
             Act::Url(u) => {
                 self.expect();
-                // The settings too: they would lie on top of what was asked for.
                 self.close(false);
                 let shot = u.starts_with("ms-screenclip:");
                 util::thread("open", move || {
@@ -553,27 +548,25 @@ impl App {
     /// A click on an app: start it, bring it forward, put it away, or go to its next window.
     fn app(&mut self, id: &str) {
         let w = self.windows_of(id);
-        // From the settings, a click on the app behind them means going there.
-        let ours = self.active && matches!(self.panel(), Some(What::Settings(_)));
-        let front = w.iter().position(|h| *h == self.st.active).filter(|_| !ours);
+        let front = w.iter().position(|h| *h == self.st.active);
         let away = front.is_some_and(|i| self.st.wins.iter().any(|x| x.hwnd == w[i] && x.minimized));
         let Some(first) = w.first().copied() else {
             return self.launch(id.to_string(), false);
         };
         match front.filter(|_| !away) {
             Some(i) if w.len() == 1 => {
-                self.make_room();
+                self.close(false);
                 self.poke(id, Poke::Dip);
                 wins::minimize(w[i]);
             }
             Some(_) => {
-                self.make_room();
+                self.close(false);
                 self.poke(id, Poke::Hop(STEP));
                 // The one at the very back comes next, so clicking again goes through all of them.
                 wins::activate(*w.last().unwrap());
             }
             None => {
-                self.make_room();
+                self.close(false);
                 self.poke(id, Poke::Hop(STEP));
                 wins::activate(first);
             }
@@ -584,13 +577,13 @@ impl App {
         let Some(w) = smooth_core::tasks::to_show(&self.windows_of(id), self.st.active) else {
             return self.launch(id.to_string(), false);
         };
-        self.make_room();
+        self.close(false);
         self.poke(id, Poke::Hop(STEP));
         wins::activate(w);
     }
     fn launch(&mut self, id: String, admin: bool) {
         self.expect();
-        self.make_room();
+        self.close(false);
         self.starts(&id);
         util::thread("launch", move || {
             apps::launch(&id, admin);

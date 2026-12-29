@@ -140,12 +140,6 @@ pub fn at(st: &State, ctx: Ctx, x: f32, y: f32, s: (f32, f32)) -> Rect {
 pub fn middle(ctx: Ctx, s: (f32, f32)) -> Rect {
     rect(((ctx.w - s.0) / 2.0).round(), ((ctx.h - s.1) / 2.0 - 12.0).max(MARGIN).round(), s.0, s.1)
 }
-/// How far something in the middle may go when it is dragged by this much: enough of it stays to take it back.
-pub fn within(ctx: Ctx, s: (f32, f32), by: (f32, f32)) -> (f32, f32) {
-    const STAYS: f32 = 120.0;
-    let r = middle(ctx, s);
-    (by.0.clamp(STAYS - r.right(), ctx.w - STAYS - r.x), by.1.clamp((MARGIN - r.y).min(0.0), (ctx.h - STAYS - r.y).max(0.0)))
-}
 
 #[cfg(test)]
 mod tests {
@@ -154,19 +148,6 @@ mod tests {
     fn screen(w: f32, h: f32) -> (Ctx, State) {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, tongue: Default::default() };
         (Ctx { apps: 0, squeezed: false, folded: None, monitor: 0, w, h }, State::new(Default::default(), look))
-    }
-    #[test]
-    fn a_dragged_sheet_can_always_be_taken_back() {
-        for (w, h) in [(1920.0, 1080.0), (1366.0, 768.0), (700.0, 400.0)] {
-            let (ctx, _) = screen(w, h);
-            let size = (860.0f32.min(w - 24.0), 620.0f32.min(h - 24.0));
-            assert_eq!(within(ctx, size, (0.0, 0.0)), (0.0, 0.0));
-            for by in [(-1e4, -1e4), (1e4, 1e4)] {
-                let (x, y) = within(ctx, size, by);
-                let r = middle(ctx, size).offset(x, y);
-                assert!(r.right() >= 119.0 && r.x <= w - 119.0 && r.y >= 0.0 && r.y <= h - 100.0, "{r:?} on {w}x{h}");
-            }
-        }
     }
     fn shared() -> Shared {
         Gfx::fonts().unwrap()

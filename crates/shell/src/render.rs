@@ -224,22 +224,26 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Start
         }
         "code" => What::Code,
-        "bar-key" | "bar-twice" => {
-            let errand = if name == "bar-key" { Errand::Key } else { Errand::Twice };
-            (st.linking, st.errand, st.code) = (Some("demo@gmail.com".into()), Some(errand), None);
-            return Some(vec![]);
+        s if s.starts_with("bar-mail-") || s.starts_with("link") => {
+            let step = match s.rsplit('-').next() {
+                Some("key") => Step::Key,
+                Some("twice") => Step::Twice,
+                Some("trying") => Step::Trying,
+                Some("refused") => Step::Refused,
+                _ => Step::On,
+            };
+            let address = if s.contains("apple") { "demo@icloud.com" } else { "demo@gmail.com" };
+            (st.linking, st.code) = (Some(Linking { address: address.into(), step }), None);
+            if s.starts_with("bar") {
+                return Some(vec![]);
+            }
+            What::Mail
         }
-        "mail" | "mail-link" | "mail-gmail" | "mail-yahoo" => {
+        "mail" => {
             use os::mail::News;
             let all = [("demo@gmail.com", Some(News::On)), ("demo@icloud.com", Some(News::Refused)), ("demo@yahoo.com", None)];
             st.cfg.alerts.mail = all.iter().map(|a| a.0.into()).collect();
             st.mail = all.into_iter().filter_map(|(a, n)| Some((a.to_string(), n?))).collect();
-            st.linking = match name {
-                "mail-link" => Some("demo@icloud.com".into()),
-                "mail-gmail" => Some("demo@gmail.com".into()),
-                "mail-yahoo" => Some("demo@yahoo.com".into()),
-                _ => None,
-            };
             What::Settings(page("alerts")?)
         }
         "update" | "updating" | "updated" | "stuck" => {

@@ -4,6 +4,7 @@ pub mod call;
 pub mod clips;
 mod downs;
 pub mod home;
+pub mod mail;
 pub mod menu;
 pub mod quick;
 pub mod settings;
@@ -59,6 +60,7 @@ pub fn title(st: &State, w: &What) -> String {
         What::Calendar => tr("Calendar").into(),
         What::Start => tr("Start").into(),
         What::Code => tr("Login code").into(),
+        What::Mail => tr("Codes from your mail").into(),
         What::Clips => tr("Clipboard").into(),
         What::Downs => tr("Downloads").into(),
         What::Island(smooth_core::config::Island::Twin) if st.twin() == Some(Twin::Downs) => tr("Downloads").into(),
@@ -101,6 +103,7 @@ pub fn topics(w: &What) -> u32 {
         What::Calendar => AGENDA | CLOCK | EDIT | VIEW,
         What::Start => SEARCH | ICONS | APPS | EDIT | VIEW,
         What::Code => PILL | VIEW,
+        What::Mail => PILL | VIEW | EDIT,
         What::Clips => LISTS | ICONS | EDIT | VIEW | CLOCK,
         What::Downs => PILL,
         What::Shot => PILL | LISTS | ICONS | VIEW,
@@ -147,6 +150,7 @@ pub fn key(st: &State, ctx: Ctx, w: &What) -> String {
         What::Clips => format!("clips{:?}", st.sort),
         What::Start => format!("start{}", st.draft(Field::Search).is_empty()),
         What::Update => format!("update{:?}", std::mem::discriminant(&st.update.stage)),
+        What::Mail => format!("mail{:?}", st.linking.as_ref().map(|l| l.step)),
         w => format!("{w:?}"),
     }
 }
@@ -161,6 +165,7 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
         What::Calendar => home::calendar_size(st, ctx),
         What::Start => start::size(st, ctx),
         What::Code => bar::CODE_SIZE,
+        What::Mail => mail::size(st, sh),
         What::Clips => clips::size(ctx),
         What::Downs => downs::size(st),
         What::Shot => clips::shot_size(st),
@@ -215,6 +220,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
         What::Calendar => home::calendar(ui),
         What::Start => start::draw(ui),
         What::Code => bar::code(ui),
+        What::Mail => mail::draw(ui),
         What::Clips => clips::draw(ui),
         What::Downs => downs::draw(ui),
         What::Shot => clips::shot(ui),

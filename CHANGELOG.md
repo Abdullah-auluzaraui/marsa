@@ -10,9 +10,9 @@ those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the prog
 - The pill says who joins or leaves your Discord call. When only you are left, it says so and offers to leave.
   It knows this only while the server of the room is the one open in Discord. Turn it off in the settings, below *Voice call*.
 
-- Login codes from your mail show up in the pill. In the settings, under *Notifications*, type your Gmail, iCloud or Yahoo address. The steps
-  for your mailbox are shown there: you make an app password, copy it, and Marsa does the rest. The pill says what comes next while you are in the browser.
-  Google and Apple want 2-step verification for this. Marsa reads new messages only to
+- Login codes from your mail show up in the pill. In the settings, under *Notifications*, type your Gmail, iCloud or Yahoo address. The page for an
+  app password opens, for that account at Google, and you copy the new password: Marsa does the rest. The pill says what comes next, and lets you add
+  another mailbox at the end. Google and Apple want 2-step verification for this. Marsa reads new messages only to
   find a code, changes nothing in the mailbox and keeps no message. Outlook does not let programs in this way, so it is not there yet.
 
 ### Better
@@ -26,14 +26,12 @@ those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the prog
 - A pinned app from the Microsoft Store, such as Claude, opens again after it was updated, and its window joins the pinned icon instead of
   getting a second one at the end of the bar. Pins that broke this way repair themselves. An app you hid from the bar stays hidden,
   and an icon you chose stays with its app.
-- The settings stay open while you go to another window, to look something up or copy it. Drag them by an empty part to move them out of the way.
-  A link in them closes them, so that you see the page.
 - A click on a notification opens what it is about, when the program says where that is.
 - Login codes are not written to the disk, unless you pin one. Those that older versions kept there are removed.
 
 ### Fixed
 
-These come from [Smooth](https://github.com/fursonek/smooth) 0.5.0 and 0.6.0. Thank you to its author and to Daksh Rawat, Yash Rawalkar, Rudy Mizrahi Celekli, Samuel M, vijay,
+These come from [Smooth](https://github.com/fursonek/smooth) 0.5.0 and 0.6.0. Thank you to its author and to Daksh Rawat, Yash Rawalkar, Rudy Mizrahi Celekli, Samuel M,
 9050nasser, aakashmutum, D666 and Xiasts!
 
 - A click on a notification always brings its program forward. It was minimized before when it was already in front.
