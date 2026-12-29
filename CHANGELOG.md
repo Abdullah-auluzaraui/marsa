@@ -3,6 +3,13 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the program was Smooth.
 
+## Next
+
+### Better
+
+- A pinned app from the Microsoft Store, such as Claude, opens again after it was updated, and its window joins the pinned icon instead of
+  getting a second one at the end of the bar. Pins that broke this way repair themselves.
+
 ## 0.8.4
 
 ### New

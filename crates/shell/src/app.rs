@@ -1577,6 +1577,8 @@ impl App {
         let mend = |v: &[String]| smooth_core::tasks::mend(v, &st.shortcuts, &apps);
         let (bar, start) = (st.cfg.bar.pins.as_deref().map(mend), st.cfg.bar.start_pins.as_deref().map(mend));
         st.taskbar_pins = mend(&st.taskbar_pins);
+        // The app may be open under its real name already; its button belongs where the pin is.
+        st.order = mend(&st.order);
         self.set(|c| (c.bar.pins, c.bar.start_pins) = (bar, start));
     }
 

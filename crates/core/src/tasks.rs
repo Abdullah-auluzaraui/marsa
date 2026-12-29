@@ -37,6 +37,22 @@ pub fn pins_first(order: &mut [String], pins: &[String]) {
     order.sort_by_key(|id| pins.iter().position(|p| p == id).unwrap_or(pins.len()));
 }
 
+/// The app of the Store a program is part of. It lies in `…\WindowsApps\Name_1.2.0_x64__publisher\…`, a folder that every update replaces
+/// by another; the ids of its apps start with `Name_publisher!` and stay.
+fn packaged(exe: &str, apps: &[(&str, &str)]) -> Option<usize> {
+    let exe = exe.to_lowercase();
+    let (folder, program) = exe.split_once("\\windowsapps\\")?.1.split_once('\\')?;
+    let [name, _, _, _, publisher] = folder.split('_').collect::<Vec<_>>()[..] else { return None };
+    let family = format!("{name}_{publisher}!");
+    let own: Vec<(usize, String)> = apps.iter().enumerate().filter_map(|(i, a)| Some((i, a.0.to_lowercase().strip_prefix(&family)?.to_string()))).collect();
+    if let [one] = &own[..] {
+        return Some(one.0);
+    }
+    // Several in one package: only the name of the program can tell.
+    let stem = program.rsplit('\\').next()?.trim_end_matches(".exe");
+    own.iter().find(|a| a.1 == stem).map(|a| a.0)
+}
+
 /// Finds the installed app a window belongs to. `apps` are `(id, program behind the shortcut)`.
 pub fn match_app(aumid: &str, exe: &str, apps: &[(&str, &str)]) -> Option<usize> {
     let same = |a: &str, b: &str| a.eq_ignore_ascii_case(b);
@@ -55,6 +71,9 @@ pub fn match_app(aumid: &str, exe: &str, apps: &[(&str, &str)]) -> Option<usize>
         }
     }
     if let Some(i) = apps.iter().position(|a| same(a.1, exe)) {
+        return Some(i);
+    }
+    if let Some(i) = packaged(exe, apps) {
         return Some(i);
     }
     // Launchers that update themselves: `…\Name\Update.exe` or `…\Name\Name.exe` starts `…\Name\app-1.2\Name.exe`.
@@ -76,7 +95,7 @@ pub fn match_app(aumid: &str, exe: &str, apps: &[(&str, &str)]) -> Option<usize>
 }
 
 /// The pins, with those that cannot be started exchanged for the app they stand for. That is a helper pinned
-/// from its window, or a name that only the shortcut on the taskbar uses. `shortcuts` are what is pinned there,
+/// from its window, an app of the Store pinned by a path that an update has taken away, or a name that only the shortcut on the taskbar uses. `shortcuts` are what is pinned there,
 /// `(id, program)`. If the program is in no list of apps, it goes by its path. A pin that nobody recognises stays as it is.
 pub fn mend(pins: &[String], shortcuts: &[(String, String)], apps: &[(&str, &str)]) -> Vec<String> {
     let mut out: Vec<String> = vec![];
@@ -138,6 +157,44 @@ mod tests {
         assert_eq!(good, s(&["Edge", "Steam", "Vpn", "Gone", r"C:\other.exe", r"D:\only.exe"]));
         assert_eq!(mend(&good, &shortcuts, &apps), good);
         assert_eq!(mend(&pins, &shortcuts, &[]), pins, "before the apps are known");
+    }
+    #[test]
+    fn an_app_of_the_store_is_known_by_its_folder() {
+        let apps = [("Chat_abc!Chat", ""), ("Other_abc!App", ""), ("Suite_x!Mail", ""), ("Suite_x!Calendar", ""), ("Edge", r"C:\Edge\msedge.exe")];
+        let of = |exe| match_app("", exe, &apps);
+        assert_eq!(of(r"C:\Program Files\WindowsApps\Chat_20.1.0_x64__abc\app\chat.exe"), Some(0));
+        assert_eq!(of(r"D:\WindowsApps\chat_20.2.0_neutral_split_ABC\chat.exe"), Some(0), "another version, drive and spelling");
+        assert_eq!(of(r"C:\Program Files\WindowsApps\Suite_1.0_x64__x\calendar.exe"), Some(3), "several in one package go by the program");
+        assert_eq!(of(r"C:\Program Files\WindowsApps\Suite_1.0_x64__x\helper.exe"), None, "nothing tells whose it is");
+        assert_eq!(of(r"C:\Program Files\WindowsApps\Chat_1.0_x64__other\chat.exe"), None, "the same name by somebody else");
+        assert_eq!(of(r"C:\Chat_1.0_x64__abc\chat.exe"), None, "no app of the Store");
+        assert_eq!(of(r"C:\L\Microsoft\WindowsApps\Chat_abc\chat.exe"), None);
+    }
+    #[test]
+    fn a_pinned_app_of_the_store_survives_its_update() {
+        let apps = [("Chat_abc!Chat", ""), ("Edge", r"C:\Edge\msedge.exe")];
+        let old = r"C:\Program Files\WindowsApps\Chat_1.0_x64__abc\app\chat.exe";
+        let new = r"C:\Program Files\WindowsApps\Chat_2.0_x64__abc\app\chat.exe";
+        let pins = mend(&s(&[old, "Edge"]), &[], &apps);
+        assert_eq!(pins, s(&["Chat_abc!Chat", "Edge"]));
+        // Its window joins the pin, whether it says its name or not.
+        for (aumid, exe) in [("Chat_abc!Chat", new), ("", new)] {
+            let w = [(1, apps[match_app(aumid, exe, &apps).unwrap()].0.to_string())];
+            let t = arrange(&mut vec![], &pins, &w, &[]);
+            assert_eq!((t.len(), t[0].pinned, t[0].windows.as_slice()), (2, true, &[1][..]));
+        }
+    }
+    #[test]
+    fn a_mended_pin_stays_where_it_was() {
+        let apps = [("Chat_abc!Chat", ""), ("Edge", r"C:\Edge\msedge.exe")];
+        let old = r"C:\Program Files\WindowsApps\Chat_1.0_x64__abc\app\chat.exe";
+        // The window of the app has a button of its own at the end.
+        let w = [(1, "Chat_abc!Chat".to_string()), (2, "x".into())];
+        let mut o = vec![];
+        assert_eq!(arrange(&mut o, &s(&[old, "Edge"]), &w, &[]).len(), 4);
+        o = mend(&o, &[], &apps);
+        assert_eq!(o, s(&["Chat_abc!Chat", "Edge", "x"]));
+        assert_eq!(arrange(&mut o, &mend(&s(&[old, "Edge"]), &[], &apps), &w, &[]).len(), 3);
     }
     #[test]
     fn pins_that_come_late_still_lead() {
