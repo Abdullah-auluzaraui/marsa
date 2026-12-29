@@ -249,9 +249,10 @@ impl App {
             Act::NoteOpen(id) => {
                 let note = self.st.notes.iter().find(|n| n.id == id).or(self.st.toast.as_ref().map(|t| &t.note)).cloned();
                 self.dismiss(id);
-                if let Some(n) = note.filter(|n| !n.aumid.is_empty()) {
-                    self.app(&self.st.sender(&n));
-                    self.close(false);
+                match note {
+                    Some(notify::Note { link: Some(l), .. }) => self.act(Act::Url(l), at),
+                    Some(n) if !n.aumid.is_empty() => self.show(&self.st.sender(&n)),
+                    _ => {}
                 }
             }
             Act::NoteDismiss(id) => self.dismiss(id),
@@ -415,8 +416,12 @@ impl App {
             }
             Act::Url(u) => {
                 self.expect();
-                self.close(false);
                 let shot = u.starts_with("ms-screenclip:");
+                if shot {
+                    self.close(false);
+                } else {
+                    self.make_room();
+                }
                 util::thread("open", move || {
                     if shot {
                         // Our own panel should not be in the picture.
@@ -549,33 +554,44 @@ impl App {
     /// A click on an app: start it, bring it forward, put it away, or go to its next window.
     fn app(&mut self, id: &str) {
         let w = self.windows_of(id);
-        let front = w.iter().position(|h| *h == self.st.active);
+        // From the settings, a click on the app behind them means going there.
+        let ours = self.active && matches!(self.panel(), Some(What::Settings(_)));
+        let front = w.iter().position(|h| *h == self.st.active).filter(|_| !ours);
         let away = front.is_some_and(|i| self.st.wins.iter().any(|x| x.hwnd == w[i] && x.minimized));
         let Some(first) = w.first().copied() else {
             return self.launch(id.to_string(), false);
         };
         match front.filter(|_| !away) {
             Some(i) if w.len() == 1 => {
-                self.close(false);
+                self.make_room();
                 self.poke(id, Poke::Dip);
                 wins::minimize(w[i]);
             }
             Some(_) => {
-                self.close(false);
+                self.make_room();
                 self.poke(id, Poke::Hop(STEP));
                 // The one at the very back comes next, so clicking again goes through all of them.
                 wins::activate(*w.last().unwrap());
             }
             None => {
-                self.close(false);
+                self.make_room();
                 self.poke(id, Poke::Hop(STEP));
                 wins::activate(first);
             }
         }
     }
+    /// A click on something an app said: bring it forward. Unlike a click on its icon, this never puts it away.
+    fn show(&mut self, id: &str) {
+        let Some(w) = smooth_core::tasks::to_show(&self.windows_of(id), self.st.active) else {
+            return self.launch(id.to_string(), false);
+        };
+        self.make_room();
+        self.poke(id, Poke::Hop(STEP));
+        wins::activate(w);
+    }
     fn launch(&mut self, id: String, admin: bool) {
         self.expect();
-        self.close(false);
+        self.make_room();
         self.starts(&id);
         util::thread("launch", move || {
             apps::launch(&id, admin);

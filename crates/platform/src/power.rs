@@ -118,6 +118,29 @@ pub enum Cmd {
 
 const QUERY: u32 = 0x23_0498;
 const SET: u32 = 0x23_049C;
+fn ac_plugged() -> Option<bool> {
+    let mut s = SYSTEM_POWER_STATUS::default();
+    unsafe { GetSystemPowerStatus(&mut s).ok()? };
+    match s.ACLineStatus {
+        0 => Some(false),
+        1 => Some(true),
+        _ => None,
+    }
+}
+fn panel_level(b: [u8; 3], plugged: Option<bool>) -> f32 {
+    let raw = match b[0] {
+        1 => b[1],
+        2 => b[2],
+        _ => {
+            if plugged == Some(false) {
+                b[2]
+            } else {
+                b[1]
+            }
+        }
+    };
+    raw.min(100) as f32 / 100.0
+}
 /// The laptop's own panel.
 fn panel(set: Option<f32>) -> Option<f32> {
     unsafe {
@@ -128,7 +151,7 @@ fn panel(set: Option<f32>) -> Option<f32> {
             DeviceIoControl(h, SET, Some(b.as_ptr() as _), 3, None, 0, Some(&mut n), None).ok().map(|_| v)
         } else {
             let mut b = [0u8; 3];
-            DeviceIoControl(h, QUERY, None, 0, Some(b.as_mut_ptr() as _), 3, Some(&mut n), None).ok().filter(|_| n == 3).map(|_| if b[0] == 1 { b[1] } else { b[2] } as f32 / 100.0)
+            DeviceIoControl(h, QUERY, None, 0, Some(b.as_mut_ptr() as _), 3, Some(&mut n), None).ok().filter(|_| n == 3).map(|_| panel_level(b, ac_plugged()))
         };
         let _ = CloseHandle(h);
         r
@@ -204,4 +227,17 @@ pub fn night() -> Option<bool> {
 pub fn flip_night() -> Option<()> {
     let b = smooth_core::night::flipped(&night_bytes()?, crate::util::now().max(0) as u64)?;
     crate::util::reg_set_bytes(HKEY_CURRENT_USER, NIGHT, "Data", &b).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn panel_brightness_follows_policy_and_power_source() {
+        assert_eq!((panel_level([1, 30, 70], Some(true)), panel_level([1, 30, 70], Some(false)), panel_level([1, 30, 70], None)), (0.3, 0.3, 0.3));
+        assert_eq!((panel_level([2, 30, 70], Some(true)), panel_level([2, 30, 70], Some(false)), panel_level([2, 30, 70], None)), (0.7, 0.7, 0.7));
+        assert_eq!((panel_level([3, 30, 70], Some(true)), panel_level([3, 30, 70], Some(false)), panel_level([3, 30, 70], None)), (0.3, 0.7, 0.3));
+        assert_eq!((panel_level([1, 150, 20], Some(false)), panel_level([2, 20, 255], Some(true))), (1.0, 1.0));
+        assert_eq!((panel_level([3, 200, 120], Some(true)), panel_level([3, 200, 120], Some(false)), panel_level([3, 200, 120], None)), (1.0, 1.0, 1.0));
+    }
 }

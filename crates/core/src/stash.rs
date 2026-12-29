@@ -2,7 +2,7 @@
 use crate::color::Color;
 use crate::i18n::tr;
 use crate::search::fold;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum StashKind {
@@ -120,6 +120,10 @@ impl StashItem {
             _ => 0,
         }
     }
+    /// Something that is worthless in a few minutes, and nobody's business.
+    fn passing(&self) -> bool {
+        matches!(self.kind, StashKind::Code { .. }) && !self.pinned
+    }
     fn is_image(&self) -> bool {
         matches!(self.kind, StashKind::Image(_))
     }
@@ -160,8 +164,14 @@ pub fn is_shot(program: &str, keys: Option<u64>) -> bool {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Stash {
+    #[serde(serialize_with = "lasting")]
     pub items: Vec<StashItem>,
     next: u64,
+}
+
+/// Login codes are never written down, unless somebody pinned one.
+fn lasting<S: Serializer>(items: &[StashItem], s: S) -> Result<S::Ok, S::Error> {
+    s.collect_seq(items.iter().filter(|i| !i.passing()))
 }
 
 impl Stash {
@@ -214,7 +224,13 @@ impl Stash {
     pub fn forget_codes(&mut self, now: i64) -> bool {
         const KEPT: i64 = 15 * 60;
         let n = self.items.len();
-        self.items.retain(|i| i.pinned || !matches!(i.kind, StashKind::Code { .. }) || now - i.at < KEPT);
+        self.items.retain(|i| !i.passing() || now - i.at < KEPT);
+        self.items.len() < n
+    }
+    /// Older versions wrote login codes down. True if there were any.
+    pub fn drop_written_codes(&mut self) -> bool {
+        let n = self.items.len();
+        self.items.retain(|i| !i.passing());
         self.items.len() < n
     }
     /// Pinned things survive.
@@ -358,6 +374,19 @@ mod tests {
         ] {
             assert_eq!(is_shot(program, keys), is, "{program}");
         }
+    }
+    #[test]
+    fn login_codes_are_not_written_down() {
+        let code = |c: &str| StashKind::Code { code: c.into(), from: "Bank".into() };
+        let mut s = Stash::default();
+        s.push(text("a"), 1, None);
+        s.push(code("111222"), 2, None);
+        s.push(code("333444"), 3, None);
+        s.items[0].pinned = true;
+        let kept = serde_json::to_string(&s).unwrap();
+        assert!(!kept.contains("111222") && kept.contains("333444") && s.items.len() == 3, "{kept}");
+        assert_eq!(serde_json::from_str::<Stash>(&kept).unwrap().next, 3, "the next one gets a number of its own");
+        assert!(s.drop_written_codes() && !s.drop_written_codes() && s.items.len() == 2);
     }
     #[test]
     fn reads_what_older_versions_wrote() {

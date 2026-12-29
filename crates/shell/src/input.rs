@@ -38,6 +38,8 @@ pub enum Grab {
     /// The slider and its box, and whether it is one of the thick ones.
     Slide(Slide, Rect, bool),
     Text(Field, Slot),
+    /// The settings being moved: how far they were from the middle, and where the pointer took them.
+    Sheet((f32, f32), (f32, f32)),
     /// An app being moved along the bar.
     App(String, isize),
     Island(Island),
@@ -169,6 +171,12 @@ impl App {
             Grab::Island(i) => {
                 let i = *i;
                 self.drag_island(n, i, x);
+            }
+            Grab::Sheet(from, at) => {
+                let by = (from.0 + x - at.0, from.1 + y - at.1);
+                let Some(s) = self.screens[n].surface(Slot::Sheet) else { return };
+                self.shown.dragged = crate::layout::within(self.screens[n].ctx, (s.rect.w, s.rect.h), by);
+                self.dirty |= topic::VIEW;
             }
             Grab::Window => {}
         }
@@ -388,11 +396,20 @@ impl App {
             }
         }
         let Some((slot, place)) = hit else { return };
+        let settings = slot == Slot::Sheet && matches!(self.panel(), Some(What::Settings(_)));
+        // Back from another window to one of ours that stayed open.
+        if slot == Slot::Sheet && matches!(self.panel(), Some(What::Settings(_) | What::Welcome(_))) && wins::foreground() != h {
+            self.keep_open(h);
+        }
         let Some((spot, r)) = place.and_then(|p| self.screens[n].spot(slot, p)).map(|(s, r)| (s.clone(), r)) else {
             // On an empty part of the bar or of a panel the right button still means its menu.
             match self.menu_of(n, slot).filter(|_| button == Button::Right) {
                 Some(m) => self.open_menu(What::Menu(m), self.screens[n].m.id, x, y),
                 None => self.set_field(self.home_field()),
+            }
+            if settings && button == Button::Left {
+                win::capture(Some(h));
+                self.grab = Grab::Sheet(self.shown.dragged, (x, y));
             }
             return;
         };
@@ -542,7 +559,7 @@ impl App {
                 self.shown.cargo = None;
                 self.dirty |= topic::VIEW;
             }
-            Grab::Text(..) => {}
+            Grab::Text(..) | Grab::Sheet(..) => {}
         }
     }
 
@@ -1000,7 +1017,9 @@ impl App {
                 if self.game {
                     self.for_game(false);
                 }
-                if self.shown.panel.is_some() && !self.soft && self.panel() != Some(&What::Start) {
+                // Settings that only stand beside another window are not what this is about.
+                let beside = matches!(self.panel(), Some(What::Settings(_))) && !self.active;
+                if self.shown.panel.is_some() && !self.soft && !beside && self.panel() != Some(&What::Start) {
                     self.close(true)
                 } else {
                     toggle(self, What::Start)
@@ -1058,7 +1077,10 @@ impl App {
     }
     pub fn open_switcher(&mut self) {
         if keys::SWITCHING.load(Relaxed) && !self.switch_all.is_empty() {
+            self.behind = self.shown.panel.clone().filter(|p| matches!(p.what, What::Settings(_)));
+            let dragged = self.shown.dragged;
             self.open(What::Switcher, Some(self.here()), None);
+            self.shown.dragged = dragged;
         }
     }
     pub fn end_switch(&mut self) {
@@ -1068,6 +1090,7 @@ impl App {
         self.switch_all.clear();
         if self.panel() == Some(&What::Switcher) {
             self.close(false);
+            self.shown.panel = self.behind.take().filter(|p| self.screen(p.monitor).is_some());
         }
     }
     fn switch_key(&mut self, k: VIRTUAL_KEY) {
@@ -1151,6 +1174,10 @@ impl App {
         self.soft = false;
         self.cancel(Tick::Unhover);
         if !self.run.hands_off {
+            let front = wins::foreground();
+            if !self.screens.iter().any(|s| s.input == front) {
+                self.before = front;
+            }
             win::focus(h);
         }
     }

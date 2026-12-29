@@ -297,7 +297,7 @@ none, so it wants a word for codes beside the number, and a letter that is about
 
 The password is one the provider makes for a single program, kept in the Credential Manager. Signing in through the browser was left out: Google
 allows it to an unchecked program for 100 people, ever, and the check costs money every year. Outlook takes nothing else, so it needs Marsa to be
-registered at Microsoft first. The steps stand in the settings before the browser opens over them, and `Pill::Key` stays while it is open. While a mailbox waits for its password, for ten minutes at most, `copied` takes sixteen letters in the right groups
+registered at Microsoft first. The steps stand in the settings, which stay open beside the browser, and `Pill::Key` stays while it is open. While a mailbox waits for its password, for ten minutes at most, `copied` takes sixteen letters in the right groups
 from the clipboard, empties it, and keeps them out of the history.
 
 ## Notification-area icons
@@ -327,6 +327,9 @@ understand is the same as none.
 Windows gives other programs the words of a notification but not its picture. That is in the original text, which Windows keeps in
 `wpndatabase.db`; it is opened read-only, with the SQLite that comes with Windows, and only when there is a new notification. If that ever stops working, the icon of the app
 is shown instead.
+
+The same text can say where a click leads. An address that anybody can open is opened; what only the sender understands is not guessed at, and the app
+comes forward instead. A message never puts a window away, as a click on the icon does.
 
 ## Uninstalling
 
