@@ -1,4 +1,5 @@
 //! Which app buttons the bar shows, and matching windows to apps.
+use std::collections::BTreeMap;
 
 /// The app that is also the desktop.
 pub const EXPLORER: &str = "Microsoft.Windows.Explorer";
@@ -116,6 +117,19 @@ pub fn mend(pins: &[String], shortcuts: &[(String, String)], apps: &[(&str, &str
     out
 }
 
+/// The same for the icons the user chose. One chosen for the app itself wins over one from a pin that became it.
+pub fn mend_icons(icons: &BTreeMap<String, String>, shortcuts: &[(String, String)], apps: &[(&str, &str)]) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    for (was, icon) in icons {
+        for id in mend(std::slice::from_ref(was), shortcuts, apps) {
+            if id == *was || !out.contains_key(&id) {
+                out.insert(id, icon.clone());
+            }
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -195,6 +209,18 @@ mod tests {
         o = mend(&o, &[], &apps);
         assert_eq!(o, s(&["Chat_abc!Chat", "Edge", "x"]));
         assert_eq!(arrange(&mut o, &mend(&s(&[old, "Edge"]), &[], &apps), &w, &[]).len(), 3);
+    }
+    #[test]
+    fn a_chosen_icon_follows_its_app() {
+        let apps = [("Chat_abc!Chat", ""), ("Abc_abc!App", "")];
+        let of = |v: &[(&str, &str)]| v.iter().map(|(k, i)| (k.to_string(), i.to_string())).collect::<BTreeMap<_, _>>();
+        let old = r"C:\Program Files\WindowsApps\Chat_1.0_x64__abc\app\chat.exe";
+        let abc = r"C:\Program Files\WindowsApps\Abc_1.0_x64__abc\abc.exe";
+        assert_eq!(mend_icons(&of(&[(old, "a.png"), ("gone", "b.png")]), &[], &apps), of(&[("Chat_abc!Chat", "a.png"), ("gone", "b.png")]));
+        // The path comes before the name of the one app, and after that of the other.
+        for (path, id) in [(old, "Chat_abc!Chat"), (abc, "Abc_abc!App")] {
+            assert_eq!(mend_icons(&of(&[(path, "old.png"), (id, "own.png")]), &[], &apps), of(&[(id, "own.png")]));
+        }
     }
     #[test]
     fn pins_that_come_late_still_lead() {
