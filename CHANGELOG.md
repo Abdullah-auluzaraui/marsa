@@ -3,6 +3,17 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the program was Smooth.
 
+## Next
+
+### Better
+
+- A wireless mouse, keyboard or headset on its cable says that it is charging, and is no longer shown in red.
+
+### Fixed
+
+- Attack Shark mice keep sending the number from before the cable while they charge, so Marsa showed an old one. It now says *Charging*
+  instead, and the right number is there a few seconds after you unplug the mouse. It can take up to five minutes until Marsa notices the cable.
+
 ## 0.8.5
 
 ### New

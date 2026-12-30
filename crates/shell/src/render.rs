@@ -308,6 +308,11 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "quick" => What::Quick(Quick::Main),
         "wifi" => What::Quick(Quick::Wifi),
         "bluetooth" => What::Quick(Quick::Bluetooth),
+        // The headset says how far it is, the mouse does not.
+        "quick-charging" | "bluetooth-charging" => {
+            (st.gear[0].percent, st.gear[0].charging, st.gear[1].charging) = (None, true, true);
+            What::Quick(if name == "quick-charging" { Quick::Main } else { Quick::Bluetooth })
+        }
         "sound" => What::Quick(Quick::Sound),
         "power" => What::Quick(Quick::Power),
         "weather" => What::Weather,
@@ -787,8 +792,8 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     };
     st.wifi_ask = Some("Library".into());
     st.language = Some(if smooth_core::i18n::rtl() { "ع" } else { "EN" }.into());
-    let gear = |name: &str, percent, kind| smooth_core::gear::Gear { id: name.into(), name: name.into(), percent, kind };
-    st.gear = vec![gear("Mouse X11", 12, smooth_core::gear::Kind::Mouse), gear("Cloud II", 80, smooth_core::gear::Kind::Headset)];
+    let gear = |name: &str, percent, kind| smooth_core::gear::Gear { id: name.into(), name: name.into(), percent, charging: false, kind };
+    st.gear = vec![gear("Mouse X11", Some(12), smooth_core::gear::Kind::Mouse), gear("Cloud II", Some(80), smooth_core::gear::Kind::Headset)];
     st.battery = Some(os::power::Battery { percent: 78, charging: false, plugged: false, saver: false, minutes: Some(312) });
     st.screens = vec![os::power::Screen { monitor: 1, level: 0.7 }];
     st.mode = Some(os::power::Mode::Balanced);

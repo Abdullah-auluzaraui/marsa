@@ -1,5 +1,5 @@
 //! Quick settings: what the status island grows into.
-use super::bar::{battery_glyph, gear_glyph, net_glyph, percent, volume_glyph};
+use super::bar::{battery_glyph, gear_glyph, level, net_glyph, percent, volume_glyph};
 use crate::state::*;
 use crate::ui::*;
 use smooth_core::i18n::tr;
@@ -217,10 +217,17 @@ fn main(ui: &mut Ui, mut a: Rect) {
     ui.icon_button(foot.cut_right(36.0), g::LOCK, tr("Lock"), Act::Session(Session::Lock));
     for d in st.gear.iter().take(2) {
         let col = if d.low() { c.bad } else { c.dim };
-        let r = foot.cut_right(58.0);
-        ui.spot(r, &format!("{}, {}%", d.name, d.percent), 10.0, Act::Open(What::Quick(Quick::Bluetooth))).tip = Some(d.name.clone());
-        ui.p.icon(gear_glyph(d), rect(r.x + 6.0, r.y, 16.0, r.h), 14.0, col);
-        ui.text(&format!("{}%", d.percent), rect(r.x + 25.0, r.y, r.w - 25.0, r.h), 12.0, 400, col);
+        let mut r = foot.cut_right(if d.charging && d.percent.is_some() { 72.0 } else { 58.0 });
+        let (level, state) = (level(d), if d.charging { tr("Charging") } else { "" });
+        let said: Vec<_> = [&d.name, &level, state].into_iter().filter(|s| !s.is_empty()).collect();
+        ui.spot(r, &said.join(", "), 10.0, Act::Open(What::Quick(Quick::Bluetooth))).tip = Some(if d.charging { format!("{} · {state}", d.name) } else { d.name.clone() });
+        r.cut_left(6.0);
+        ui.p.icon(gear_glyph(d), r.cut_left(16.0), 14.0, col);
+        r.cut_left(3.0);
+        if d.charging {
+            ui.p.icon(g::BOLT, r.cut_left(14.0), 11.0, col);
+        }
+        ui.text(&level, r, 12.0, 400, col);
     }
     if let Some(b) = &st.battery {
         ui.p.icon(battery_glyph(b), foot.cut_left(24.0), 18.0, c.text);
@@ -362,9 +369,12 @@ pub fn body(ui: &mut Ui, q: Quick) {
                 let col = if d.low() { c.bad } else { c.text };
                 ui.p.icon(gear_glyph(d), r.cut_left(20.0), 15.0, col);
                 r.cut_left(12.0);
-                ui.right(&format!("{}%", d.percent), r.cut_right(44.0), 12.5, 600, col);
+                if d.charging {
+                    ui.p.icon(g::BOLT, r.cut_right(16.0), 13.0, c.text);
+                }
+                ui.right(&level(d), r.cut_right(44.0), 12.5, 600, col);
                 ui.text(&d.name, rect(r.x, r.y + 4.0, r.w, 20.0), 13.0, 600, c.text);
-                ui.text(tr("Wireless"), rect(r.x, r.y + 22.0, r.w, 16.0), 11.5, 400, c.dim);
+                ui.text(if d.charging { tr("Charging") } else { tr("Wireless") }, rect(r.x, r.y + 22.0, r.w, 16.0), 11.5, 400, c.dim);
             }
             for d in paired(st) {
                 let mut r = a.cut_top(48.0).inset(12.0, 2.0);

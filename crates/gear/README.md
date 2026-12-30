@@ -16,6 +16,7 @@ Where the protocol of a device comes from ([HeadsetControl](https://github.com/S
 - `drivers/bluetooth.rs` was left out, and `drivers/generic.rs` passes over Bluetooth, since Marsa shows what Windows knows of those.
 - `drivers/razer_blackshark_ps.rs`, which was switched off, and code that only the parts above used were removed.
 - Formatted like the rest of Marsa.
+- `drivers/attackshark.rs`: no level while a mouse is on power, the X11 on its cable, and waiting for a mouse to come off it.
 
 ## Trying it
 

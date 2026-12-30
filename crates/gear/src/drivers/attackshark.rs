@@ -17,7 +17,12 @@
 //! Link-blink frames (`03 MM 01 00 00`) are not battery frames. Right after the link comes up the
 //! mouse may send one `03 MM 40 01 64` (100 %) that is wrong, so a frame counts only once the same
 //! state and level were seen twice in a row. No frame within the timeout means the mouse is off
-//! (the receiver stays enumerated). With the cable plugged in, the receiver goes silent.
+//! (the receiver stays enumerated).
+//!
+//! On a cable that carries data the X11 is 1D57:FA55 and the receiver goes silent (docs/PROTOCOL.md of
+//! attackshark-battery-windows, facts only). On one that only carries power it stays on the receiver.
+//! Either way NN is the level from before the cable: an X11 sent `03 55 40 03 1F` for 35 minutes and
+//! `03 55 40 01 42` two seconds after it was unplugged (own capture, FA60). So no level on power.
 //!
 //! The same receiver family's 1D57:FA65 ("KP 8K") carries the Delux M900 Pro and Inphic IN10 mice
 //! with the same frames. Delux M900 Pro: event 40 (model 3D / 30) as documented by
@@ -42,6 +47,8 @@ const VID: u16 = 0x1D57;
 const RECEIVER: u16 = 0xFA60;
 /// Delux / Inphic "KP 8K" receiver.
 const RECEIVER_8K: u16 = 0xFA65;
+/// Attack Shark X11 on its USB cable.
+const CABLE_X11: u16 = 0xFA55;
 /// IO Nova SE on its USB cable.
 const CABLE_NOVA: u16 = 0x2015;
 const ON_BATTERY: u8 = 0x01;
@@ -94,12 +101,17 @@ pub fn pick(frames: &[(i32, u8)]) -> Option<(i32, u8)> {
     }
 }
 
+fn is_cable(pid: u16) -> bool {
+    pid == CABLE_X11 || pid == CABLE_NOVA
+}
+
 fn base(pid: u16, model: Option<u8>) -> DeviceStatus {
     DeviceStatus {
-        key: format!("attackshark:{}", hex4(pid)),
+        // One mouse, on its cable or not.
+        key: format!("attackshark:{}", hex4(if is_cable(pid) { RECEIVER } else { pid })),
         name: model_name(pid, model.unwrap_or(0)).into(),
         kind: DeviceKind::Mouse,
-        via: if pid == CABLE_NOVA { "USB cable" } else { "2.4 GHz receiver" }.into(),
+        via: if is_cable(pid) { "USB cable" } else { "2.4 GHz receiver" }.into(),
         hw: Some((VID, pid)),
         grace_sec: 60,
         ..Default::default()
@@ -129,6 +141,10 @@ fn read_frames(d: &HidDev) -> Option<((i32, u8), u8)> {
 
 pub fn poll(ctx: &mut PollContext) {
     for (vid, pid) in ctx.products(VID) {
+        if pid == CABLE_X11 {
+            ctx.add(DeviceStatus { charging: true, detail: "charging".into(), ..base(pid, Some(0x55)) }, vid, pid);
+            continue;
+        }
         if pid != RECEIVER && pid != RECEIVER_8K && pid != CABLE_NOVA {
             continue;
         }
@@ -146,26 +162,48 @@ pub fn poll(ctx: &mut PollContext) {
                 break;
             }
         }
-        let s = match found {
-            // KP 8K receiver: state 02 is "fully charged", shown as 100 %.
-            Some(((_, ON_POWER), model)) if pid == RECEIVER_8K => DeviceStatus { percent: 100, full: true, charging: true, detail: "fully charged".into(), ..base(pid, Some(model)) },
-            Some(((level, state), model)) => DeviceStatus {
-                percent: percent(pid, model, level),
-                charging: state == CHARGING,
-                detail: match state {
-                    ON_BATTERY => String::new(),
-                    ON_POWER => "on power".into(),
-                    CHARGING => "charging".into(),
-                    other => format!("state {other:02X}"),
-                },
-                ..base(pid, Some(model))
-            },
-            // A cable with no frames is not a mouse that is off: leave it out.
-            None if pid == CABLE_NOVA => continue,
-            None => DeviceStatus { connected: false, ..base(pid, None) },
-        };
-        ctx.add(s, vid, pid);
+        // A cable with no frames is not a mouse that is off: leave it out.
+        if found.is_some() || pid != CABLE_NOVA {
+            ctx.add(status(pid, found), vid, pid);
+        }
     }
+}
+
+fn status(pid: u16, found: Option<((i32, u8), u8)>) -> DeviceStatus {
+    match found {
+        // KP 8K receiver: state 02 is "fully charged", shown as 100 %.
+        Some(((_, ON_POWER), model)) if pid == RECEIVER_8K => DeviceStatus { percent: 100, full: true, charging: true, detail: "fully charged".into(), ..base(pid, Some(model)) },
+        // On power 02 and 03 take turns once it is nearly full, and the level is an old one in both.
+        Some(((_, ON_POWER | CHARGING), model)) => DeviceStatus { charging: true, detail: "charging".into(), ..base(pid, Some(model)) },
+        Some(((level, state), model)) => {
+            DeviceStatus { percent: percent(pid, model, level), detail: if state == ON_BATTERY { String::new() } else { format!("state {state:02X}") }, ..base(pid, Some(model)) }
+        }
+        None => DeviceStatus { connected: false, ..base(pid, None) },
+    }
+}
+
+/// The level once the mouse with this key runs on its battery again, if that happens within `ms`.
+/// The receiver is the one to listen to, whichever cable the mouse is on.
+pub fn unplugged(key: &str, ms: u64) -> Option<i32> {
+    let pid = [RECEIVER, RECEIVER_8K].into_iter().find(|p| base(*p, None).key == key)?;
+    let c = crate::device::colls_of(VID, pid).into_iter().find(|c| c.page() == 0x000A && c.in_len() >= 5)?;
+    let d = HidDev::open_read_only(&c)?;
+    let end = crate::util::Deadline::in_ms(ms);
+    // Nothing comes at the end of the time, and when the receiver is pulled out.
+    off_cable(pid, std::iter::from_fn(|| d.read(end.left_ms())))
+}
+
+/// The first frame on battery may be the wrong 100 %, or a loose plug. The second one counts.
+fn off_cable(pid: u16, frames: impl Iterator<Item = Vec<u8>>) -> Option<i32> {
+    let mut before = false;
+    for r in frames {
+        let Some((level, state)) = decode(&r) else { continue };
+        if state == ON_BATTERY && before {
+            return Some(percent(pid, r[1], level));
+        }
+        before = state == ON_BATTERY;
+    }
+    None
 }
 
 #[cfg(test)]
@@ -214,6 +252,30 @@ mod tests {
         assert_eq!(model_name(CABLE_NOVA, 0x47), "IO Nova SE");
         assert_eq!(percent(CABLE_NOVA, 0x47, 100), 100);
         assert_eq!(base(CABLE_NOVA, Some(0x47)).via, "USB cable");
+    }
+
+    #[test]
+    fn no_level_on_power() {
+        for state in [ON_POWER, CHARGING] {
+            let s = status(RECEIVER, Some(((31, state), 0x55)));
+            assert_eq!((s.percent, s.charging, s.connected), (-1, true, true));
+        }
+        let s = status(RECEIVER, Some(((66, ON_BATTERY), 0x55)));
+        assert_eq!((s.percent, s.charging), (66, false));
+        let s = status(RECEIVER_8K, Some(((50, ON_POWER), 0x3D)));
+        assert_eq!((s.percent, s.full), (100, true));
+        // The same mouse on both ways, so the silent receiver is not a second one.
+        assert_eq!(base(CABLE_X11, Some(0x55)).key, base(RECEIVER, None).key);
+    }
+
+    #[test]
+    fn off_the_cable() {
+        let level = |f: &[[u8; 5]]| off_cable(RECEIVER, f.iter().map(|r| r.to_vec()));
+        let (cable, wrong, real) = ([3, 0x55, 0x40, 3, 0x1F], [3, 0x55, 0x40, 1, 100], [3, 0x55, 0x40, 1, 0x42]);
+        assert_eq!(level(&[cable, cable, real, real]), Some(66));
+        assert_eq!(level(&[cable, wrong, real]), Some(66));
+        assert_eq!(level(&[cable, wrong, cable, wrong, cable]), None);
+        assert_eq!(level(&[]), None);
     }
 
     #[test]

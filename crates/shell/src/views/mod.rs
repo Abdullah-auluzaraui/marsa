@@ -140,6 +140,8 @@ pub fn key(st: &State, ctx: Ctx, w: &What) -> String {
             p => format!("{p:?}"),
         },
         What::Island(i) if st.cfg.bar.together().contains(i) => "gauges".into(),
+        // A device that runs low, or no longer does, comes and goes softly.
+        What::Island(I::Status) => format!("status{:?}", st.gear.iter().filter(|g| g.low()).map(|g| &g.id).collect::<Vec<_>>()),
         What::Island(i) => format!("{i:?}"),
         What::Widget(i) if st.cfg.bar.together().contains(i) => "gauges".into(),
         What::Timer => TIMED.into(),
@@ -147,6 +149,8 @@ pub fn key(st: &State, ctx: Ctx, w: &What) -> String {
         What::Home if song::large(st) => format!("music{}", st.sing && st.words().is_some()),
         What::Home => format!("home{:?}", st.tab),
         What::Calendar => format!("calendar{}", st.month),
+        // Its number gives way to the bolt, and the other way round.
+        What::Quick(q @ (Quick::Main | Quick::Bluetooth)) => format!("quick{q:?}{:?}", st.gear.iter().map(|g| g.charging).collect::<Vec<_>>()),
         What::Clips => format!("clips{:?}", st.sort),
         What::Start => format!("start{}", st.draft(Field::Search).is_empty()),
         What::Update => format!("update{:?}", std::mem::discriminant(&st.update.stage)),

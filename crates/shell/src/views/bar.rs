@@ -331,6 +331,10 @@ pub fn gear_glyph(d: &smooth_core::gear::Gear) -> char {
         Gamepad => g::GAMEPAD,
     }
 }
+/// Empty while it charges and does not say how far it is.
+pub fn level(d: &smooth_core::gear::Gear) -> String {
+    d.percent.map(|p| format!("{p}%")).unwrap_or_default()
+}
 pub fn battery_glyph(b: &smooth_platform::power::Battery) -> char {
     let i = (b.percent as usize + 5) / 10;
     if b.plugged {
@@ -373,7 +377,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     f.gap(8.0);
                     f.icon(gear_glyph(d), 14.0, c.bad);
                     f.gap(3.0);
-                    f.text(&format!("{}%", d.percent), 12.5, 600, c.bad);
+                    f.text(&level(d), 12.5, 600, c.bad);
                 }
                 if let Some(b) = &st.battery {
                     f.gap(8.0);

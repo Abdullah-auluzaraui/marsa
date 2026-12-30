@@ -697,7 +697,13 @@ pub fn gear(link: &Link, before: Vec<Gear>) {
     let link = link.clone();
     thread("gear", move || {
         let Ok(_one) = ONE.try_lock() else { return };
-        link.send(Msg::Gear(smooth_gear::read(&before)));
+        // Over before the next reading is due.
+        let end = Instant::now() + Duration::from_secs(290);
+        let now = smooth_gear::read(&before);
+        link.send(Msg::Gear(now.clone()));
+        if let Some(now) = smooth_gear::unplugged(&now, end.saturating_duration_since(Instant::now()).as_millis() as u64) {
+            link.send(Msg::Gear(now));
+        }
     });
 }
 fn codex() -> Option<Plan> {
