@@ -3,6 +3,13 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the program was Smooth.
 
+## Next
+
+### Fixed
+
+- A game in full screen with a lower resolution than the screen, such as PAYDAY 2 at 1024 x 768, is no longer thrown back into a small window
+  by the bar. The bar now adapts to a new resolution only after the game.
+
 ## 0.8.6
 
 ### Better

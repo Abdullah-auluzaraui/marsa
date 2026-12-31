@@ -1514,6 +1514,10 @@ impl App {
             }
             return;
         }
+        // A game may have changed the resolution itself. New windows on top of it could throw it out of full screen.
+        if wins::game_running() {
+            return self.after(Tick::Display, 2000);
+        }
         self.start_over();
         let _ = self.to.light.send(power::Cmd::Refresh);
     }
