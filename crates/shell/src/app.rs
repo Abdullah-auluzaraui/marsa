@@ -1071,8 +1071,10 @@ impl App {
         let Some(p) = self.passing.take() else { return false };
         self.cancel(Tick::Passing);
         // Somebody else has the keyboard by now, most likely the right one.
-        let still = wins::foreground() == p.holder && h != p.holder;
-        if still {
+        let front = wins::foreground();
+        let still = front == p.holder && h != p.holder;
+        // It may have taken the keyboard by itself and still be behind a game that stays above everything.
+        if still || front == h {
             wins::activate(h);
         }
         still
@@ -1797,8 +1799,8 @@ impl App {
             let busy = self.shown.panel.is_some() || self.shown.menu.is_some() || !matches!(self.grab, crate::input::Grab::None);
             if !near && !busy {
                 self.revealed = None;
-                // It had stayed over a game, see `close_panel_only`.
-                if full && ours && wins::exists(self.before) {
+                // It had stayed over a game, see `close_panel_only`. An app that is being started gets the keyboard instead.
+                if full && ours && self.passing.is_none() && wins::exists(self.before) {
                     wins::activate(std::mem::take(&mut self.before));
                 }
             } else {
