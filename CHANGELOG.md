@@ -9,6 +9,8 @@ those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the prog
 
 - A game in full screen with a lower resolution than the screen, such as PAYDAY 2 at 1024 x 768, is no longer thrown back into a small window
   by the bar. The bar now adapts to a new resolution only after the game.
+- An app chosen from the bar over a game such as BioShock 2 no longer opens behind it while the game stands still. The game is minimised first.
+- The three dots next to an open Start show the rest of your apps over a game too. The bar used to vanish with Start.
 
 ## 0.8.6
 

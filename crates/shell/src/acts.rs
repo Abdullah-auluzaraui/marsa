@@ -58,6 +58,8 @@ impl App {
                     self.open(w, Some(at.monitor), from)
                 }
             }
+            // *More* next to an open panel: without the panel there is room for the other apps, so the bar has to stay.
+            Act::Close if at.slot == Slot::Bar(smooth_core::config::Island::Apps) && self.covered.contains(&at.monitor) => self.close_panel_only(at.monitor),
             Act::Close => self.close(true),
 
             Act::App(id) => self.app(&id),

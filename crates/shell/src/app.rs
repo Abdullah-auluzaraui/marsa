@@ -1792,10 +1792,15 @@ impl App {
         }
         if let Some(m) = self.revealed {
             // Shown by the pointer at the edge; hidden again once the pointer is elsewhere.
-            let near = !covered.contains(&m) && self.screens.iter().any(|s| s.m.id == m && self.near(s));
+            let full = covered.contains(&m);
+            let near = self.screens.iter().any(|s| s.m.id == m && (!full || s.input == front) && self.near(s));
             let busy = self.shown.panel.is_some() || self.shown.menu.is_some() || !matches!(self.grab, crate::input::Grab::None);
             if !near && !busy {
                 self.revealed = None;
+                // It had stayed over a game, see `close_panel_only`.
+                if full && ours && wins::exists(self.before) {
+                    wins::activate(std::mem::take(&mut self.before));
+                }
             } else {
                 self.after(Tick::Look, 400);
             }
@@ -2083,6 +2088,14 @@ impl App {
             wins::activate(self.before);
         }
         self.before = 0;
+    }
+    /// Close the panel but keep the bar, over a game too: the keyboard goes back once the pointer leaves the bar.
+    pub fn close_panel_only(&mut self, monitor: isize) {
+        let before = self.before;
+        self.close(false);
+        self.before = before;
+        self.revealed = Some(monitor);
+        self.look_around();
     }
     pub fn forget_password(&mut self) {
         self.st.wifi_ask = None;

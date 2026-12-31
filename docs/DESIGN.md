@@ -202,6 +202,7 @@ reaches it), whether the pointer called it back, whether something of it is open
 - Who comes and goes is seen by reading our room alone every two seconds, a fiftieth of a second each; the whole window follows every ten. `discord::Company`
   tells of a change when two looks agree, and keeps quiet about what happened while nobody looked, except that nobody is left.
 - An open panel takes places from the apps before anybody has to leave: as many as fit stay, and the rest is behind *More*, which then closes the panel.
+  Over a game the bar keeps the keyboard and stays until the pointer leaves it; only then does the game get it back.
 - The islands are one row in the middle of the screen. A pill that comes out alone takes the middle itself, and slides to its place in the row
   if the rest of the bar follows.
 - With nothing to show, the window is hidden too, so the system can hand the screen to a video or a game directly.

@@ -220,6 +220,7 @@ pub fn exists(h: isize) -> bool {
     unsafe { IsWindow(Some(hwnd(h))).as_bool() }
 }
 pub fn activate(h: isize) {
+    uncover(h);
     unsafe {
         let w = hwnd(h);
         // Windows refuses this for programs that run as administrator, but lets us switch to them,
@@ -230,6 +231,25 @@ pub fn activate(h: isize) {
         }
     }
     front(h);
+}
+/// Some games stay above everything even without the keyboard. Whatever is brought forward would open behind them, unseen, while the
+/// game stands still, so they are minimised first.
+fn uncover(h: isize) {
+    let style = |w: HWND| WINDOW_EX_STYLE(unsafe { GetWindowLongW(w, GWL_EXSTYLE) } as u32);
+    let target = hwnd(h);
+    if style(target).contains(WS_EX_TOPMOST) {
+        return;
+    }
+    let monitor = unsafe { MonitorFromWindow(target, MONITOR_DEFAULTTONEAREST).0 as isize };
+    let mut last = None;
+    while let Ok(w) = unsafe { FindWindowExW(None, last, None, None) } {
+        // Overlays that let clicks through hide nothing.
+        let above = style(w).contains(WS_EX_TOPMOST) && !style(w).contains(WS_EX_TRANSPARENT);
+        if above && pid(w) != pid(target) && on_taskbar(w) && fullscreen(id(w)) == Some(monitor) {
+            minimize(id(w));
+        }
+        last = Some(w);
+    }
 }
 /// Above the others, while the keyboard stays where it is.
 pub fn raise(h: isize) {
