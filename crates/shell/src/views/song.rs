@@ -3,10 +3,12 @@ use super::bar::{music_color, play_key, MUSIC_KEY};
 use super::home::{by_line, fate, other, PAD};
 use crate::state::*;
 use crate::ui::*;
+use smooth_compose::{Align, TextStyle};
 use smooth_core::color::{Color, Palette};
 use smooth_core::date::countdown;
 use smooth_core::i18n::tr;
-use smooth_core::{lyrics, rect, Rect};
+use smooth_core::lyrics::{self, Found};
+use smooth_core::{rect, Rect};
 use smooth_platform::image::Pixels;
 use smooth_platform::media::{Cmd, Repeat, Source, Track};
 
@@ -26,9 +28,13 @@ const LEAP: f64 = 10.0;
 pub fn large(st: &State) -> bool {
     st.large && st.cfg.home.media && st.track.is_some()
 }
-/// Whether its words take the place of the cover.
-fn sings(st: &State) -> bool {
-    st.sing && st.words().is_some()
+/// Whether its words, or what there is to say about them, take the place of the cover.
+pub fn sings(st: &State) -> bool {
+    st.sing && sung(st)
+}
+/// Whether there may be words: nobody expects them of a clip.
+fn sung(st: &State) -> bool {
+    st.track.as_ref().is_some_and(|t| t.music) || matches!(st.found(), Some(Found::Lines(_) | Found::Text(_)))
 }
 /// Height by width as it is shown: covers are square, the pictures of videos are wide, anything beyond is cut.
 fn ratio(p: &Pixels) -> f32 {
@@ -97,7 +103,7 @@ fn places(st: &State, panel: Rect) -> Places {
     Places { cover, title, artist: head.cut_top(20.0), tools, words, line, times, keys }
 }
 fn tools(st: &State) -> usize {
-    st.words().is_some() as usize + (st.sound.devices.len() > 1) as usize
+    sung(st) as usize + (st.sound.devices.len() > 1) as usize
 }
 /// The colour goes on past the edge of the panel, which swings a little and may still be on its way from a
 /// much taller one; the glass cuts it off.
@@ -155,15 +161,25 @@ pub fn draw(ui: &mut Ui) {
         let phones = st.sound.devices.iter().any(|d| d.id == st.sound.device && d.headphones);
         tool(ui, if phones { g::HEADPHONES } else { g::SPEAKER }, tr("Where the sound comes out"), false, Act::Open(What::Menu(Menu::Output)));
     }
-    if st.words().is_some() {
+    if sung(st) {
         tool(ui, g::WORDS, tr("Words of the song"), sings(st), Act::Sing);
         ui.out.spots.last_mut().unwrap().role = Role::Toggle(sings(st));
     }
-    if sings(st) {
-        words(ui, t, at.words);
-    }
     progress(ui, t, &at);
     keys(ui, t, at.keys);
+    // Last, so that the keyboard does not have to go through all the lines to reach the keys.
+    match sings(st).then(|| st.found()) {
+        Some(Some(Found::Lines(l))) => words(ui, t, l, at.words),
+        Some(Some(Found::Text(l))) => {
+            let mut a = at.words;
+            ui.text(tr("Without timing"), a.cut_top(18.0), 12.0, 400, c.dim);
+            a.cut_top(6.0);
+            let h = rows(ui, l, a.w).last().map_or(0.0, |r| r.bottom());
+            ui.out.body = Some((a, h + 12.0));
+        }
+        Some(is) => told(ui, is, at.words),
+        None => {}
+    }
 }
 
 /// The cover of a player. In the small song and in the large one it is the same thing, and moves.
@@ -231,40 +247,103 @@ fn covers(ui: &mut Ui, t: &Track, at: &Places) {
     }
 }
 
-/// The line that is sung in the middle, the one before it above, and what comes below as far as there is room.
-fn words(ui: &mut Ui, t: &Track, a: Rect) {
-    let Some(lines) = ui.st.words() else { return };
+/// Why there are no words to be seen, and what can be done about it.
+fn told(ui: &mut Ui, is: Option<&Found>, a: Rect) {
+    let (title, sub, key) = match is {
+        None => (tr("Words in time with the singing"), tr("Sends the title and the artist to LRCLIB"), Some((tr("Turn on the words"), Kind::Primary, Act::Words))),
+        Some(Found::Looking) => (tr("Looking for the words"), tr("This can take a few seconds"), None),
+        Some(Found::Silent) => (tr("The words could not be fetched"), tr("You may be offline, or LRCLIB is busy"), Some((tr("Try again"), Kind::Normal, Act::Again))),
+        Some(Found::Instrumental) => (tr("Music without words"), tr("LRCLIB lists it as instrumental"), None),
+        Some(_) => (tr("No words for this song"), tr("LRCLIB has none in time with this recording"), None),
+    };
+    let mut r = a.center(a.w, 78.0 + if key.is_some() { 14.0 + 32.0 } else { 0.0 });
+    ui.empty(r.cut_top(78.0), g::WORDS, title, sub);
+    if let Some((label, kind, act)) = key {
+        r.cut_top(14.0);
+        let w = ui.p.measure(label, 13.0, 600).ceil() + 36.0;
+        ui.button(r.center(w, 32.0), None, label, kind, act);
+    }
+}
+/// How large words are that are not being sung.
+const REST: f32 = 17.0;
+/// Where the lines of words without timing go, one below the other. A pause parts two verses.
+fn rows(ui: &Ui, lines: &[String], w: f32) -> Vec<Rect> {
+    let mut y = 8.0;
+    let row = |l: &String| {
+        let h = if l.is_empty() { 6.0 } else { ui.p.height(l, REST, 600, w).ceil() + 1.0 };
+        let r = rect(0.0, y, w, h);
+        y += h + 10.0;
+        r
+    };
+    lines.iter().map(row).collect()
+}
+/// The words when their times are not to be trusted: nothing lights up or moves by itself, and the wheel scrolls.
+pub fn body(ui: &mut Ui) {
+    let (st, c) = (ui.st, palette(ui.st).unwrap_or(ui.c));
+    let Some(Found::Text(lines)) = st.found() else { return };
+    let w = ui.p.area().w;
+    for (l, r) in lines.iter().zip(rows(ui, lines, w)).filter(|l| !l.0.is_empty()) {
+        ui.p.text(l, r, TextStyle { wrap: true, ..Ui::style(REST, 600, c.dim, Align::Left) });
+        read_out(ui, r, l);
+    }
+}
+/// Words that a screen reader finds, and that do nothing.
+fn read_out(ui: &mut Ui, r: Rect, words: &str) {
+    let s = ui.spot(r, words, 0.0, Act::None);
+    (s.role, s.glow) = (Role::Text, None);
+}
+/// The line that is sung in the middle, the one before it above, and what comes below as far as there is room. The wheel
+/// puts another in the middle.
+fn words(ui: &mut Ui, t: &Track, lines: &[lyrics::Line], a: Rect) {
     let c = ui.c;
     let is = lyrics::at(lines, t.now());
+    let leaf = ui.st.leaf.map(|l| l.0.min(lines.len() - 1));
+    let mid = leaf.or(is);
+    let size = |i: Option<usize>| if i == is { 1.0 } else { REST / SUNG };
     // While nobody sings there is a note.
     let text = |i: Option<usize>| i.map(|i| lines[i].1.as_str()).filter(|w| !w.is_empty()).unwrap_or("♪");
-    let tall = |ui: &Ui, i, size| ui.p.shared().measure(text(i), size, 600, Some(a.w));
-    let put = |ui: &mut Ui, i: Option<usize>, y: f32, size: f32| {
-        let (w, h) = tall(ui, i, size);
+    // Measured as when it is sung, also before and after: the same words stay in the same row while it grows.
+    let whole = |ui: &Ui, i| {
+        let (w, h) = ui.p.shared().measure(text(i), SUNG, 600, Some(a.w));
+        ((w.ceil() + 2.0).min(a.w), h.ceil() + 1.0)
+    };
+    let tall = |ui: &Ui, i| whole(ui, i).1 * size(i);
+    let put = |ui: &mut Ui, i: Option<usize>, y: f32| {
+        let ((w, h), k) = (whole(ui, i), size(i));
         // As wide as the words, so that they begin where the title does in both directions.
-        let r = rect(a.x, y, (w.ceil() + 2.0).min(a.w), h.ceil() + 1.0);
-        let key = i.map_or("words".into(), |i| format!("words:{i}"));
-        ui.out.sprites.push(Sprite { key, r, draw: Drawn::Words(text(i).into(), size, 600, if size == SUNG { c.text } else { c.dim }), magnify: false });
+        let r = rect(a.x, y, w * k, h * k);
+        // Another song has other lines, also where it is as far.
+        let key = i.map_or("words".into(), |i| format!("words:{i}:{}", text(Some(i))));
+        let n = i.unwrap_or(0);
+        let row = Row { n, after: n.saturating_sub(mid.unwrap_or(0)), within: (a.y, a.bottom()) };
+        ui.out.sprites.push(Sprite { key, r, draw: Drawn::Verse(text(i).into(), SUNG, w, if i == is { c.text } else { c.dim }, row), magnify: false });
+        let r = rect(a.x - 8.0, y - 5.0, a.w + 16.0, h * k + 10.0);
+        match i.map(|i| lines[i].0) {
+            Some(at) if t.can_seek => ui.spot(r, text(i), 12.0, Act::Verse(at)).detail = countdown(at as i64),
+            Some(_) => read_out(ui, r, text(i)),
+            None => {}
+        }
     };
     const SUNG: f32 = 22.0;
-    const REST: f32 = 17.0;
     const GAP: f32 = 14.0;
-    let h = tall(ui, is, SUNG).1;
+    let h = tall(ui, mid);
     let y = a.cy() - h / 2.0 - 8.0;
-    put(ui, is, y, SUNG);
-    if let Some(before) = is.and_then(|i| i.checked_sub(1)) {
-        let top = y - GAP - tall(ui, Some(before), REST).1;
-        if top >= a.y {
-            put(ui, Some(before), top, REST);
+    put(ui, mid, y);
+    let mut top = y;
+    for i in (0..mid.unwrap_or(0)).rev().take(if leaf.is_some() { usize::MAX } else { 1 }) {
+        top -= GAP + tall(ui, Some(i));
+        if top < a.y {
+            break;
         }
+        put(ui, Some(i), top);
     }
     let mut y = y + h + GAP;
-    for i in is.map_or(0, |i| i + 1)..lines.len() {
-        let h = tall(ui, Some(i), REST).1;
+    for i in mid.map_or(0, |i| i + 1)..lines.len() {
+        let h = tall(ui, Some(i));
         if y + h > a.bottom() {
             break;
         }
-        put(ui, Some(i), y, REST);
+        put(ui, Some(i), y);
         y += h + GAP;
     }
 }

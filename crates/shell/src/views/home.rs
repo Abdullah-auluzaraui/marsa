@@ -444,6 +444,9 @@ pub fn ago(st: &State, utc: i64) -> String {
 
 pub fn body(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
+    if song::large(st) {
+        return song::body(ui);
+    }
     let Some(t) = tab(st) else { return };
     let mut a = ui.p.area();
     let h = row_height(t);

@@ -159,15 +159,47 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.on_song = st.over.is_some();
             What::Home
         }
-        "music-words" | "music-note" => {
+        "music-off" | "music-looking" | "music-none" | "music-silent" | "music-instrumental" | "music-text" => {
+            use smooth_core::lyrics::Found;
+            (st.large, st.sing) = (true, true);
+            st.cfg.home.lyrics = name != "music-off";
+            let is = match name {
+                "music-none" => Found::Nothing,
+                "music-silent" => Found::Silent,
+                "music-instrumental" => Found::Instrumental,
+                "music-text" => Found::Text(
+                    [
+                        say("We counted every window on the pier", "عدّينا الشبابيك على طول الرصيف"),
+                        say("And the harbour kept its lights on, all the way until the morning came around", "والمرسى خلّى أنواره والعة إلى أن طلع الصباح"),
+                        "",
+                        "Northern lights, take us home",
+                        say("Nobody has to know the way", "ما يلزم أحد يعرف الطريق"),
+                        "",
+                    ]
+                    .repeat(4)
+                    .into_iter()
+                    .map(String::from)
+                    .collect(),
+                ),
+                _ => Found::Looking,
+            };
+            st.lyrics = [(smooth_core::lyrics::Song { app: "MSEdge".into(), title: say("Northern Lights", "أنوار المرسى").into(), length: 214.0 }, is)].into();
+            What::Home
+        }
+        "music-words" | "music-note" | "music-latin" => {
             (st.large, st.sing) = (true, true);
             st.cfg.home.lyrics = true;
+            let say = |en, ar| if name == "music-latin" { en } else { say(en, ar) };
             let lines = [
                 (10.0, say("We counted every window on the pier", "عدّينا الشبابيك على طول الرصيف")),
                 (if name == "music-note" { 70.0 } else { 90.0 }, ""),
                 (95.0, say("And the harbour kept its lights on, all the way until the morning came around", "والمرسى خلّى أنواره والعة إلى أن طلع الصباح")),
             ];
-            st.lyrics = [(smooth_core::lyrics::Song { app: "MSEdge".into(), title: say("Northern Lights", "أنوار المرسى").into(), length: 214.0 }, lines.map(|l| (l.0, l.1.into())).into())].into();
+            st.lyrics = [(
+                smooth_core::lyrics::Song { app: "MSEdge".into(), title: st.track.as_ref().map_or(String::new(), |t| t.title.clone()), length: 214.0 },
+                smooth_core::lyrics::Found::Lines(lines.map(|l| (l.0, l.1.into())).into()),
+            )]
+            .into();
             What::Home
         }
         "calendar" => What::Calendar,

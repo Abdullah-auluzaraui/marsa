@@ -1,9 +1,9 @@
 //! A piece of glass together with what is in it. Painting happens only here; everything that
 //! moves is handed to the compositor.
 use crate::state::{Field, State, What};
-use crate::ui::{draw_front, draw_sprite, Ctx, Drawn, Glider, Ink, Out, Spot, Sprite, Ui};
+use crate::ui::{draw_front, draw_sprite, Ctx, Drawn, Glider, Ink, Out, Role, Spot, Sprite, Ui};
 use crate::views;
-use smooth_compose::glass::{fade, go, scale, travel, zoom};
+use smooth_compose::glass::{between, fade, go, scale, travel, zoom};
 use smooth_compose::parts::{glide, soft_edges, soft_place, Caret, Frame, Lens, Marquee, Wave};
 use smooth_compose::play;
 use smooth_compose::{Gfx, Glass, GlassStyle, Layer, Shape};
@@ -35,6 +35,18 @@ const GROWTH: f32 = 1.4;
 pub fn px(r: Rect, k: f32) -> Rect {
     let (x, y) = ((r.x * k).round(), (r.y * k).round());
     rect(x, y, (r.right() * k).round() - x, (r.bottom() * k).round() - y)
+}
+
+/// The lines of a song are one sheet: who comes or goes moves as far as those that stay. When none stays, all of it
+/// goes by.
+fn sheet(list: &[Sprite], old: &HashMap<String, Live>) -> Option<f32> {
+    let row = |s: &Sprite| if let Drawn::Verse(.., row) = s.draw { Some(row) } else { None };
+    let new = || list.iter().filter_map(|s| Some((s, row(s)?)));
+    let by = new().find_map(|(s, _)| Some(s.r.y - old.get(&s.key)?.sprite.r.y)).or_else(|| {
+        let (is, was) = (new().next()?.1, old.values().find_map(|l| row(&l.sprite))?);
+        Some(if is.n > was.n { is.within.0 - is.within.1 } else { is.within.1 - is.within.0 })
+    });
+    by.filter(|y| *y != 0.0)
 }
 
 /// One of the clickable places of a page.
@@ -424,6 +436,8 @@ impl Page {
         for (key, mut l) in std::mem::take(&mut old.sprites) {
             if let (true, Some((holder, _))) = (l.sprite.travels(), &l.pic) {
                 from.Remove(holder)?;
+                // What it was kept within belongs to the old page.
+                holder.SetClip(None)?;
                 to.InsertAtTop(holder)?;
                 l.at[0].shift(dx);
                 l.at[1].shift(dy);
@@ -668,6 +682,7 @@ impl Page {
         // What was measured from another page has to set out anew.
         let moved = dx != 0.0 || dy != 0.0 || !self.shown;
         let mut old = std::mem::take(&mut self.sprites);
+        let sheet = if moved { None } else { sheet(&list, &old).map(|y| (y * k).round()) };
         for s in &list {
             let r = px(s.r, k);
             let was = old.remove(&s.key);
@@ -698,12 +713,14 @@ impl Page {
                     // Another song, or rounder corners: its cover comes out from under the one before. A key
                     // that says something else springs up in front of what it said.
                     let turns = matches!((&live.sprite.draw, &s.draw), (Drawn::Key(a, ..), Drawn::Key(b, ..)) | (Drawn::Mute(_, a), Drawn::Mute(_, b)) if a != b);
+                    let lights = matches!(s.draw, Drawn::Verse(..)) && !fresh && live.sprite.draw != s.draw;
                     let swaps = turns
+                        || lights
                         || matches!((&live.sprite.draw, &s.draw), (Drawn::Cover { pic: Some(_), round: a, .. }, Drawn::Cover { pic: Some(_), round: b, .. }) if changed && (live.sprite.r.w == s.r.w || a != b));
                     if swaps {
                         let (holder, l) = live.pic.as_mut().unwrap();
-                        let (time, next) = (cx.motion.content_in(), cx.gfx.layer()?);
-                        if turns {
+                        let (time, next) = (if lights { cx.motion.light() } else { cx.motion.content_in() }, cx.gfx.layer()?);
+                        if turns || lights {
                             holder.Children()?.InsertAtTop(&next.visual)?;
                             fade(&next.visual, Some(0.0), 1.0, time, Duration::ZERO)?;
                         } else {
@@ -718,7 +735,14 @@ impl Page {
                     let (holder, l) = live.pic.as_ref().unwrap();
                     if fresh || changed || l.stale() {
                         // Twice the pixels where the picture may grow; one that shrinks is as sharp as it was.
-                        let more = if s.magnify { 2.0 } else { (live.sprite.r.w / s.r.w).max(1.0) };
+                        // A line of a song stays small for long, and is read there.
+                        let more = if s.magnify {
+                            2.0
+                        } else if matches!(s.draw, Drawn::Verse(..)) {
+                            1.0
+                        } else {
+                            (live.sprite.r.w / s.r.w).max(1.0)
+                        };
                         l.paint(s.r.w, s.r.h, k * more, |p| {
                             let a = p.area();
                             draw_sprite(p, &cx.st.pal, &s.draw, a)
@@ -726,6 +750,9 @@ impl Page {
                         l.stretch()?;
                         l.visual.SetSize(Vector2 { X: r.w, Y: r.h })?;
                         holder.SetSize(Vector2 { X: r.w, Y: r.h })?;
+                    }
+                    if let (Drawn::Verse(.., row), true) = (&s.draw, fresh || moved) {
+                        between(holder, row.within.0 * k, row.within.1 * k)?;
                     }
                     if s.travels() {
                         l.visual.SetCenterPoint(Vector3 { X: r.w / 2.0, Y: r.h / 2.0, Z: 0.0 })?;
@@ -750,20 +777,28 @@ impl Page {
                         }
                         // A wide picture that becomes square, or the other way round, keeps its height.
                         let (was, is) = (live.sprite.r.h / live.sprite.r.w, r.h / r.w);
-                        if (was - is).abs() > 0.02 {
+                        if (was - is).abs() > 0.02 && !matches!(s.draw, Drawn::Verse(..)) {
                             let by = live.at[2].value(Instant::now()) * (was / is - 1.0);
                             live.at[2].shift(by);
                             live.at[0].shift(-by / 2.0);
                         }
                         if fresh || moved || live.at.map(|a| a.target()) != [r.x, r.y, r.w] || changed {
-                            travel(holder, &mut live.at, r, cx.motion.follow().filter(|_| !fresh))?;
+                            let (on, from) = match s.draw {
+                                Drawn::Verse(.., row) => (cx.motion.verse(row.after), sheet),
+                                _ => (cx.motion.follow(), None),
+                            };
+                            if let (true, Some(y)) = (fresh, from) {
+                                travel(holder, &mut live.at, r.offset(0.0, -y), None)?;
+                            }
+                            travel(holder, &mut live.at, r, on.filter(|_| !fresh || from.is_some()))?;
                         }
                     } else if self.held.as_deref() != Some(&s.key) {
                         glide(holder, r.x, r.y, cx.motion.follow().filter(|_| !fresh))?;
                     }
                     if fresh && !first {
-                        fade(holder, Some(0.0), 1.0, cx.motion.content_in(), Duration::ZERO)?;
-                        if !matches!(s.draw, Drawn::Words(..)) {
+                        let verse = matches!(s.draw, Drawn::Verse(..));
+                        fade(holder, Some(0.0), 1.0, if verse { cx.motion.light() } else { cx.motion.content_in() }, Duration::ZERO)?;
+                        if !verse && !matches!(s.draw, Drawn::Words(..)) {
                             scale(&l.visual, Some(0.35), 1.0, cx.motion.bounce(), Duration::ZERO)?;
                         }
                     }
@@ -780,8 +815,8 @@ impl Page {
             }
             self.stack = stack;
         }
-        let out = cx.motion.popover();
         for (_, mut l) in old {
+            let mut out = cx.motion.popover();
             // It goes from where it is seen, also when the page is measured from elsewhere now.
             if let (true, Some((holder, _))) = (l.sprite.travels() && (dx, dy) != (0.0, 0.0), &l.pic) {
                 l.at[0].shift(dx);
@@ -789,10 +824,14 @@ impl Page {
                 let now = Instant::now();
                 glide(holder, l.at[0].value(now), l.at[1].value(now), None)?;
             }
+            if let (Drawn::Verse(.., row), Some(y), Some((holder, _))) = (&l.sprite.draw, sheet, &l.pic) {
+                glide(holder, l.at[0].target(), l.at[1].target() + y, cx.motion.verse(row.after))?;
+                out = cx.motion.light();
+            }
             let draw = &l.sprite.draw;
             let v: Visual = match (&l.pic, &l.dot) {
                 (Some((holder, l)), _) => {
-                    if !matches!(draw, Drawn::Words(..)) {
+                    if !matches!(draw, Drawn::Words(..) | Drawn::Verse(..)) {
                         zoom(&l.visual, None, 0.4, out)?;
                     }
                     holder.cast()?
@@ -901,9 +940,9 @@ impl Page {
     pub fn hit(&self, x: f32, y: f32) -> Option<Place> {
         if let Some(b) = self.body.as_ref().filter(|b| b.area.contains(x, y)) {
             let (bx, by) = (x - b.area.x, y - b.area.y + b.scroll);
-            return b.out.spots.iter().rposition(|s| s.r.contains(bx, by)).map(Place::Body);
+            return b.out.spots.iter().rposition(|s| s.role != Role::Text && s.r.contains(bx, by)).map(Place::Body);
         }
-        self.out.spots.iter().rposition(|s| s.r.contains(x, y)).map(Place::Chrome)
+        self.out.spots.iter().rposition(|s| s.role != Role::Text && s.r.contains(x, y)).map(Place::Chrome)
     }
     pub fn spot(&self, p: Place) -> Option<&Spot> {
         match p {
@@ -929,6 +968,10 @@ impl Page {
         let Some(b) = &self.body else { return chrome.collect() };
         let (top, bottom): (Vec<_>, Vec<_>) = chrome.partition(|p| matches!(p, Place::Chrome(i) if self.out.spots[*i].r.y < b.area.y));
         top.into_iter().chain((0..b.out.spots.len()).map(Place::Body)).chain(bottom).collect()
+    }
+    /// What the keyboard stops at, in that order.
+    pub fn stops(&self) -> Vec<Place> {
+        self.order().into_iter().filter(|p| self.spot(*p).is_some_and(|s| s.role != Role::Text)).collect()
     }
     /// The place of a field's text on the page and the size of its letters.
     pub fn edit(&self, f: Field) -> Option<(Rect, f32)> {

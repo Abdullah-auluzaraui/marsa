@@ -3,6 +3,28 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Marsa: what they will notice, in plain words. Up to 0.4.0 the program was Smooth.
 
+## Next
+
+### Better
+
+- The key for the words of the song is always next to the title of the large song. The first click tells what is sent and turns them on; after that it
+  says whether Marsa is still looking, has found none, or could not reach LRCLIB, with a key to try again. Until now it stayed away without a word.
+- Scroll through the words with the wheel, and click a line to go there. After four seconds they are back at the line that is sung. A click does
+  nothing where the player cannot be moved, as in Apple Music.
+- The words move like one sheet. A line grows and lights up as one piece and keeps its words in the same rows, new ones come up from below, and the
+  old ones go on upwards while they fade. Until now a long line was broken anew on its way, as if the page was loaded again.
+- Where the times are most likely those of another recording, the words are shown as text to scroll through, marked "Without timing", instead of
+  running at the wrong moment.
+- Music without words says so, if LRCLIB knows it.
+- A screen reader can read the words also where the player cannot be moved.
+
+### Fixed
+
+- Long English lines no longer stick to the left while the short ones are on the right, when Marsa is in Arabic.
+- A pause in a song shows one note, not several below each other.
+- The words no longer run ahead in videos with a longer beginning than the album, where LRCLIB has the times of both.
+- A song no longer gets the words of another one that is only called like the singer.
+
 ## 0.8.7
 
 ### Fixed

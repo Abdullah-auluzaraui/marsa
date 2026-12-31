@@ -5,6 +5,20 @@ use serde_json::Value;
 /// When it starts, in seconds, and the line; empty while nobody sings.
 pub type Line = (f64, String);
 
+/// How far the search for the words of a song is.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Found {
+    Looking,
+    Lines(Vec<Line>),
+    /// Only the words: their times are most likely those of another recording.
+    Text(Vec<String>),
+    /// Nobody sings in it.
+    Instrumental,
+    Nothing,
+    /// The server could not be asked, which says nothing about the song.
+    Silent,
+}
+
 /// How far the length of a recording may be off. A video with another beginning would be out of step.
 const APART: f64 = 3.0;
 /// What is playing. A player may tell the new title while the length is still that of the song before.
@@ -118,34 +132,51 @@ pub fn questions(title: &str, artist: &str) -> Vec<String> {
     out.iter().map(|q| format!("https://lrclib.net/api/search?q={}", crate::search::encode(q))).collect()
 }
 
-/// Whether two have their lines at the same times.
-fn alike(a: &[Line], b: &[Line]) -> bool {
+/// How much later each line of the second comes than in the first, in order of that. Too few in common say nothing.
+fn gaps(a: &[Line], b: &[Line]) -> Option<Vec<f64>> {
     let first = |l: &[Line], w: &str| l.iter().find(|x| words(&x.1) == w).map(|x| x.0);
     let mut seen = vec![];
-    let mut apart: Vec<f64> = vec![];
+    let mut gaps: Vec<f64> = vec![];
     for (t, line) in a {
         let w = words(line);
         if !w.is_empty() && !seen.contains(&w) {
-            apart.extend(first(b, &w).map(|o| (o - t).abs()));
+            gaps.extend(first(b, &w).map(|o| o - t));
             seen.push(w);
         }
     }
-    apart.sort_by(f64::total_cmp);
-    apart.len() >= 3 && apart[apart.len() / 2] < 0.5
+    gaps.sort_by(f64::total_cmp);
+    (gaps.len() >= 3).then_some(gaps)
+}
+/// Whether two have their lines at the same times.
+fn alike(a: &[Line], b: &[Line]) -> bool {
+    gaps(a, b).is_some_and(|g| {
+        let mut far: Vec<f64> = g.iter().map(|g| g.abs()).collect();
+        far.sort_by(f64::total_cmp);
+        far[far.len() / 2] < 0.5
+    })
+}
+/// By how much the second is later as a whole, if it is: somebody has set it right for a recording with another beginning.
+fn moved(a: &[Line], b: &[Line]) -> Option<f64> {
+    let g = gaps(a, b)?;
+    let by = g[g.len() / 2];
+    (by.abs() > 1.0 && g.iter().filter(|g| (*g - by).abs() < 1.0).count() * 4 >= g.len() * 3).then_some(by)
 }
 
 /// The lines of the very recording that is playing, out of all answers. The wrong words are worse than none.
-pub fn find(answers: &[String], title: &str, artist: &str, length: f64) -> Option<Vec<Line>> {
+pub fn find(answers: &[String], title: &str, artist: &str, length: f64) -> Option<Found> {
     let flat = |t: &str| parts(t).concat().iter().map(|p| words(p)).collect::<Vec<_>>();
     let (ours, full, version) = (flat(title), words(title), versions(title));
     let singers = words(artist);
     let among = format!("{full} {singers}");
     let same = |a: &str, b: &str| a == b || a.is_ascii() != b.is_ascii() && Some(bones(a)).is_some_and(|a| a.chars().count() > 2 && a == bones(b));
-    // How far off, and the lines.
+    // How long they say the recording is, and the lines. The second ones are of recordings that take longer or shorter.
     let mut all: Vec<(f64, Vec<Line>)> = vec![];
+    let mut others: Vec<(f64, Vec<Line>)> = vec![];
     let mut ids = std::collections::HashSet::new();
+    // How many say that nobody sings in it, and whether somebody knows words all the same.
+    let (mut silent, mut sung) = (0, false);
     for r in answers.iter().filter_map(|a| serde_json::from_str::<Vec<Value>>(a).ok()).flatten() {
-        let (Some(t), Some(a), Some(d), Some(l)) = (r["trackName"].as_str(), r["artistName"].as_str(), r["duration"].as_f64(), r["syncedLyrics"].as_str()) else { continue };
+        let (Some(t), Some(a), Some(d)) = (r["trackName"].as_str(), r["artistName"].as_str(), r["duration"].as_f64()) else { continue };
         if r["id"].as_i64().is_some_and(|id| !ids.insert(id)) {
             continue;
         }
@@ -156,20 +187,47 @@ pub fn find(answers: &[String], title: &str, artist: &str, length: f64) -> Optio
         if v != version || !v.is_empty() && other() {
             continue;
         }
-        // That both name the singer says nothing about the song.
-        let song = |p: &str| ours.len() == 1 || theirs.len() == 1 || p != words(a) && p != words(singer(artist));
+        // That both name the singer says nothing about the song, unless it is called like that too.
+        let song = |p: &str| ours.len() == 1 || p != words(a) && p != words(singer(artist)) || ours.iter().filter(|o| *o == p).count() > 1;
         let named = theirs.iter().any(|p| song(p) && ours.iter().any(|o| same(o, p))) && (words(a) == words(artist) || same_singer(a, &format!("{artist} {title}")));
         // The same piece from somebody else's channel: so long a name is no coincidence, down to the second.
         let again = off <= 1.0 && full.split(' ').count() >= 5 && words(t) == full;
-        let lines = if off <= APART && (named || again) { read(l) } else { vec![] };
+        if !named && !again {
+            continue;
+        }
+        let text = |k: &str| r[k].as_str().filter(|l| !l.trim().is_empty());
+        sung |= text("syncedLyrics").or(text("plainLyrics")).is_some();
+        silent += (off <= APART && r["instrumental"].as_bool() == Some(true)) as usize;
+        let lines = read(text("syncedLyrics").unwrap_or_default());
+        if off > APART {
+            others.push((d, lines));
         // One that goes on singing after the end is from a longer recording.
-        if lines.iter().rfind(|l| !l.1.is_empty()).is_some_and(|l| l.0 < length) {
-            all.push((off, lines));
+        } else if lines.iter().rfind(|l| !l.1.is_empty()).is_some_and(|l| l.0 < length) {
+            all.push((d, lines));
         }
     }
     // Many write down the times of another recording under this length. What most agree on is right more often than what is nearest.
     let votes = |l: &[Line]| all.iter().filter(|x| alike(l, &x.1)).count();
-    all.iter().map(|x| (votes(&x.1), x)).max_by(|a, b| a.0.cmp(&b.0).then(b.1 .0.total_cmp(&a.1 .0))).map(|x| x.1 .1.clone())
+    // Times that more people have under another length are of that recording, however many copied them to this one: a video
+    // with a longer beginning. They stand back behind others that at least two agree on, or that are the same ones moved
+    // by no more than what this one is longer.
+    let stray = |l: &[Line], votes: usize| {
+        let far: Vec<f64> = others.iter().filter(|x| alike(l, &x.1)).map(|x| x.0).collect();
+        far.iter().any(|d| far.iter().filter(|o| (*o - d).abs() <= APART).count() > votes)
+    };
+    let fitted = |l: &[Line]| others.iter().any(|o| moved(&o.1, l).is_some_and(|by| by * (length - o.0) > 0.0 && by.abs() <= (length - o.0).abs()));
+    let rank = |x: &(f64, Vec<Line>)| {
+        let n = votes(&x.1);
+        ((n > 1 || fitted(&x.1)) && !stray(&x.1, n), n)
+    };
+    let best = all.iter().map(|x| (rank(x), (x.0 - length).abs(), x)).max_by(|a, b| a.0.cmp(&b.0).then(b.1.total_cmp(&a.1)));
+    match best {
+        // One that stands alone is not in doubt: few songs that are not well known have more.
+        Some(((_, n), _, x)) if stray(&x.1, n) => Some(Found::Text(x.1.iter().map(|l| l.1.clone()).collect())),
+        Some((_, _, x)) => Some(Found::Lines(x.1.clone())),
+        // Whoever sends in a song without words marks it like this, so one alone may only have had none.
+        None => (silent > 1 && !sung).then_some(Found::Instrumental),
+    }
 }
 /// `[01:02.50] words`; a line that is sung again has several times.
 fn read(text: &str) -> Vec<Line> {
@@ -182,10 +240,26 @@ fn read(text: &str) -> Vec<Line> {
             times.push(time);
             rest = more.trim_start();
         }
+        // Some write the note themselves.
+        if rest.trim_matches(['♪', '♫', '♬', ' ']).is_empty() {
+            rest = "";
+        }
         out.extend(times.into_iter().map(|t| (t, rest.to_string())));
     }
     out.sort_by(|a, b| a.0.total_cmp(&b.0));
+    // One pause is one, however often it is written down. Before the first line there is one anyway.
+    out.dedup_by(|b, a| a.1.is_empty() && b.1.is_empty());
+    if out.first().is_some_and(|l| l.1.is_empty()) {
+        out.remove(0);
+    }
     out
+}
+/// From one line to another by the wheel, two for each notch: the line, and what is left of a turn too small for one.
+pub fn turned((line, rest): (usize, i32), delta: i32, lines: usize) -> (usize, i32) {
+    const LINE: i32 = 60;
+    let rest = rest - delta;
+    let to = line as i64 + i64::from(rest / LINE);
+    (to.clamp(0, lines.saturating_sub(1) as i64) as usize, rest % LINE)
 }
 /// The line that is being sung, if the first has begun.
 pub fn at(lines: &[Line], now: f64) -> Option<usize> {
@@ -199,12 +273,68 @@ mod tests {
     fn answer(all: &[(&str, &str, f64, Option<&str>)]) -> String {
         serde_json::json!(all.iter().map(|(t, a, d, l)| serde_json::json!({"trackName": t, "artistName": a, "duration": d, "syncedLyrics": l})).collect::<Vec<_>>()).to_string()
     }
+    /// The lines, where their times are trusted.
+    fn timed(is: Option<Found>) -> Option<Vec<Line>> {
+        is.and_then(|f| if let Found::Lines(l) = f { Some(l) } else { None })
+    }
     #[test]
     fn lines_are_read_in_order() {
         let l = read(LRC);
         assert_eq!(l.iter().map(|l| (l.0, l.1.as_str())).collect::<Vec<_>>(), [(10.5, "First"), (12.0, ""), (20.0, "Again"), (30.0, "Third"), (40.25, "Again")]);
         assert_eq!([0.0, 10.5, 11.0, 25.0, 99.0].map(|t| at(&l, t)), [None, Some(0), Some(0), Some(2), Some(4)]);
         assert!(read("[99999999999:00] x\n[nan:00] y\n[00:inf] z\n[").is_empty());
+    }
+    #[test]
+    fn a_pause_is_one_note() {
+        let l = read("[00:00.00]\n[00:01.00] ♪\n[00:10.00] First\n[00:12.00]\n[00:13.00] ♪ ♪\n[00:14.00]\n[00:20.00] ♪ Second");
+        assert_eq!(l.iter().map(|l| (l.0, l.1.as_str())).collect::<Vec<_>>(), [(10.0, "First"), (12.0, ""), (20.0, "♪ Second")]);
+        assert!(read("[00:01.00]").is_empty());
+    }
+    #[test]
+    fn the_wheel_goes_from_line_to_line() {
+        assert_eq!(turned((5, 0), -120, 20), (7, 0));
+        assert_eq!(turned((5, 0), 120, 20), (3, 0));
+        assert_eq!((turned((0, 0), 120, 20), turned((19, 0), -120, 20), turned((9, 0), -120, 3)), ((0, 0), (19, 0), (2, 0)));
+        // A touchpad turns a little at a time.
+        assert_eq!((0..6).fold((5, 0), |l, _| turned(l, -10, 20)), (6, 0));
+    }
+    #[test]
+    fn copied_times_of_the_album_do_not_outvote_those_of_the_video() {
+        let from = |t: f64| (0..5).map(|i| format!("[00:{:05.2}] line {i}\n", t + i as f64 * 5.0)).collect::<String>();
+        let (album, video) = (from(9.6), from(15.6));
+        let all = |album_length: f64| {
+            let one = |d, l| ("Harbour Lights", "The Quiet Hours", d, Some(l));
+            answer(&[
+                one(178.0, &album[..]),
+                one(180.0, &album),
+                one(177.0, &album),
+                one(178.0, &video),
+                one(178.0, &video),
+                one(album_length, &album),
+                one(album_length, &album),
+                one(album_length, &album),
+                one(album_length, &album),
+            ])
+        };
+        let first = |json: String, length| timed(find(&[json], "Harbour Lights", "The Quiet Hours", length)).unwrap()[0].0;
+        assert_eq!(first(all(166.0), 177.8), 15.6);
+        // The album itself, which has its own times under other lengths too.
+        assert_eq!(first(all(166.0), 166.2), 9.6);
+        // Lengths all over the place say nothing about where the times belong.
+        assert_eq!(first(all(178.5), 177.8), 9.6);
+        // One alone is proof where it is the album moved as a whole, and none where it is something else.
+        let alone = |l: &str| {
+            let one = |d, l| ("Harbour Lights", "The Quiet Hours", d, Some(l));
+            answer(&[one(178.0, l), one(178.0, &album), one(179.0, &album), one(166.0, &album), one(166.0, &album), one(167.0, &album)])
+        };
+        assert_eq!(first(alone(&video), 178.0), 15.6);
+        // What is left then are the times of the album, so only its words are shown.
+        let text = Some(Found::Text((0..5).map(|i| format!("line {i}")).collect()));
+        for other in [&from(40.0)[..], "[00:03.00] line 0\n[00:21.00] line 1\n[00:22.00] line 2\n[00:50.00] line 3"] {
+            assert_eq!(find(&[alone(other)], "Harbour Lights", "The Quiet Hours", 178.0), text);
+        }
+        // Nobody contradicts one that is the only one.
+        assert_eq!(first(answer(&[("Harbour Lights", "The Quiet Hours", 178.0, Some(&video))]), 178.0), 15.6);
     }
     #[test]
     fn only_the_same_recording_counts() {
@@ -215,7 +345,7 @@ mod tests {
             ("The Quiet Hours - Harbour Lights", "The Quiet Hours", 202.0, Some("[00:01.00] near")),
             ("Harbour Lights (Remastered)", "The Quiet Hours", 201.0, Some("[00:01.00] nearest")),
         ]);
-        let of = |t: &str, a: &str, d| find(std::slice::from_ref(&json), t, a, d).map(|l| l[0].1.clone());
+        let of = |t: &str, a: &str, d| timed(find(std::slice::from_ref(&json), t, a, d)).map(|l| l[0].1.clone());
         assert_eq!(of("Harbour Lights", "The Quiet Hours", 200.0).as_deref(), Some("nearest"));
         assert_eq!(of("The Quiet Hours - Harbour Lights (Official Video)", "QuietHoursVEVO", 201.0).as_deref(), Some("nearest"));
         assert_eq!(of("Harbour Lights", "The Quiet Hours", 220.0), None, "another length");
@@ -223,6 +353,22 @@ mod tests {
         assert_eq!(find(&["<html>".into()], "a", "b", 1.0), None);
         assert!(find(&[answer(&[("تملي معاك", "عمرو دياب", 200.0, Some("[00:01.00] x"))])], "تملي معاك", "Amr Diab", 200.0).is_some(), "the singer in other letters");
         assert!(find(&[answer(&[("Harbour", "U2", 200.0, Some("[00:01.00] x"))])], "Harbour", "U2", 200.0).is_some(), "a short name");
+    }
+    #[test]
+    fn music_without_words_is_no_song_without_an_answer() {
+        let row = |d: f64, silent: bool, plain: Option<&str>| serde_json::json!({"trackName": "Harbour Lights", "artistName": "The Quiet Hours", "duration": d, "instrumental": silent, "plainLyrics": plain});
+        let of = |rows: &[Value]| find(&[Value::from(rows.to_vec()).to_string()], "Harbour Lights", "The Quiet Hours", 200.0);
+        let silent = row(200.0, true, None);
+        assert_eq!(of(&[silent.clone(), row(201.0, true, Some(""))]), Some(Found::Instrumental));
+        assert_eq!(of(&[silent.clone(), row(201.0, false, None)]), None, "one alone may be a mistake");
+        assert_eq!(of(&[silent.clone(), silent.clone(), row(240.0, false, Some("Words"))]), None, "somebody knows words");
+        assert_eq!(of(&[silent, row(240.0, true, None)]), None, "that is another recording");
+    }
+    #[test]
+    fn a_song_is_not_found_by_the_name_of_the_singer() {
+        let of = |theirs: &str, title: &str| find(&[answer(&[(theirs, "The Quiet Hours", 200.0, Some("[00:01.00] x"))])], title, "Some Channel", 200.0).is_some();
+        assert!(!of("The Quiet Hours", "The Quiet Hours - Harbour Lights"));
+        assert!(of("The Quiet Hours", "The Quiet Hours - The Quiet Hours"), "a song called like its band");
     }
     #[test]
     fn titles_of_videos_are_understood() {
@@ -243,7 +389,7 @@ mod tests {
         let at = |t: f64| Some(format!("[00:{t:05.2}] One line\n[00:{:05.2}] Two lines\n[00:{:05.2}] Three lines", t + 5.0, t + 9.0));
         let (remix, live, first) = (at(1.0), at(20.0), at(9.0));
         let of = |all: &[(&str, f64, &Option<String>)], t: &str| {
-            find(&[answer(&all.iter().map(|a| (a.0, "The Quiet Hours", a.1, a.2.as_deref())).collect::<Vec<_>>())], t, "Some Channel", 207.8).map(|l| l[0].0)
+            timed(find(&[answer(&all.iter().map(|a| (a.0, "The Quiet Hours", a.1, a.2.as_deref())).collect::<Vec<_>>())], t, "Some Channel", 207.8)).map(|l| l[0].0)
         };
         let all = [("Lights (Live Off The Floor)", 208.0, &live), ("Lights", 207.0, &first), ("Lights (Harbour Remix)", 207.0, &remix), ("Lights (Other Remix)", 207.8, &first)];
         let title = |v: &str| format!("The Quiet Hours - Lights{v}");

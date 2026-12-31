@@ -14,6 +14,7 @@ use smooth_core::edit::{Move, TextBox};
 use smooth_core::i18n::rtl;
 use smooth_core::i18n::tr;
 use smooth_core::layout::{drop_index, move_item};
+use smooth_core::lyrics;
 use smooth_core::{rect, Rect};
 use smooth_platform::{audio, clipboard, discord, keys, util, wins};
 use std::sync::atomic::Ordering::Relaxed;
@@ -55,6 +56,8 @@ const WINDOW_DRAG: f32 = 14.0;
 pub const LEAVE: u64 = 260;
 /// How far one notch of the wheel scrolls.
 const NOTCH: f32 = 92.0;
+/// How long the words stay where the wheel has brought them, in milliseconds.
+const LEAF: u64 = 4000;
 
 impl App {
     fn index(&self, win: isize) -> Option<usize> {
@@ -640,6 +643,13 @@ impl App {
         let Some(n) = self.index(h) else { return };
         let (x, y) = self.screens[n].point(x, y);
         let Some((slot, _)) = self.screens[n].hit(&self.st, x, y) else { return };
+        let home = self.screens[n].surface(slot).is_some_and(|s| s.what == What::Home);
+        if let (true, Some((lines, t))) = (home && crate::views::song::sings(&self.st), self.st.words().zip(self.st.track.as_ref())) {
+            let from = self.st.leaf.unwrap_or((lyrics::at(lines, t.now()).unwrap_or(0), 0));
+            self.st.leaf = Some(lyrics::turned(from, delta, lines.len()));
+            self.dirty |= topic::MEDIA;
+            return self.later(Tick::Leaf, LEAF);
+        }
         let _ = self.screens[n].with(&self.st, self.motion, slot, |cx, s| {
             let what = s.what.clone();
             s.page.scroll(cx, &what, -delta as f32 / 120.0 * NOTCH)
@@ -856,7 +866,7 @@ impl App {
     fn step(&mut self, by: isize) {
         let Some((n, slot)) = self.front() else { return };
         let Some(s) = self.screens[n].surface(slot) else { return };
-        let all = s.page.order();
+        let all = s.page.stops();
         if all.is_empty() {
             return;
         }
@@ -876,7 +886,7 @@ impl App {
     fn go(&mut self, dx: f32, dy: f32) {
         let Some((n, slot)) = self.front() else { return };
         let Some(s) = self.screens[n].surface(slot) else { return };
-        let all: Vec<(Place, Rect)> = s.page.order().into_iter().filter_map(|p| Some((p, s.page.place(p)?))).collect();
+        let all: Vec<(Place, Rect)> = s.page.stops().into_iter().filter_map(|p| Some((p, s.page.place(p)?))).collect();
         let here = match self.focus.filter(|f| f.1 == slot).and_then(|f| s.page.place(f.2)) {
             Some(r) => r,
             None => match self.st.field.and_then(|f| s.page.edit(f)) {

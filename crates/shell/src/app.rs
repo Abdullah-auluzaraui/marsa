@@ -15,6 +15,7 @@ use smooth_core::config::{Agents, Config, Edge, Glass, Hide, Island, Lang, Look,
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
 use smooth_core::i18n::Tongue;
+use smooth_core::lyrics::Found;
 use smooth_core::mix::Mix;
 use smooth_core::release::{Memory, News, Version};
 use smooth_core::session::Session;
@@ -43,6 +44,8 @@ pub const PAUSED: Duration = Duration::from_secs(120);
 pub enum Tick {
     Minute,
     Second,
+    /// The words go back to the line that is sung.
+    Leaf,
     Stats,
     Language,
     /// Something the pill shows has run out.
@@ -718,6 +721,10 @@ impl App {
                 self.dirty |=
                     topic::TIMER | if self.panel() == Some(&What::Call) { topic::CALL } else { 0 } | if self.shown.panel.as_ref().is_some_and(|p| p.what == What::Home) { topic::MEDIA } else { 0 };
             }
+            Tick::Leaf => {
+                self.st.leaf = None;
+                self.dirty |= topic::MEDIA;
+            }
             Tick::Language => self.language(),
             Tick::Stats => {
                 let top = match self.shown.panel.as_ref().map(|p| &p.what) {
@@ -1186,9 +1193,11 @@ impl App {
                     self.dirty |= topic::MEDIA;
                 }
             }
-            Msg::Lyrics(song, lines) => {
-                if let Some(l) = st.lyrics.iter_mut().find(|l| l.0 == song) {
-                    l.1 = lines;
+            Msg::Lyrics(song, found) => {
+                // An earlier search that failed says nothing about a later one that did not.
+                let news = |is: &Found| found != Found::Silent || *is == Found::Looking;
+                if let Some(l) = st.lyrics.iter_mut().find(|l| l.0 == song && news(&l.1)) {
+                    l.1 = found;
                     self.dirty |= topic::MEDIA;
                 }
             }
@@ -1668,12 +1677,10 @@ impl App {
     /// Look for the words of the song that has the panel, once for each.
     fn lyrics(&mut self) {
         let st = &mut self.st;
-        // Without its length nobody can say whether it is the same recording.
-        let Some(t) = st.track.as_ref().filter(|t| st.cfg.home.lyrics && t.duration > 0.0 && !t.artist.is_empty()) else { return };
-        if smooth_core::lyrics::wanted(st.lyrics.iter().map(|l| &l.0), &t.app, &t.title, t.duration) {
+        if let Some(t) = st.track.as_ref().filter(|_| st.asks()) {
             let song = smooth_core::lyrics::Song { app: t.app.clone(), title: t.title.clone(), length: t.duration };
             jobs::lyrics(&self.link, song.clone(), t.artist.clone());
-            st.lyrics.push_back((song, vec![]));
+            st.lyrics.push_back((song, Found::Looking));
             if st.lyrics.len() > 8 {
                 st.lyrics.pop_front();
             }
@@ -2504,6 +2511,8 @@ impl App {
         }
         self.unsaved.config = true;
         self.after(Tick::Save, 400);
+        // Whoever turns the words off gets the cover back.
+        self.st.sing &= now.home.lyrics || !was.home.lyrics;
         if was.look != now.look || was.general.language != now.general.language {
             if was.look.font != now.look.font {
                 self.gfx.shared.set_family(&now.look.font);

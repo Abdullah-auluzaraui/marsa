@@ -332,10 +332,11 @@ impl IRawElementProviderSimple_Impl for Item_Impl {
                     Some(Role::Radio(_)) => UIA_RadioButtonControlTypeId,
                     Some(Role::Slider) => UIA_SliderControlTypeId,
                     Some(Role::Field) => UIA_EditControlTypeId,
+                    Some(Role::Text) => UIA_TextControlTypeId,
                 }
                 .0,
             ),
-            UIA_IsKeyboardFocusablePropertyId => VARIANT::from(n.role.is_some()),
+            UIA_IsKeyboardFocusablePropertyId => VARIANT::from(n.role.is_some_and(|r| r != Role::Text)),
             UIA_HasKeyboardFocusPropertyId => VARIANT::from(focus),
             UIA_IsEnabledPropertyId | UIA_IsControlElementPropertyId | UIA_IsContentElementPropertyId => VARIANT::from(true),
             UIA_IsOffscreenPropertyId => VARIANT::from(n.hidden),

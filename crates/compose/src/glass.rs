@@ -448,6 +448,18 @@ fn steer(c: &Compositor, o: &impl Interface, name: &HSTRING, a: &mut Animated, t
     o.cast::<CompositionObject>()?.StartAnimation(name, &x)?;
     Ok(true)
 }
+/// Show of a visual only what lies between two heights of what it is in, wherever it goes.
+pub fn between(v: &impl Interface, top: f32, bottom: f32) -> Result<()> {
+    let v: Visual = v.cast()?;
+    let (c, clip) = (v.Compositor()?, v.Compositor()?.CreateInsetClip()?);
+    let hidden = [(h!("TopInset"), format!("Max(0, {top} - v.Offset.Y) / v.Scale.Y")), (h!("BottomInset"), format!("Max(0, v.Offset.Y + v.Size.Y * v.Scale.Y - {bottom}) / v.Scale.Y"))];
+    for (name, e) in hidden {
+        let x = c.CreateExpressionAnimationWithExpression(&HSTRING::from(e))?;
+        x.SetReferenceParameter(h!("v"), &v)?;
+        clip.StartAnimation(name, &x)?;
+    }
+    v.SetClip(&clip)
+}
 /// Bring a square picture painted `r.w` wide to `r`, growing or shrinking on the way. `at`: where it is
 /// and how wide, in pixels.
 pub fn travel(v: &impl Interface, at: &mut [Animated; 3], r: Rect, spring: Option<Spring>) -> Result<()> {

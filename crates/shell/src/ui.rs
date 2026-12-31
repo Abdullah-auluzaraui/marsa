@@ -107,6 +107,8 @@ pub enum Role {
     Radio(bool),
     Slider,
     Field,
+    /// Only to be read, by a screen reader too: neither the pointer nor the keyboard stops at it.
+    Text,
 }
 
 #[derive(Clone)]
@@ -183,6 +185,17 @@ pub enum Drawn {
     Ring(f32, char),
     /// Words that come and go by themselves: size, weight and colour.
     Words(String, f32, u16, Color),
+    /// A line of a song: its size and how wide it is at that size, its colour, and its place among the others. It is broken in the same places however large it is shown, so it can grow as one piece.
+    Verse(String, f32, f32, Color, Row),
+}
+/// Where a line stands in its song.
+#[derive(Clone, Copy)]
+pub struct Row {
+    pub n: usize,
+    /// How many lines after the one in the middle it comes.
+    pub after: usize,
+    /// Between which heights the lines can be seen.
+    pub within: (f32, f32),
 }
 impl PartialEq for Drawn {
     fn eq(&self, o: &Self) -> bool {
@@ -201,6 +214,8 @@ impl PartialEq for Drawn {
             (Drawn::Halo(a), Drawn::Halo(b)) => a == b,
             (Drawn::Face(a), Drawn::Face(b)) => a == b,
             (Drawn::Ring(a, g), Drawn::Ring(b, h)) => a == b && g == h,
+            // Where it stands among the others is not to be seen on it.
+            (Drawn::Verse(a, s, w, x, ..), Drawn::Verse(b, t, v, y, ..)) => a == b && s == t && w == v && x == y,
             (Drawn::Words(a, s, w, x), Drawn::Words(b, t, v, y)) => a == b && s == t && w == v && x == y,
             _ => false,
         }
@@ -605,7 +620,11 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
             p.icon(*glyph, r, r.h * 0.39, c.dim);
         }
         // Where there is room for a second line it is used.
-        Drawn::Words(words, size, weight, ink) => p.text(words, r, TextStyle { wrap: r.h > size * 2.0, ..Ui::style(*size, *weight, *ink, Align::Left) }),
+        Drawn::Words(words, size, weight, ink) => p.text(words, r, TextStyle { wrap: r.h > size * 2.0, ..Ui::style(*size, *weight, *ink, if rtl() { Align::Right } else { Align::Left }) }),
+        Drawn::Verse(words, size, wide, ink, ..) => p.enlarged(r, r.w / wide, |p| {
+            let a = rect(0.0, 0.0, *wide, p.size.1);
+            p.text(words, a, TextStyle { wrap: a.h > size * 2.0, ..Ui::style(*size, 600, *ink, if rtl() { Align::Right } else { Align::Left }) })
+        }),
         // Four drops around a point.
         Drawn::Mark => {
             for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {

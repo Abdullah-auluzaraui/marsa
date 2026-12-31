@@ -143,11 +143,21 @@ impl App {
                 self.st.sing ^= true;
                 self.dirty |= topic::VIEW;
             }
+            Act::Words => self.set(|c| c.home.lyrics = true),
+            Act::Again => {
+                if let Some(t) = &self.st.track {
+                    self.st.lyrics.retain(|l| !l.0.is(&t.app, &t.title, t.duration));
+                }
+                self.dirty |= topic::VIEW;
+            }
+            // A player that lands a hair before it would show the line above.
+            Act::Verse(at) => {
+                self.st.leaf = None;
+                self.seek(at + 0.05);
+            }
             Act::Leap(by) => {
-                if let Some(t) = &mut self.st.track {
-                    (t.position, t.at) = ((t.now() + by).clamp(0.0, t.duration), Instant::now());
-                    let _ = self.to.media.send(media::Cmd::Seek(t.position));
-                    self.dirty |= topic::MEDIA;
+                if let Some(now) = self.st.track.as_ref().map(|t| t.now()) {
+                    self.seek(now + by);
                 }
             }
             Act::SourceTab(i) => {
@@ -504,6 +514,13 @@ impl App {
 
     fn windows_of(&self, id: &str) -> Vec<isize> {
         self.st.tasks.iter().find(|t| t.id == id).map(|t| t.windows.clone()).unwrap_or_default()
+    }
+    fn seek(&mut self, to: f64) {
+        if let Some(t) = &mut self.st.track {
+            (t.position, t.at) = (to.clamp(0.0, t.duration), Instant::now());
+            let _ = self.to.media.send(media::Cmd::Seek(t.position));
+            self.dirty |= topic::MEDIA;
+        }
     }
     /// Bring up what plays the music, and in a browser its tab.
     fn source(&mut self, at: At) {

@@ -644,7 +644,7 @@ fn rows(l: &mut List, p: Page) {
                 l.button(tr("What you copied"), tr("Passwords from password managers are always skipped"), tr("Open settings"), Act::Settings(to));
             }
             l.section(tr("What goes online"));
-            l.note(tr("GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub, clear covers (the title and the artist go to Apple and YouTube), the words of songs (the same goes to LRCLIB), exchange rates (Exchange Rate API, without what you type), and the mailboxes you add (Gmail, iCloud or Yahoo; Marsa looks for login codes on this PC, keeps no message and sends nothing on). Web searches open in your browser."));
+            l.note(tr("GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub, clear covers (the title and the artist go to Apple and YouTube), the words of songs (the same goes to LRCLIB, which may record your internet address), exchange rates (Exchange Rate API, without what you type), and the mailboxes you add (Gmail, iCloud or Yahoo; Marsa looks for login codes on this PC, keeps no message and sends nothing on). Web searches open in your browser."));
             l.button(tr("Your data"), "", tr("Open folder"), Act::Url(smooth_platform::util::data_dir().to_string_lossy().into_owned()));
         }
         Page::About => {

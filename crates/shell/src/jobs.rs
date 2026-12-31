@@ -29,7 +29,7 @@ pub enum Msg {
     /// A better cover: the app, the title, and what was found.
     Cover(String, String, Pixels),
     /// The words of a song, as far as they were found.
-    Lyrics(smooth_core::lyrics::Song, Vec<smooth_core::lyrics::Line>),
+    Lyrics(smooth_core::lyrics::Song, smooth_core::lyrics::Found),
     /// The tab a song comes from, found out while it plays: the app, the title and the tab.
     Heard(String, String, os::tabs::Tab),
     /// The page of the music should close, but it could be any of these.
@@ -469,6 +469,9 @@ pub fn cover(link: &Link, app: String, title: String, artist: String) {
 
 /// Look for the words of a song. Only its title and its artist are sent.
 pub fn lyrics(link: &Link, song: smooth_core::lyrics::Song, artist: String) {
+    use smooth_core::lyrics::Found;
+    /// Until then the server wants to be left alone, whatever the song.
+    static LATER: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
     let link = link.clone();
     thread("lyrics", move || {
         // That there is no answer now and then does not mean that there are no words.
@@ -481,14 +484,26 @@ pub fn lyrics(link: &Link, song: smooth_core::lyrics::Song, artist: String) {
                 if n > 1 && found.is_some() {
                     break;
                 }
-                match os::web::get(q) {
+                if LATER.lock().unwrap().is_some_and(|t| Instant::now() < t) {
+                    failed = true;
+                    break;
+                }
+                let mut later = None;
+                match os::web::ask(q, &mut later) {
                     Ok(json) => answers.push(json),
                     Err(_) => failed = true,
+                }
+                if let Some(t) = later.and_then(|d| Instant::now().checked_add(d)) {
+                    *LATER.lock().unwrap() = Some(t);
                 }
                 found = smooth_core::lyrics::find(&answers, &song.title, &artist, song.length);
             }
             if found.is_some() || !failed {
-                return link.send(Msg::Lyrics(song, found.unwrap_or_default()));
+                return link.send(Msg::Lyrics(song, found.unwrap_or(Found::Nothing)));
+            }
+            // Nobody waits longer than that without a word; the last try may still bring them.
+            if wait > 0 {
+                link.send(Msg::Lyrics(song.clone(), Found::Silent));
             }
         }
     });

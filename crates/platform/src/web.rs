@@ -1,5 +1,6 @@
 //! Fetching documents, and new versions of the program.
 use std::ffi::c_void;
+use std::time::Duration;
 use windows::core::*;
 use windows::Win32::Foundation::E_INVALIDARG;
 use windows::Win32::Networking::WinHttp::*;
@@ -24,8 +25,15 @@ impl Drop for Handle {
 
 const LIMIT: usize = 8 << 20;
 
+const AGENT: &str = concat!("Marsa/", env!("CARGO_PKG_VERSION"));
+
 pub fn get(url: &str) -> Result<String> {
     fetch(url, LIMIT, |_| {}).map(|b| String::from_utf8_lossy(&b).into_owned())
+}
+/// For a server that wants to know whose program asks. `later` is how long it wants to be left alone, if it says so.
+pub fn ask(url: &str, later: &mut Option<Duration>) -> Result<String> {
+    let agent = format!("{AGENT} (https://github.com/Abdullah-auluzaraui/marsa)");
+    load(url, &agent, LIMIT, |_| {}, later).map(|b| String::from_utf8_lossy(&b).into_owned())
 }
 /// The server has answered that there is no such thing.
 pub fn missing(e: &Error) -> bool {
@@ -36,7 +44,10 @@ fn status(code: u32) -> HRESULT {
 }
 
 /// Not more than about `limit` bytes. `so_far` hears how many there are.
-pub fn fetch(url: &str, limit: usize, mut so_far: impl FnMut(usize)) -> Result<Vec<u8>> {
+pub fn fetch(url: &str, limit: usize, so_far: impl FnMut(usize)) -> Result<Vec<u8>> {
+    load(url, AGENT, limit, so_far, &mut None)
+}
+fn load(url: &str, agent: &str, limit: usize, mut so_far: impl FnMut(usize), later: &mut Option<Duration>) -> Result<Vec<u8>> {
     unsafe {
         let wide: Vec<u16> = url.encode_utf16().collect();
         let mut u = URL_COMPONENTS { dwStructSize: size_of::<URL_COMPONENTS>() as u32, dwHostNameLength: u32::MAX, dwUrlPathLength: u32::MAX, ..Default::default() };
@@ -47,8 +58,7 @@ pub fn fetch(url: &str, limit: usize, mut so_far: impl FnMut(usize)) -> Result<V
         }
         let host = HSTRING::from_wide(std::slice::from_raw_parts(u.lpszHostName.0, u.dwHostNameLength as usize));
         let path = HSTRING::from_wide(std::slice::from_raw_parts(u.lpszUrlPath.0, wide.as_ptr_range().end.offset_from(u.lpszUrlPath.0) as usize));
-        let agent = HSTRING::from(concat!("Marsa/", env!("CARGO_PKG_VERSION")));
-        let s = Handle::new(WinHttpOpen(&agent, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, None, None, 0))?;
+        let s = Handle::new(WinHttpOpen(&HSTRING::from(agent), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, None, None, 0))?;
         WinHttpSetTimeouts(s.0, 5000, 5000, 5000, 10000)?;
         // No compression: with it, reading fails on some machines, and the documents are small.
         let c = Handle::new(WinHttpConnect(s.0, &host, u.nPort, 0))?;
@@ -58,6 +68,9 @@ pub fn fetch(url: &str, limit: usize, mut so_far: impl FnMut(usize)) -> Result<V
         let (mut code, mut n) = (0u32, 4u32);
         WinHttpQueryHeaders(r.0, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, None, Some(&mut code as *mut _ as _), &mut n, std::ptr::null_mut())?;
         if code != 200 {
+            let (mut secs, mut n) = (0u32, 4u32);
+            let told = WinHttpQueryHeaders(r.0, WINHTTP_QUERY_RETRY_AFTER | WINHTTP_QUERY_FLAG_NUMBER, None, Some(&mut secs as *mut _ as _), &mut n, std::ptr::null_mut());
+            *later = told.ok().map(|_| Duration::from_secs(secs.into()));
             return Err(Error::new(status(code), format!("HTTP {code}")));
         }
         let mut out = vec![];

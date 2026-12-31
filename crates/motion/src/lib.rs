@@ -227,6 +227,14 @@ impl Motion {
             self.time(520.0)
         }
     }
+    /// A line of a song on its way to its place. Those `after` the one that is sung follow it a little later.
+    pub fn verse(&self, after: usize) -> Option<Spring> {
+        self.spring(13.0 - 1.2 * after.min(4) as f32, 1.0)
+    }
+    /// It lights up when its turn comes, and fades when that is over.
+    pub fn light(&self) -> Duration {
+        self.time(320.0)
+    }
     /// Light spreading from a click.
     pub fn bloom(&self) -> Duration {
         self.time(420.0)
@@ -296,6 +304,14 @@ mod tests {
         assert!(m.wave(0.0).is_zero() && m.wave(-5.0).is_zero());
         assert!(m.wave(100.0) < m.wave(300.0) && m.wave(1e6) <= Duration::from_millis(121));
         assert!(m.emerge(1.0).unwrap().overshoot() > m.emerge(0.0).unwrap().overshoot());
+    }
+
+    #[test]
+    fn a_verse_arrives_without_a_bounce_and_the_next_ones_after_it() {
+        let m = Motion::default();
+        let on = |n| m.verse(n).unwrap();
+        assert!(on(0).overshoot() == 0.0 && on(0).settle(0.01) < 0.6);
+        assert!(on(0).omega > on(1).omega && on(1).omega > on(3).omega && on(99).omega > 5.0);
     }
 
     #[test]

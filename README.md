@@ -19,7 +19,7 @@
 **الصوت**
 
 - الأغنية تملأ اللوحة إذا ضغطت على غلافها، وإذا قاطعها مقطع ترجع تكمل بعده.
-- كلمات الأغنية تمشي مع الغناء إذا شغّلتها.
+- كلمات الأغنية تمشي مع الغناء إذا شغّلتها. حرّكها بالعجلة، واضغط سطرًا تروح له الأغنية.
 - مكالمة ديسكورد جنب الأغنية: اكتم المايك أو السماعة من الشريط، وشوف مين معك، والموسيقى تهدأ لحالها إذا أحد تكلم. وإذا تكلمت وأنت مكتوم ينبهك. ويقول لك مين دخل ومين طلع، وإذا بقيت لحالك.
 - صوت كل تطبيق لحاله: وقّف الماوس على أيقونته ويطلع لك شريط صوته.
 
@@ -77,7 +77,7 @@
 
 - **الطقس والتقاويم ومساهمات GitHub.**
 - **الأغلفة الواضحة:** ترسل اسم الأغنية والفنان إلى Apple وYouTube.
-- **كلمات الأغاني:** ترسل اسم الأغنية والفنان إلى LRCLIB.
+- **كلمات الأغاني:** ترسل اسم الأغنية والفنان إلى LRCLIB، وممكن يسجّل عنوان الإنترنت حقك.
 - **تحويل العملات:** الأسعار تجي من Exchange Rate API بدون ما يعرف وش كتبت.
 - **رموز الدخول من بريدك:** يقرأ مرسى بريدك في Gmail أو iCloud أو Yahoo مباشرة من جهازك وبدون ما يغيّر فيه شيء. يدوّر رمز الدخول بس، وما يحفظ أي رسالة.
 
@@ -137,7 +137,7 @@ A replacement taskbar for Windows 11, built for Arabic and right-to-left, and it
 **Sound**
 
 - Click the cover and the song fills the panel. When a clip interrupts it, it goes on afterwards.
-- The words of the song in time with the singing, if you turn them on.
+- The words of the song in time with the singing, if you turn them on. Scroll through them, and click a line to go there.
 - Your Discord call next to the song: mute your microphone or stop hearing the others from the bar, see who is there, and the music gets quieter while somebody talks. It also tells you when you talk while muted, who joins or leaves, and when only you are left.
 - The volume of each app alone: point at its icon and use the slider.
 
@@ -185,7 +185,7 @@ No account, no tracking, and your data stays on your computer.
 
 - **Weather, calendars and GitHub contributions.**
 - **Pictures of songs:** clear covers send the title and the artist to Apple and YouTube.
-- **Words of songs:** send the title and the artist to LRCLIB.
+- **Words of songs:** send the title and the artist to LRCLIB, which may record your internet address.
 - **Currency conversion:** the rates come from Exchange Rate API, which does not learn what you type.
 - **Login codes from your mail:** your computer reads your mailbox at Gmail, iCloud or Yahoo directly and changes nothing in it. Marsa only looks for a login code and keeps no message.
 

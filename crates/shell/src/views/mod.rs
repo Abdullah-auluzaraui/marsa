@@ -146,7 +146,12 @@ pub fn key(st: &State, ctx: Ctx, w: &What) -> String {
         What::Widget(i) if st.cfg.bar.together().contains(i) => "gauges".into(),
         What::Timer => TIMED.into(),
         What::Call => "call".into(),
-        What::Home if song::large(st) => format!("music{}", st.sing && st.words().is_some()),
+        What::Home if song::large(st) => {
+            let is = song::sings(st).then(|| st.found());
+            // The words of another song begin at the top again.
+            let text = matches!(is, Some(Some(smooth_core::lyrics::Found::Text(_)))).then(|| st.track.as_ref().map(|t| (&t.title, &t.artist)));
+            format!("music{:?}{text:?}", is.map(|f| f.map(std::mem::discriminant)))
+        }
         What::Home => format!("home{:?}", st.tab),
         What::Calendar => format!("calendar{}", st.month),
         // Its number gives way to the bolt, and the other way round.

@@ -8,6 +8,7 @@ use smooth_core::discord::Call;
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Town, Weather};
 use smooth_core::ics::Event;
+use smooth_core::lyrics;
 use smooth_core::release::{Release, Version};
 use smooth_core::stash::{Sort, Stash};
 use smooth_core::store::{OwnEvent, ScreenTime, Todo};
@@ -221,6 +222,12 @@ pub enum Act {
     Enlarge,
     /// The words of the large song, or its cover again.
     Sing,
+    /// Look for the words of songs from now on.
+    Words,
+    /// Look for those of this song once more.
+    Again,
+    /// Go to the line that begins there, in seconds.
+    Verse(f64),
     /// So many seconds on, or back.
     Leap(f64),
     /// It is this tab of those in `State::tabs`.
@@ -589,7 +596,9 @@ pub struct State {
     /// The app, the title, and the better cover, if there was one. The last few.
     pub clear: VecDeque<(String, String, Option<Arc<Pixels>>)>,
     /// The songs whose words were looked for, and what was found. The last few.
-    pub lyrics: VecDeque<(smooth_core::lyrics::Song, Vec<smooth_core::lyrics::Line>)>,
+    pub lyrics: VecDeque<(smooth_core::lyrics::Song, lyrics::Found)>,
+    /// The line the wheel went to, and what is left of its turn. Soon it is the one that is sung again.
+    pub leaf: Option<(usize, i32)>,
     /// The song takes the whole panel.
     pub large: bool,
     /// Something was paused just now: until then the pill keeps it at hand.
@@ -717,6 +726,7 @@ impl State {
             covers: Default::default(),
             clear: VecDeque::new(),
             lyrics: VecDeque::new(),
+            leaf: None,
             large: false,
             paused_until: None,
             over: None,
@@ -838,10 +848,25 @@ impl State {
     pub fn small_cover(&self) -> bool {
         self.track.as_ref().is_some_and(|t| !t.artist.is_empty() && t.cover.as_ref().is_none_or(|p| p.w.min(p.h) < 300))
     }
-    /// The words of what is playing.
-    pub fn words(&self) -> Option<&[smooth_core::lyrics::Line]> {
+    /// How far it is with the words of what is playing; `None` while they are off.
+    pub fn found(&self) -> Option<&lyrics::Found> {
+        use lyrics::Found;
         let t = self.track.as_ref().filter(|_| self.cfg.home.lyrics)?;
-        self.lyrics.iter().find(|l| l.0.is(&t.app, &t.title, t.duration)).map(|l| l.1.as_slice()).filter(|l| !l.is_empty())
+        let is = self.lyrics.iter().find(|l| l.0.is(&t.app, &t.title, t.duration)).map(|l| &l.1);
+        // It is asked for as soon as this has been drawn.
+        Some(is.unwrap_or(if self.asks() { &Found::Looking } else { &Found::Nothing }))
+    }
+    /// Whether to look for the words of what is playing. Without its length nobody can say whether it is the same recording.
+    pub fn asks(&self) -> bool {
+        let t = self.track.as_ref().filter(|t| self.cfg.home.lyrics && t.duration > 0.0 && !t.artist.is_empty());
+        t.is_some_and(|t| lyrics::wanted(self.lyrics.iter().map(|l| &l.0), &t.app, &t.title, t.duration))
+    }
+    /// The words of what is playing.
+    pub fn words(&self) -> Option<&[lyrics::Line]> {
+        match self.found()? {
+            lyrics::Found::Lines(l) => Some(l),
+            _ => None,
+        }
     }
     /// The covers of all players; clear ones where they have been found.
     pub fn renew_covers(&mut self) {
